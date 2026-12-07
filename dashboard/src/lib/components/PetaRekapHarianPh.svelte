@@ -1,10 +1,18 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import 'leaflet/dist/leaflet.css';
-	import type { LayerGroup, Map as LeafletMap, TileLayer } from 'leaflet';
-	import type { RekapPhHarian } from '#lib/types';
+	import type { LayerGroup, Map as LeafletMap, Marker, TileLayer } from 'leaflet';
+	import type { RekapPhHarian, Satker } from '#lib/types';
+	import {
+		bandingPangkat,
+		htmlPenandaSatker,
+		lepasIkonSatker,
+		muatIkonSatker,
+		UKURAN_IKON_SATKER,
+		UKURAN_MARKER_ANGKA
+	} from '#lib/peta';
 
-	let { data }: { data: RekapPhHarian[] } = $props();
+	let { data, satker }: { data: RekapPhHarian[]; satker: Satker[] } = $props();
 
 	type ModulLeaflet = typeof import('leaflet');
 	type ModePeta = 'peta' | 'satelit';
@@ -26,6 +34,9 @@
 	let L: ModulLeaflet | null = null;
 	let siap = $state(false);
 	let mode = $state<ModePeta>('peta');
+	let ikonUrl = new Map<string, string>();
+	let tokenIkon = 0;
+	const penanda = new Map<number, Marker>();
 
 	const titikUnik = $derived.by(() => {
 		const petaTitik = new Map<
@@ -53,9 +64,16 @@
 	});
 
 	const checkIn = $derived(
-		data.filter(
-			(row) => row.masuk_latitude !== null && row.masuk_longitude !== null
-		)
+		data
+			.filter(
+				(row) => row.masuk_latitude !== null && row.masuk_longitude !== null
+			)
+			.sort(
+				(a, b) =>
+					bandingPangkat(a, b) ||
+					a.jam_mulai.localeCompare(b.jam_mulai) ||
+					a.strong_point_nama.localeCompare(b.strong_point_nama, 'id')
+			)
 	);
 	const jumlahPersonel = $derived(new Set(data.map((row) => row.personel_id)).size);
 	const jumlahTc = $derived(
@@ -120,6 +138,7 @@
 		if (!L || !peta || !grupTitik || !grupCheckIn) return;
 		grupTitik.clearLayers();
 		grupCheckIn.clearLayers();
+		penanda.clear();
 
 		const batas: [number, number][] = [];
 
@@ -152,21 +171,28 @@
 				.addTo(grupTitik);
 		}
 
-		for (const row of checkIn) {
+		for (const [indeks, row] of checkIn.entries()) {
 			if (row.masuk_latitude === null || row.masuk_longitude === null) continue;
 			const posisi: [number, number] = [row.masuk_latitude, row.masuk_longitude];
 			batas.push(posisi);
 			const lengkap = row.pulang_jam !== null;
-			L.circleMarker(posisi, {
-				radius: 7,
-				color: '#ffffff',
-				weight: 1.5,
-				fillColor: lengkap ? '#059669' : '#d97706',
-				fillOpacity: 0.95
+			const nomor = indeks + 1;
+			const ikon = ikonUrl.get(row.satker_id);
+			const warna = lengkap ? '#059669' : '#d97706';
+			const ukuran = ikon ? UKURAN_IKON_SATKER : UKURAN_MARKER_ANGKA;
+			const marker = L.marker(posisi, {
+				icon: L.divIcon({
+					className: '',
+					html: htmlPenandaSatker(ikon, warna, nomor),
+					iconSize: [ukuran, ukuran],
+					iconAnchor: [ukuran / 2, ukuran / 2],
+					popupAnchor: [0, -ukuran / 2]
+				})
 			})
-				.bindTooltip(`${esc(row.nama)} · ${statusCheckIn(row)}`)
+				.bindTooltip(`${nomor}. ${esc(row.nama)} · ${statusCheckIn(row)}`)
 				.bindPopup(popupCheckIn(row))
 				.addTo(grupCheckIn);
+			penanda.set(nomor, marker);
 		}
 
 		if (batas.length > 0) {
@@ -176,10 +202,35 @@
 		}
 	}
 
+	function fokus(nomor: number) {
+		const marker = penanda.get(nomor);
+		if (!marker || !peta) return;
+		peta.setView(marker.getLatLng(), Math.max(peta.getZoom(), 15));
+		marker.openPopup();
+	}
+
+	async function muatUlangIkon() {
+		const token = ++tokenIkon;
+		const baru = await muatIkonSatker(satker);
+		if (token !== tokenIkon) {
+			lepasIkonSatker(baru);
+			return;
+		}
+		lepasIkonSatker(ikonUrl);
+		ikonUrl = baru;
+		gambarUlang();
+	}
+
 	$effect(() => {
 		if (!siap) return;
 		void data;
 		gambarUlang();
+	});
+
+	$effect(() => {
+		if (!siap) return;
+		void satker;
+		void muatUlangIkon();
 	});
 
 	onMount(() => {
@@ -204,6 +255,8 @@
 
 		return () => {
 			dibatalkan = true;
+			tokenIkon += 1;
+			lepasIkonSatker(ikonUrl);
 			pengamat?.disconnect();
 			peta?.remove();
 			peta = null;
@@ -214,7 +267,51 @@
 	});
 </script>
 
-<div class="space-y-3">
+<div class="grid gap-3 lg:grid-cols-[300px_minmax(0,1fr)]">
+	<div class="card flex min-h-0 flex-col overflow-hidden">
+		<div class="border-b border-slate-200 px-3 py-2">
+			<h3 class="text-xs font-semibold text-slate-700">Personel di Peta</h3>
+			<p class="text-[10px] text-slate-500">
+				{checkIn.length} check-in · urut pangkat tertinggi
+			</p>
+		</div>
+		<div class="max-h-[560px] divide-y divide-slate-100 overflow-y-auto">
+			{#each checkIn as row, i (row.jadwal_ph_id + row.personel_id)}
+				<button
+					type="button"
+					class="flex w-full items-start gap-2 px-3 py-2 text-left transition hover:bg-slate-50"
+					onclick={() => fokus(i + 1)}
+				>
+					<span
+						class="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-navy-800 text-[10px] font-semibold text-white"
+					>
+						{i + 1}
+					</span>
+					<span class="min-w-0 flex-1">
+						<span class="block truncate text-xs font-medium text-slate-800">{row.nama}</span>
+						<span class="block text-[10px] text-slate-500">
+							{row.pangkat} · {row.nrp}
+						</span>
+						<span class="block text-[10px] text-slate-400">
+							{labelSesi(row.sesi)} {row.jam_mulai}–{row.jam_selesai} · {row.strong_point_nama}
+						</span>
+					</span>
+					<span
+						class="mt-0.5 rounded-full px-1.5 py-0.5 text-[9px] font-semibold text-white"
+						style="background:{row.pulang_jam ? '#059669' : '#d97706'}"
+					>
+						{statusCheckIn(row)}
+					</span>
+				</button>
+			{:else}
+				<p class="px-3 py-6 text-center text-xs text-slate-500">
+					Belum ada check-in berkoordinat pada tanggal ini.
+				</p>
+			{/each}
+		</div>
+	</div>
+
+	<div class="space-y-3">
 	<div class="flex flex-wrap items-center justify-between gap-2">
 		<div>
 			<h3 class="text-sm font-semibold text-slate-700">Peta Rekap Harian Strong Point</h3>
@@ -285,5 +382,6 @@
 			<span class="inline-block h-2.5 w-2.5 rounded-full bg-slate-300"></span> Belum check-in tidak
 			ditampilkan di peta
 		</span>
+	</div>
 	</div>
 </div>

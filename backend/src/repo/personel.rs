@@ -273,15 +273,62 @@ pub async fn count_admin_global(pool: &PgPool, kecuali: Uuid) -> AppResult<i64> 
 
 // ------------------------------------------------------------------- listing
 
+pub struct ListFilter<'a> {
+    pub satker_ids: &'a [Uuid],
+    pub unit: Option<&'a str>,
+    pub q: Option<&'a str>,
+    pub personel_id: Option<Uuid>,
+    pub pangkat: Option<&'a str>,
+    pub urut_pangkat: bool,
+    pub limit: i64,
+    pub offset: i64,
+}
+
 pub async fn list(
     pool: &PgPool,
-    satker_ids: &[Uuid],
-    unit: Option<&str>,
-    q: Option<&str>,
-    personel_id: Option<Uuid>,
-    limit: i64,
-    offset: i64,
+    filter: &ListFilter<'_>,
 ) -> AppResult<(Vec<PersonelListItem>, i64)> {
+    const URUTAN_PANGKAT: &[&str] = &[
+        "JENDERAL POL",
+        "KOMJEN POL",
+        "IRJEN POL",
+        "BRIGJEN POL",
+        "KOMBES POL",
+        "AKBP",
+        "KOMPOL",
+        "AKP",
+        "IPTU",
+        "IPDA",
+        "AIPTU",
+        "AIPDA",
+        "BRIPKA",
+        "BRIGPOL",
+        "BRIPTU",
+        "BRIPDA",
+        "ABRIPKA",
+        "ABRIPTU",
+        "ABRIPDA",
+        "BHARAKA",
+        "BHARATU",
+        "BHARADA",
+        "PEMBINA UTAMA (IV/E)",
+        "PEMBINA UTAMA MADYA (IV/D)",
+        "PEMBINA UTAMA MUDA (IV/C)",
+        "PEMBINA TINGKAT I (IV/B)",
+        "PEMBINA (IV/A)",
+        "PENATA TINGKAT I (III/D)",
+        "PENATA (III/C)",
+        "PENATA MUDA TINGKAT I (III/B)",
+        "PENATA MUDA (III/A)",
+        "PENGATUR TINGKAT I (II/D)",
+        "PENGATUR (II/C)",
+        "PENGATUR MUDA TINGKAT I (II/B)",
+        "PENGATUR MUDA (II/A)",
+        "JURU TINGKAT I (I/D)",
+        "JURU (I/C)",
+        "JURU MUDA TINGKAT I (I/B)",
+        "JURU MUDA (I/A)",
+    ];
     const SELECT: &str = r#"
         SELECT p.id, p.nrp, p.nama, p.pangkat, p.jabatan, p.unit, p.satker_id,
                s.nama AS satker_nama, s.level AS satker_level, p.atasan_id,
@@ -299,8 +346,13 @@ pub async fn list(
                  OR p.nrp ILIKE '%' || $3 || '%'
                )
            AND ($4::uuid IS NULL OR p.id = $4)
-         ORDER BY p.nama
-         LIMIT $5 OFFSET $6
+           AND ($5::text IS NULL OR p.pangkat = $5)
+         ORDER BY
+           CASE WHEN $8::boolean
+                THEN array_position($9::text[], upper(p.pangkat))
+           END ASC NULLS LAST,
+           p.nama
+         LIMIT $6 OFFSET $7
     "#;
     const COUNT: &str = r#"
         SELECT count(*)
@@ -315,23 +367,29 @@ pub async fn list(
                  OR p.nrp ILIKE '%' || $3 || '%'
                )
            AND ($4::uuid IS NULL OR p.id = $4)
+           AND ($5::text IS NULL OR p.pangkat = $5)
     "#;
 
+    let urutan: Vec<String> = URUTAN_PANGKAT.iter().map(|v| (*v).to_string()).collect();
     let rows = sqlx::query_as::<_, PersonelListItem>(SELECT)
-        .bind(satker_ids)
-        .bind(unit)
-        .bind(q)
-        .bind(personel_id)
-        .bind(limit)
-        .bind(offset)
+        .bind(filter.satker_ids)
+        .bind(filter.unit)
+        .bind(filter.q)
+        .bind(filter.personel_id)
+        .bind(filter.pangkat)
+        .bind(filter.limit)
+        .bind(filter.offset)
+        .bind(filter.urut_pangkat)
+        .bind(&urutan)
         .fetch_all(pool)
         .await?;
 
     let total: i64 = sqlx::query_scalar::<_, i64>(COUNT)
-        .bind(satker_ids)
-        .bind(unit)
-        .bind(q)
-        .bind(personel_id)
+        .bind(filter.satker_ids)
+        .bind(filter.unit)
+        .bind(filter.q)
+        .bind(filter.personel_id)
+        .bind(filter.pangkat)
         .fetch_one(pool)
         .await?;
 

@@ -95,6 +95,8 @@
 	let meta = $state({ page: 1, per_page: 10, total: 0 });
 	let cari = $state('');
 	let filterSatker = $state('');
+	let filterPangkat = $state('');
+	let urutPersonel = $state('pangkat_desc');
 	let memuat = $state(true);
 	let error = $state<string | null>(null);
 	let info = $state<string | null>(null);
@@ -291,6 +293,8 @@
 			});
 			if (cari.trim()) params.set('q', cari.trim());
 			if (filterSatker) params.set('satker_id', filterSatker);
+			if (filterPangkat) params.set('pangkat', filterPangkat);
+			if (urutPersonel) params.set('urut', urutPersonel);
 			const hasil = await api<ListResponse<Personel>>(`/personel?${params}`);
 			data = hasil.data;
 			meta = hasil.meta;
@@ -463,6 +467,25 @@
 					<select id="fsatker" class="input" bind:value={filterSatker} onchange={() => muat(1)}>
 						<option value="">Semua Satker</option>
 						{#each satkerOptions as s}<option value={s.id}>{s.nama}</option>{/each}
+					</select>
+				</div>
+				<div class="min-w-52">
+					<label class="label" for="fpangkat">Pangkat</label>
+					<select id="fpangkat" class="input" bind:value={filterPangkat} onchange={() => muat(1)}>
+						<option value="">Semua Pangkat</option>
+						<optgroup label="Polri">
+							{#each PANGKAT_POLRI as p}<option value={p.value}>{p.label}</option>{/each}
+						</optgroup>
+						<optgroup label="ASN (PNS)">
+							{#each PANGKAT_ASN as p}<option value={p.value}>{p.label}</option>{/each}
+						</optgroup>
+					</select>
+				</div>
+				<div class="min-w-56">
+					<label class="label" for="urut">Urutkan</label>
+					<select id="urut" class="input" bind:value={urutPersonel} onchange={() => muat(1)}>
+						<option value="pangkat_desc">Pangkat tertinggi–terendah</option>
+						<option value="nama">Nama A–Z</option>
 					</select>
 				</div>
 				<button class="btn btn-ghost border border-slate-300" onclick={() => muat(1)}>

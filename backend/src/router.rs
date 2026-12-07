@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use axum::Router;
+use axum::extract::DefaultBodyLimit;
 use axum::http::{HeaderName, HeaderValue, Method, StatusCode, header};
 use axum::middleware::from_fn_with_state;
 use axum::routing::get;
@@ -27,6 +28,7 @@ pub fn build(state: AppState) -> Router {
         .nest("/titik-dinas", routes::titik_dinas::routes())
         .nest("/ph", routes::ph::routes())
         .nest("/absensi", routes::absensi::routes())
+        .nest("/lokasi", routes::lokasi::routes())
         .nest("/rencana-kerja", routes::rencana::routes())
         .nest("/hasil-kerja", routes::hasil::routes())
         .nest("/output", routes::output::routes())
@@ -52,7 +54,8 @@ pub fn build(state: AppState) -> Router {
         // Audit di dalam, pembatas laju di luar: permintaan yang ditolak
         // karena limit tidak perlu dicatat sebagai mutasi.
         .layer(from_fn_with_state(state.clone(), audit::catat_mutasi))
-        .layer(from_fn_with_state(state.clone(), rate_limit::batasi_laju));
+        .layer(from_fn_with_state(state.clone(), rate_limit::batasi_laju))
+        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES));
 
     let cors = build_cors(&state);
 

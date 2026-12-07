@@ -247,6 +247,18 @@ pub async fn create_absensi(
         .as_ref()
         .map(|row| row.status_kehadiran)
         .unwrap_or(req.status_kehadiran);
+
+    // Selfie wajib untuk status presensi agar titip absen lebih sulit.
+    let ada_foto = req
+        .foto_base64
+        .as_deref()
+        .is_some_and(|nilai| !nilai.trim().is_empty());
+    if status.wajib_foto_selfie() && !ada_foto {
+        return Err(AppError::Unprocessable(
+            "Foto selfie wajib dilampirkan untuk status kehadiran ini".into(),
+        ));
+    }
+
     let jenis = if is_checkout {
         AbsensiJenis::Pulang
     } else {
@@ -1034,8 +1046,20 @@ async fn muat_data_matriks(
     sampai: NaiveDate,
     personel_id: Option<Uuid>,
 ) -> AppResult<Vec<MatriksPersonelDto>> {
-    let (personel_rows, _) =
-        personel::list(&state.pool, &scope, None, None, personel_id, 10_000, 0).await?;
+    let (personel_rows, _) = personel::list(
+        &state.pool,
+        &personel::ListFilter {
+            satker_ids: &scope,
+            unit: None,
+            q: None,
+            personel_id,
+            pangkat: None,
+            urut_pangkat: false,
+            limit: 10_000,
+            offset: 0,
+        },
+    )
+    .await?;
     let satker_rows = satker::list_by_ids(&state.pool, &scope).await?;
     let libur_rows = libur::list(&state.pool, dari, sampai, &scope).await?;
     let jadwal_rows = ph::jadwal_matriks(&state.pool, &scope, dari, sampai, personel_id).await?;

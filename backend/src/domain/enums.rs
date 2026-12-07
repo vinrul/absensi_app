@@ -191,6 +191,12 @@ impl StatusKehadiran {
             Self::DinasLuar | Self::Cuti | Self::Izin | Self::Sakit
         )
     }
+
+    /// Status presensi yang wajib menyertakan foto selfie. Cuti, izin, sakit,
+    /// dan status administratif lain tidak memerlukan selfie.
+    pub fn wajib_foto_selfie(&self) -> bool {
+        self.butuh_checkout()
+    }
 }
 
 pg_enum!(TitikDinasJenis, "titik_dinas_jenis", [Kantor => "kantor", Luar => "luar"]);
@@ -349,6 +355,31 @@ mod tests {
     fn dinas_luar_wajib_checkout_dan_tetap_sekali_sehari() {
         assert!(StatusKehadiran::DinasLuar.butuh_checkout());
         assert!(StatusKehadiran::DinasLuar.sekali_sehari());
+    }
+
+    #[test]
+    fn selfie_wajib_hanya_untuk_status_presensi() {
+        for status in [
+            StatusKehadiran::DinasKantor,
+            StatusKehadiran::DinasLuar,
+            StatusKehadiran::Piket,
+            StatusKehadiran::Operasi,
+            StatusKehadiran::Ph,
+        ] {
+            assert!(status.wajib_foto_selfie(), "{status:?} harus wajib selfie");
+        }
+        for status in [
+            StatusKehadiran::Cuti,
+            StatusKehadiran::Izin,
+            StatusKehadiran::Sakit,
+            StatusKehadiran::TanpaKeterangan,
+            StatusKehadiran::LiburNasional,
+        ] {
+            assert!(
+                !status.wajib_foto_selfie(),
+                "{status:?} tidak boleh wajib selfie"
+            );
+        }
     }
 
     #[test]

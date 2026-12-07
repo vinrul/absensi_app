@@ -28,6 +28,7 @@
 	import PetaLokasi from '#lib/components/PetaLokasi.svelte';
 	import PetaRekapHarian from '#lib/components/PetaRekapHarian.svelte';
 	import { alamatDariKoordinat } from '#lib/geocode';
+	import { bandingPangkat, urutPangkat } from '#lib/peta';
 
 	type TabId = 'rekap' | 'harian' | 'verifikasi' | 'detail';
 
@@ -85,7 +86,7 @@
 
 	// Filter dipisah per tab agar tidak saling mengubah.
 	let filter = $state({
-		rekap: { ...rentangBawaan(), satker_id: '', personel_id: '' },
+		rekap: { ...rentangBawaan(), satker_id: '', personel_id: '', pangkat: '' },
 		harian: { tanggal: tanggalHariIni(), satker_id: '' },
 		verifikasi: { ...rentangBawaan(), satker_id: '', personel_id: '' },
 		detail: { ...rentangBawaan(), satker_id: '', personel_id: '' }
@@ -97,6 +98,20 @@
 
 	    let modeRekap = $state<'matriks' | 'ringkasan'>('matriks');
 	    let matriks = $state<AbsensiMatriksResponse | null>(null);
+	    const matriksTampil = $derived(
+	        urutPangkat(
+	            filter.rekap.pangkat
+	                ? (matriks?.data ?? []).filter((row) => row.pangkat === filter.rekap.pangkat)
+	                : (matriks?.data ?? [])
+	        )
+	    );
+	    const opsiPangkatRekap = $derived.by(() => {
+	        const daftar = new Set<string>();
+	        for (const row of rekap) if (row.pangkat) daftar.add(row.pangkat);
+	        return [...daftar]
+	            .sort((a, b) => a.localeCompare(b, 'id'))
+	            .map((pangkat) => ({ value: pangkat, label: pangkat }));
+	    });
 
 	    type PilihanMatriks = {
 	        personel: AbsensiMatriksPersonel;
@@ -111,6 +126,7 @@
 	    let tokenMatriks = 0;
 
 	    let matriksHarian = $state<AbsensiMatriksResponse | null>(null);
+	    const daftarHarian = $derived.by(() => urutPangkat(matriksHarian?.data ?? []));
 	    let modeHarian = $state<'ringkasan' | 'peta'>('ringkasan');
 	    let titikDinasHarian = $state<TitikDinas[]>([]);
 	    let strongPointHarian = $state<StrongPoint[]>([]);
@@ -144,12 +160,20 @@
 	type ItemGaleri = { url: string; caption: string };
 	let galeri = $state<{ nama: string; memuat: boolean; item: ItemGaleri[] } | null>(null);
 	let fotoDetail = $state<ItemGaleri | null>(null);
+	let petaDetail = $state<AbsensiHarian | null>(null);
 
 	const perPage = 10;
-	const totalHalamanRekap = $derived(Math.max(1, Math.ceil(rekap.length / perPage)));
+	const rekapTampil = $derived(
+		urutPangkat(
+			filter.rekap.pangkat
+				? rekap.filter((row) => row.pangkat === filter.rekap.pangkat)
+				: rekap
+		)
+	);
+	const totalHalamanRekap = $derived(Math.max(1, Math.ceil(rekapTampil.length / perPage)));
 	const halamanRekapAman = $derived(Math.min(halamanRekap, totalHalamanRekap));
 	const rekapHalaman = $derived(
-		rekap.slice((halamanRekapAman - 1) * perPage, halamanRekapAman * perPage)
+		rekapTampil.slice((halamanRekapAman - 1) * perPage, halamanRekapAman * perPage)
 	);
 
 	const tabAktif = $derived(tabTampil.find((item) => item.id === tab) ?? TAB[0]);
@@ -372,8 +396,7 @@
 	            }
 	        }
 
-	        const urut = (daftar: AbsensiMatriksPersonel[]) =>
-	            [...daftar].sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
+	        const urut = (daftar: AbsensiMatriksPersonel[]) => urutPangkat(daftar);
 
 	        const sudahPhSet = new Set(sudahPh.map((orang) => orang.personel_id));
 	        const jadwalBelumPh = jadwalPh.filter((orang) => !sudahPhSet.has(orang.personel_id));
@@ -498,11 +521,11 @@
 
 	    // Matriks memfilter satu personel di server; rekap ringkas tetap memuat semua
 	    // sehingga kartu disaring di klien agar angkanya ikut filter.
-	    const rekapRingkas = $derived(
-	        modeRekap === 'matriks' && filter.rekap.personel_id
-	            ? rekap.filter((row) => row.personel_id === filter.rekap.personel_id)
-	            : rekap
-	    );
+	const rekapRingkas = $derived(
+		modeRekap === 'matriks' && filter.rekap.personel_id
+			? rekapTampil.filter((row) => row.personel_id === filter.rekap.personel_id)
+			: rekapTampil
+	);
 	    const ringkasanRekap = $derived.by(() =>
 	        KATEGORI_REKAP.map((item) => ({
 	            ...item,
@@ -524,7 +547,7 @@
 	            .sort(
 	                (a, b) =>
 	                    kategoriRekap.ambil(b) - kategoriRekap.ambil(a) ||
-	                    a.nama.localeCompare(b.nama, 'id')
+	                    bandingPangkat(a, b)
 	            );
 	    });
 
@@ -829,6 +852,7 @@
 		if (aktif.personel_id && !daftar.some((p) => p.id === aktif.personel_id)) {
 			aktif.personel_id = '';
 		}
+		if (id === 'rekap') filter.rekap.pangkat = '';
 		muatTab(id);
 	}
 
@@ -1132,6 +1156,21 @@
 							onchange={() => ubahSatker('rekap')}
 						/>
 					</div>
+					<div class="min-w-48">
+						<label class="label" for="rekap-pangkat">Pangkat</label>
+						<Combobox
+							id="rekap-pangkat"
+							bind:value={filter.rekap.pangkat}
+							options={opsiPangkatRekap}
+							placeholder="Semua Pangkat"
+							labelKosong="Semua Pangkat"
+							onchange={() => {
+								halamanRekap = 1;
+								filter.rekap.personel_id = '';
+								void muatRekap();
+							}}
+						/>
+					</div>
 					{#if modeRekap === 'matriks'}
 						<div class="min-w-72">
 							<label class="label" for="rekap-personel">Personel</label>
@@ -1360,12 +1399,89 @@
 					>
 						Tidak ada personel pada filter ini.
 					</p>
-				{:else if kategoriHarianList.every((k) => k.orang.length === 0)}
-					<p
-						class="rounded-lg border border-dashed border-slate-300 p-4 text-center text-sm text-slate-500"
-					>
-						Tidak ada absensi atau jadwal strong point pada tanggal ini.
-					</p>
+				{:else}
+					{#if kategoriHarianList.every((k) => k.orang.length === 0)}
+						<p
+							class="rounded-lg border border-dashed border-slate-300 p-4 text-center text-sm text-slate-500"
+						>
+							Tidak ada absensi atau jadwal strong point pada tanggal ini.
+						</p>
+					{/if}
+					<div class="card overflow-hidden">
+						<div class="border-b border-slate-200 px-4 py-3">
+							<h2 class="text-sm font-semibold text-slate-700">Daftar Personel</h2>
+							<p class="text-[11px] text-slate-500">
+								{tanggalSingkat(filter.harian.tanggal)} · {daftarHarian.length} personel
+							</p>
+						</div>
+						<div class="overflow-x-auto">
+							<table class="w-full min-w-[900px]">
+								<thead class="bg-slate-50">
+									<tr>
+										<th class="th w-10 text-center">No</th>
+										<th class="th">Personel</th>
+										<th class="th">Satker / Unit</th>
+										<th class="th">Status</th>
+										<th class="th text-center">Masuk</th>
+										<th class="th text-center">Pulang</th>
+										<th class="th text-center">Telat</th>
+										<th class="th">Keterangan</th>
+									</tr>
+								</thead>
+								<tbody class="divide-y divide-slate-100">
+									{#each daftarHarian as orang, indeks (orang.personel_id)}
+										{@const hari = orang.hari[filter.harian.tanggal]}
+										{@const status = hari ? statusEfektif(hari) : null}
+										<tr class="hover:bg-slate-50/70">
+											<td class="td text-center text-xs text-slate-500">{indeks + 1}</td>
+											<td class="td">
+												<p class="font-medium text-slate-800">{orang.nama}</p>
+												<p class="text-[11px] text-slate-500">
+													{orang.pangkat} · {orang.nrp}
+												</p>
+											</td>
+											<td class="td text-xs text-slate-600">
+												{satkerMap.get(orang.satker_id) ?? orang.unit ?? '-'}
+											</td>
+											<td class="td">
+												{#if hari?.tidak_absen}
+													<Badge tone="red">Tidak Absen</Badge>
+												{:else if status}
+													<Badge tone={nadaStatus(status)}>{LABEL_STATUS_KEHADIRAN[status]}</Badge>
+												{:else}
+													<span class="text-xs text-slate-400">—</span>
+												{/if}
+											</td>
+											<td class="td text-center font-medium text-slate-800">
+												{hari?.masuk_jam ?? '—'}
+											</td>
+											<td class="td text-center font-medium text-slate-800">
+												{hari?.pulang_jam ?? '—'}
+											</td>
+											<td class="td text-center">
+												{#if (hari?.menit_telat ?? 0) > 0}
+													<span class="font-medium text-amber-700">{hari?.menit_telat} mnt</span>
+												{:else}
+													<span class="text-xs text-slate-400">—</span>
+												{/if}
+											</td>
+											<td class="td">
+												<div class="flex flex-wrap gap-1">
+													{#if hari?.jadwal_strong}<Badge tone="blue">PH</Badge>{/if}
+													{#if hari?.tc}<Badge tone="red">TC</Badge>{/if}
+													{#if hari?.lepas_dinas}<Badge tone="green">LD</Badge>{/if}
+													{#if hari?.luar_radius}<Badge tone="red">Luar</Badge>{/if}
+													{#if hari?.is_mock_suspect}<Badge tone="red">Mock</Badge>{/if}
+													{#if hari?.is_offline}<Badge tone="amber">Offline</Badge>{/if}
+													{#if !hari}<span class="text-xs text-slate-400">Tidak ada catatan</span>{/if}
+												</div>
+											</td>
+										</tr>
+									{/each}
+								</tbody>
+							</table>
+						</div>
+					</div>
 				{/if}
 			{:else}
 				<PetaRekapHarian
@@ -1373,6 +1489,7 @@
 					tanggal={filter.harian.tanggal}
 					titikDinas={titikDinasHarian}
 					strongPoint={strongPointHarian}
+					satker={satkerList}
 				/>
 			{/if}
 		</div>
@@ -1386,7 +1503,7 @@
 						Rekap Harian {rekapRentang}
 					</h2>
 					<p class="text-[11px] text-slate-500">
-						{matriks?.data.length ?? 0} personel · {matriks?.tanggal.length ?? 0} hari · klik sel untuk detail lokasi
+						{matriksTampil.length} personel · {matriks?.tanggal.length ?? 0} hari · klik sel untuk detail lokasi
 					</p>
 				</div>
 				<div class="flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-slate-500">
@@ -1427,18 +1544,25 @@
 						</tr>
 					</thead>
 					<tbody class="divide-y divide-slate-100">
-						{#each matriks?.data ?? [] as orang (orang.personel_id)}
+						{#each matriksTampil as orang, indeks (orang.personel_id)}
 							<tr class="hover:bg-slate-50/70">
 								<td
 									class="sticky left-0 z-10 min-w-56 border-r border-slate-200 bg-white px-3 py-2 align-top"
 								>
-									<p class="font-medium text-slate-800">{orang.nama}</p>
-									<p class="text-[10px] text-slate-500">
-										{orang.pangkat} · {orang.nrp}
-									</p>
-									<p class="text-[10px] text-slate-400">
-										{satkerMap.get(orang.satker_id) ?? orang.unit ?? '-'}
-									</p>
+									<div class="flex items-start gap-2">
+										<span
+											class="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-navy-800 text-[10px] font-semibold text-white"
+										>
+											{indeks + 1}
+										</span>
+										<div>
+											<p class="font-medium text-slate-800">{orang.nama}</p>
+											<p class="text-[10px] text-slate-500">{orang.pangkat} · {orang.nrp}</p>
+											<p class="text-[10px] text-slate-400">
+												{satkerMap.get(orang.satker_id) ?? orang.unit ?? '-'}
+											</p>
+										</div>
+									</div>
 								</td>
 								{#each matriks?.tanggal ?? [] as tgl}
 									{@const hari = orang.hari[tgl]}
@@ -1600,6 +1724,7 @@
 				<table class="w-full">
 					<thead class="sticky top-0 bg-slate-50">
 						<tr>
+							<th class="th w-10 text-center">No</th>
 							<th class="th">Personel</th>
 							<th class="th">Unit</th>
 							<th class="th text-center">Hadir</th>
@@ -1617,8 +1742,11 @@
 						</tr>
 					</thead>
 					<tbody class="divide-y divide-slate-100">
-						{#each rekapHalaman as row}
+						{#each rekapHalaman as row, indeks}
 							<tr class="hover:bg-slate-50/70">
+								<td class="td text-center text-xs text-slate-500">
+									{(halamanRekapAman - 1) * perPage + indeks + 1}
+								</td>
 								<td class="td">
 									<p class="font-medium text-slate-800">{row.nama}</p>
 									<p class="text-[11px] text-slate-500">{row.pangkat} · {row.nrp}</p>
@@ -1668,7 +1796,7 @@
 							</tr>
 						{:else}
 							<tr>
-								<td class="td text-center text-slate-500" colspan="14">
+								<td class="td text-center text-slate-500" colspan="15">
 									{memuat ? 'Memuat…' : 'Belum ada data.'}
 								</td>
 							</tr>
@@ -1679,7 +1807,7 @@
 			<Pagination
 				page={halamanRekapAman}
 				perPage={perPage}
-				total={rekap.length}
+				total={rekapTampil.length}
 				label="personel"
 				onchange={(p) => (halamanRekap = p)}
 			/>
@@ -1834,6 +1962,7 @@
 								<th class="th text-center">Radius</th>
 								<th class="th">Kondisi</th>
 								<th class="th">Verifikasi</th>
+								<th class="th text-center">Lokasi</th>
 								<th class="th text-center">Dokumentasi</th>
 								<th class="th">Catatan</th>
 							</tr>
@@ -1897,6 +2026,18 @@
 											<span class="text-xs text-slate-400">-</span>
 										{/if}
 									</td>
+									<td class="td text-center">
+										{#if row.masuk_latitude !== null || row.pulang_latitude !== null}
+											<button
+												class="btn btn-ghost border border-slate-300 px-2 py-1 text-xs"
+												onclick={() => (petaDetail = row)}
+											>
+												<Icon name="pin" size={14} /> Lokasi
+											</button>
+										{:else}
+											<span class="text-xs text-slate-400">-</span>
+										{/if}
+									</td>
 									<td class="td">
 										<div class="flex flex-wrap gap-1">
 											{#if row.foto_masuk_url}
@@ -1934,7 +2075,7 @@
 								</tr>
 							{:else}
 								<tr>
-									<td class="td text-center text-slate-500" colspan="10">
+									<td class="td text-center text-slate-500" colspan="11">
 										{memuat
 											? 'Memuat…'
 											: 'Belum ada absensi untuk personel ini pada periode terpilih.'}
@@ -2074,6 +2215,72 @@
 				class="max-h-[70vh] w-full rounded-lg object-contain ring-1 ring-slate-200"
 			/>
 			<p class="text-xs text-slate-500">{fotoDetail.caption}</p>
+		</div>
+	{/if}
+</Modal>
+
+<Modal
+	open={!!petaDetail}
+	title="Lokasi Absensi"
+	lebar="max-w-3xl"
+	onclose={() => (petaDetail = null)}
+>
+	{#if petaDetail}
+		{@const adaMasuk =
+			petaDetail.masuk_latitude !== null && petaDetail.masuk_longitude !== null}
+		{@const adaPulang =
+			petaDetail.pulang_latitude !== null && petaDetail.pulang_longitude !== null}
+		<div class="space-y-4 text-sm">
+			<div class="rounded-lg bg-slate-50 p-3">
+				<div class="flex flex-wrap items-start justify-between gap-2">
+					<div>
+						<p class="font-medium text-slate-800">{petaDetail.personel_nama}</p>
+						<p class="text-xs text-slate-500">
+							{tanggalSingkat(petaDetail.tanggal)} · {petaDetail.personel_nrp}
+						</p>
+					</div>
+					<div class="text-right text-xs text-slate-500">
+						<p>Masuk: {petaDetail.masuk_jam ?? '—'}</p>
+						<p>Pulang: {petaDetail.pulang_jam ?? '—'}</p>
+						{#if petaDetail.luar_radius}
+							<Badge tone="red">Luar radius</Badge>
+						{:else}
+							<Badge tone="green">Dalam radius</Badge>
+						{/if}
+					</div>
+				</div>
+			</div>
+			{#if adaMasuk}
+				<div class="space-y-2">
+					<p class="text-xs font-semibold uppercase tracking-wide text-slate-500">
+						Lokasi Masuk
+					</p>
+					<PetaLokasi
+						latitude={petaDetail.masuk_latitude ?? 0}
+						longitude={petaDetail.masuk_longitude ?? 0}
+						label={`Absensi masuk ${petaDetail.masuk_jam ?? ''}`}
+					/>
+				</div>
+			{/if}
+			{#if adaPulang}
+				<div class="space-y-2">
+					<p class="text-xs font-semibold uppercase tracking-wide text-slate-500">
+						Lokasi Pulang
+					</p>
+					<PetaLokasi
+						latitude={petaDetail.pulang_latitude ?? 0}
+						longitude={petaDetail.pulang_longitude ?? 0}
+						label={`Absensi pulang ${petaDetail.pulang_jam ?? ''}`}
+					/>
+				</div>
+			{/if}
+			{#if !adaMasuk && !adaPulang}
+				<p
+					class="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 ring-1 ring-amber-200"
+				>
+					Tidak ada koordinat lokasi untuk absensi ini.
+				</p>
+			{/if}
 		</div>
 	{/if}
 </Modal>

@@ -1,0 +1,13 @@
+{
+  "name": "siap-bali-paparan-tools",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "pptx": "bun pptx.mjs",
+    "pdf": "bun pdf.mjs",
+    "screenshot": "bun screenshot.mjs"
+  },
+  "dependencies": {
+    "pptxgenjs": "^4.0.1"
+  }
+}

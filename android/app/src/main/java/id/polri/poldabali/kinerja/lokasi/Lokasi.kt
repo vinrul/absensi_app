@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
+import android.os.Build
 import android.provider.Settings
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
@@ -22,13 +23,25 @@ object Lokasi {
         return halus == PackageManager.PERMISSION_GRANTED || kasar == PackageManager.PERMISSION_GRANTED
     }
 
+    /** Android 10+ membutuhkan izin lokasi latar belakang untuk worker berkala. */
+    fun punyaIzinLatarBelakang(context: Context): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.ACCESS_BACKGROUND_LOCATION
+                ) == PackageManager.PERMISSION_GRANTED
+
     /**
      * Mengambil posisi terkini berakurasi tinggi.
      *
      * Bila perangkat tidak memberi posisi baru dalam batas waktu, dipakai posisi
      * terakhir yang diketahui supaya personel tetap dapat absen di area minim sinyal.
      */
-    suspend fun ambil(context: Context, batasMs: Long = 20_000): Location {
+    suspend fun ambil(
+        context: Context,
+        batasMs: Long = 20_000,
+        prioritas: Int = Priority.PRIORITY_HIGH_ACCURACY
+    ): Location {
         if (!punyaIzin(context)) {
             throw IllegalStateException("Izin lokasi belum diberikan")
         }
@@ -39,7 +52,7 @@ object Lokasi {
             withTimeout(batasMs) {
                 suspendCancellableCoroutine { lanjut ->
                     val pembatal = CancellationTokenSource()
-                    klien.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, pembatal.token)
+                    klien.getCurrentLocation(prioritas, pembatal.token)
                         .addOnSuccessListener { lokasi ->
                             if (lokasi != null) lanjut.resume(lokasi)
                             else lanjut.resumeWithException(IllegalStateException("Lokasi tidak tersedia"))
@@ -112,5 +125,5 @@ object Lokasi {
     fun aplikasiMockTerpilih(context: Context): String? =
         runCatching {
             Settings.Secure.getString(context.contentResolver, "mock_location")
-        }.getOrNull()?.takeIf { it.isNotBlank() && it != "null" }
+        }.getOrNull()?.takeIf { it.isNotBlank() && it != "null" && it != "0" }
 }

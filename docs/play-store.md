@@ -3,7 +3,7 @@
 Panduan ini merangkum kesiapan teknis, aset yang sudah dibuat, langkah di Play Console,
 serta keputusan yang harus diambil sebelum unggahan pertama.
 
-> Status terakhir: 25 November 2026. AAB release bertanda tangan sudah dibuat; aset store
+> Status terakhir: 1 Desember 2026. AAB release bertanda tangan `versionCode 2` sudah dibuat; aset store
 > listing, kebijakan privasi, dan akun peninjau produksi sudah disiapkan.
 
 ---
@@ -18,7 +18,7 @@ serta keputusan yang harus diambil sebelum unggahan pertama.
 | minSdk / targetSdk | 26 / 36 |
 | Kanal login | Android (`client=android`) |
 | Server produksi | `https://absensi.jagradewata.id/api/v1/` |
-| AAB siap unggah | `android/app/build/outputs/bundle/release/app-release.aab` (±10 MB) |
+| AAB siap unggah | `android/app/build/outputs/bundle/release/app-release.aab` (±31 MB) |
 | APK uji release | `android/app/build/outputs/apk/release/app-release.apk` |
 | Sertifikat upload | `E:/new_disposisi/siopa.jks` (lewat `android/keystore.properties`) |
 
@@ -29,7 +29,7 @@ cd F:\absensi_polda_bali\android
 .\build-release.bat
 ```
 
-AAB sudah diverifikasi: `application-label='SIAP Bali'`, `versionCode=1`, `targetSdk=36`,
+AAB sudah diverifikasi: `application-label='SIAP Bali'`, `versionCode=2`, `targetSdk=36`,
 dan ditandatangani dengan sertifikat upload.
 
 ---
@@ -92,6 +92,22 @@ benar-benar tampil (lihat §8).
 - Jangan pernah commit `backend/.env`, `deploy/.env`, `android/keystore.properties`, atau berkas
   keystore.
 
+### 2.6 Izin lokasi latar belakang (tracking)
+
+Aplikasi mengirim titik lokasi terakhir maksimal **sekali per jam** memakai
+`ACCESS_BACKGROUND_LOCATION`, hanya **setelah personel check-in** dan **berhenti pukul
+17.00 WITA** atau saat check-out, untuk halaman **Tracking Personel**. Ini izin sensitif:
+
+- Isi **Play Console → App content → Location permissions → Background location** dan
+  jelaskan bahwa fitur dipakai untuk memantau anggota saat bertugas.
+- Siapkan video singkat yang menunjukkan wizard izin, penjelasan tracking, dan halaman
+  `/tracking`.
+- Perbarui **Data safety** (lokasi perkiraan/tepat, termasuk latar belakang) dan kebijakan
+  privasi.
+- Jika reviewer menolak, opsi lanjutan: batasi tracking hanya saat ada check-in terbuka
+  (on-duty) agar lebih mudah dijustifikasi.
+- Pengguna dapat mencabut izin kapan saja; aplikasi berhenti mengirim lokasi secara otomatis.
+
 ---
 
 ## 3. Aset store listing (siap pakai)
@@ -102,14 +118,34 @@ Semua ada di `store/play/`:
 |---|---|---|
 | `icon-512.png` | 512×512 | Ikon aplikasi Play Store |
 | `feature-graphic-1024x500.png` | 1024×500 | Feature graphic |
-| `screenshot-1-beranda.png` | 1840×2208 | Screenshot Beranda |
-| `screenshot-2-absensi.png` | 1840×2208 | Screenshot menu Absensi |
-| `screenshot-3-validasi-gps.png` | 1840×2208 | Screenshot validasi GPS |
-| `screenshot-4-riwayat.png` | 1840×2208 | Screenshot riwayat absensi |
-| `icon.html`, `feature-graphic.html` | — | Sumber untuk membuat ulang gambar |
+| `screenshot-1-beranda.png` | 720×1600 | Screenshot Beranda |
+| `screenshot-2-absensi.png` | 720×1600 | Screenshot menu Absensi |
+| `screenshot-3-validasi-gps.png` | 720×1600 | Screenshot validasi GPS |
+| `screenshot-4-riwayat.png` | 720×1600 | Screenshot riwayat absensi |
+| `icon.html`, `icon-foreground.html` | — | Sumber ikon pin netral untuk aplikasi Android |
+| `icon-parame.html` | — | Sumber ikon Play Store dari `siap_bali_rev.png` |
+| `feature-graphic.html` | — | Sumber feature graphic Play Store |
 
 Persyaratan Play: ikon 512×512 PNG 32-bit, feature graphic 1024×500 PNG/JPEG, screenshot
 minimal 2 (disarankan 4–8) dengan sisi 320–3840 px. Semua aset di atas memenuhi.
+
+### 3.1 Kepatuhan Impersonation policy (ikon)
+
+Versi pertama ditolak karena **Misleading Icon**: ikon lama memakai perisai, lambang, bintang,
+dan pita yang menyerupai atribut instansi. Aset dipisahkan:
+
+- **Materi Play Store** (ikon dan feature graphic) memakai `siap_bali_rev.png`: logo tanpa lambang
+  instansi, dengan teks "Parame".
+- **Aplikasi Android, dashboard, dan web personel** tetap memakai logo netral pin + centang
+  (`logo-siap-bali.png`) dan istilah **Personel**; aset ini tidak diunggah ke listing.
+- Feature graphic dan keempat screenshot dibuat ulang dengan data seed netral
+  (nama satker "Satuan Pusat" / "Direktorat Reserse", tanpa nama instansi).
+- Aplikasi tetap tidak mengklaim afiliasi pemerintah; jawaban **Government apps** tetap **No**.
+- Risiko: logo Play masih berbentuk perisai dengan pita merah-putih. Jika reviewer tetap
+  menolak, ganti ikon listing dengan `store/play/icon-pin-1024.png` (pin + centang).
+
+Saat mengunggah ulang: ganti ikon di **Store listing**, unggah AAB `versionCode 2`, lalu
+kirim ulang untuk review.
 
 ---
 
@@ -124,23 +160,24 @@ SIAP Bali
 ### Deskripsi singkat (maks. 80 karakter)
 
 ```
-Absensi GPS, strong point, dan rekap kehadiran personel.
+Absensi GPS, strong point, dan rekap kehadiran parame.
 ```
 
 ### Deskripsi lengkap (maks. 4.000 karakter)
 
 ```
-SIAP Bali (Sistem Informasi Absensi Personel Bali) adalah aplikasi absensi dan strong point untuk personel pada instansi yang menggunakan aplikasi. Aplikasi membantu pencatatan kehadiran berbasis lokasi, pelaksanaan strong point, serta pemantauan rekap kehadiran secara tertib dan transparan.
+SIAP Bali (Sistem Informasi Absensi Parame Bali) adalah aplikasi absensi dan strong point untuk parame pada instansi yang menggunakan aplikasi. Aplikasi membantu pencatatan kehadiran berbasis lokasi, pelaksanaan strong point, serta pemantauan rekap kehadiran secara tertib dan transparan.
 
 Fitur utama:
 • Absensi berbasis GPS — check-in dan check-out dengan validasi lokasi dan radius titik dinas.
 • Strong Point — jadwal pagi/sore, check-in dan check-out per sesi, serta pemantauan realisasi.
+• Tracking lokasi — titik lokasi terakhir anggota dikirim setiap jam (dengan izin lokasi) untuk pemantauan di dashboard.
 • Riwayat kehadiran — melihat absensi dan sesi strong point per tanggal.
 • Foto dokumentasi — lampiran foto absensi/strong point (opsional).
 • Bekerja offline — absensi tersimpan di perangkat lalu dikirim otomatis saat jaringan tersedia.
-• Keamanan — sesi login aman dan data hanya dapat diakses personel serta pengelola yang berwenang.
+• Keamanan — sesi login aman dan data hanya dapat diakses parame serta pengelola yang berwenang.
 
-Aplikasi ini diperuntukkan bagi personel yang telah memiliki akun dari admin instansi. Akun tidak dapat didaftarkan sendiri melalui aplikasi.
+Aplikasi ini diperuntukkan bagi parame yang telah memiliki akun dari admin instansi. Akun tidak dapat didaftarkan sendiri melalui aplikasi.
 
 Catatan: beberapa fitur memerlukan izin lokasi, kamera, dan notifikasi. Izin lokasi hanya digunakan saat proses absensi/strong point, bukan untuk pelacakan terus-menerus.
 
@@ -184,11 +221,14 @@ Rilis perdana SIAP Bali: absensi GPS, strong point, riwayat kehadiran, mode offl
      dan langkah akses (lihat §7).
    - **Ads**: pilih **No ads**.
    - **Content rating**: isi kuesioner (lihat §6).
-   - **Target audience**: pilih **18+**; aplikasi bukan untuk anak.
+   - **Target audience**: pilih **18+** dan centang **Restrict users that Google has
+     determined to be minors from my app**; aplikasi bukan untuk anak.
    - **News app**: No.
    - **Data safety**: isi sesuai §6.2.
    - **Government apps**: aplikasi tidak mengklaim afiliasi pemerintah; jawab sesuai fakta.
-   - **Financial features / Health**: No.
+   - **Financial features**: tidak ada fitur keuangan (tidak ada opsi yang dicentang).
+   - **Health apps**: **No** — bukan aplikasi kesehatan.
+   - **Advertising ID**: **No** — aplikasi tidak memakai advertising ID.
    - **App category**: Business.
 
 4. **Testing → Internal testing**
@@ -211,23 +251,51 @@ Rilis perdana SIAP Bali: absensi GPS, strong point, riwayat kehadiran, mode offl
 ### 6.1 App access (salin-tempel)
 
 ```
-Aplikasi memerlukan akun personel yang dibuat oleh admin satker. Tidak ada pendaftaran mandiri.
+Aplikasi memerlukan akun parame yang dibuat oleh admin satker. Tidak ada pendaftaran mandiri.
 
 Akun uji:
 NRP: 99999999
 Password: (isi password akun peninjau dari catatan internal; jangan simpan di repo)
 
 Langkah:
-1. Buka aplikasi dan selesaikan/lewati wizard izin (lokasi, kamera, notifikasi).
+1. Buka aplikasi dan selesaikan/lewati wizard izin (lokasi, lokasi latar belakang, kamera, notifikasi).
 2. Masukkan NRP dan password di atas, lalu tekan Masuk.
 3. Beranda menampilkan kehadiran hari ini dan jadwal strong point.
-4. Buka tab Absensi → Mulai Absensi → pilih Dinas Luar (tidak wajib berada dalam radius) → Perbarui Lokasi → kirim.
+4. Buka tab Absensi → Mulai Absensi → pilih Dinas Luar (tidak wajib berada dalam radius) → Perbarui Lokasi → Lanjut ke Selfie → **Ambil Selfie** (wajah harus terlihat) → Kirim Absensi.
 5. Buka Riwayat Absensi untuk melihat daftar kehadiran bulan berjalan.
+6. Opsional: buka Profil → Tracking Lokasi untuk memastikan izin lokasi sepanjang waktu aktif; titik lokasi dikirim maksimal sekali per jam.
 
 Catatan: akun ini hanya untuk peninjauan. Data absensi yang dikirim akan tercatat pada akun uji.
 ```
 
+### 6.1b Kolom “Any other information required to access your app”
+
+Pada form **App access**, pilih **All or some functionality is restricted**, lalu isi
+field **Username** dengan NRP `99999999` dan **Password** dengan password akun peninjau.
+Tempel teks berikut (483 karakter, batas 500) ke kolom
+**“Any other information required to access your app”**:
+
+```
+Use the NRP and password above. There is no self-registration; admins create accounts.
+
+Steps:
+1. Complete the permission wizard (location, background location, camera, notifications).
+2. Sign in with the NRP and password above.
+3. Home shows today's attendance and strong point schedule.
+4. Absensi → Mulai Absensi → Dinas Luar → Perbarui Lokasi → Ambil Selfie → Kirim Absensi.
+5. Riwayat Absensi shows attendance history.
+6. Profil → Tracking Lokasi shows the location permission.
+```
+
+Centang **“Sign in details in this declaration provide full access to all the features
+and content within this app, including premium or paid content”** karena akun peninjau
+dapat memakai seluruh fitur aplikasi Android (tidak ada konten berbayar).
+
 ### 6.2 Data safety
+
+Pertanyaan **“Does your app collect or share any of the required user data types?”** → **Yes**.
+Badge **Independent security review** dan **UPI Payments verified** tidak dicentang (opsional,
+tidak relevan). Rincian tipe data:
 
 | Pertanyaan / jenis data | Jawaban |
 |---|---|
@@ -236,16 +304,21 @@ Catatan: akun ini hanya untuk peninjauan. Data absensi yang dikirim akan tercata
 | ID pengguna (NRP) | Dikumpulkan; tidak dibagikan; fungsi aplikasi & manajemen akun; wajib |
 | Surel | Dikumpulkan bila diisi; tidak dibagikan; profil; opsional |
 | Nomor telepon | Dikumpulkan bila diisi; tidak dibagikan; profil; opsional |
-| Foto | Dikumpulkan; tidak dibagikan; bukti absensi/strong point & foto profil; opsional |
-| Lokasi perkiraan | Dikumpulkan; tidak dibagikan; fungsi absensi; wajib untuk absensi |
-| Lokasi tepat | Dikumpulkan; tidak dibagikan; fungsi absensi; wajib untuk absensi |
-| Aktivitas dalam aplikasi | Dikumpulkan; tidak dibagikan; fungsi absensi, strong point, rekap; wajib |
+| Foto | Dikumpulkan; tidak dibagikan; selfie bukti absensi (wajib untuk status presensi) dan foto profil; wajib untuk absensi, opsional untuk profil |
+| Lokasi perkiraan | Dikumpulkan; tidak dibagikan; absensi dan tracking berkala; wajib untuk absensi, tracking memerlukan izin lokasi |
+| Lokasi tepat | Dikumpulkan; tidak dibagikan; absensi dan tracking berkala; wajib untuk absensi, tracking memerlukan izin lokasi |
+| Lokasi di latar belakang | Dikumpulkan; tidak dibagikan; titik lokasi terakhir maksimal sekali per jam setelah check-in sampai pukul 17.00 WITA untuk fitur Tracking Personel; dapat dimatikan lewat izin Android |
+| Aktivitas dalam aplikasi | Dikumpulkan; tidak dibagikan; kategori **App activity → Other actions** untuk absensi, strong point, dan rekap; wajib |
 | ID perangkat atau lainnya | Dikumpulkan; tidak dibagikan; keamanan sesi/login; wajib |
 | Log crash / diagnostik | Tidak dikumpulkan |
 | ID iklan | Tidak dikumpulkan |
 | Data dienkripsi saat transit | **Ya** (HTTPS/TLS) |
 | Pengguna dapat meminta penghapusan data | **Ya** — `https://absensi.jagradewata.id/hapus-data.html` |
-| Akun dibuat di aplikasi? | Tidak; akun dibuat admin satker |
+| Akun dibuat di aplikasi? | Tidak; akun dibuat admin satker. Pada pertanyaan metode pembuatan akun, pilih **“My app does not allow users to create an account”**, lalu **Yes** pada login dengan akun eksternal dan centang **“Through employment, or enterprise accounts”** |
+
+Kategori yang **tidak** dicentang: Financial info, Health, Messages, Audio, **Files and docs**
+(wizard kinerja/lampiran tidak dijangkau dari UI versi ini), Calendar, Contacts, Web browsing,
+Installed apps, Crash logs, Diagnostics, Advertising ID.
 
 Catatan: penyedia tile peta (OpenStreetMap/Esri) menerima permintaan teknis untuk menampilkan
 peta. Hal ini dijelaskan di kebijakan privasi. Jika tim Play meminta klarifikasi, jelaskan bahwa
@@ -254,7 +327,7 @@ terstruktur.
 
 ### 6.3 Content rating (IARC)
 
-- Kategori kuesioner: **Utility, Productivity, Communication, or Other**
+- Kategori kuesioner: **Utility, Productivity, Communication, or Other** → pilih **Utility**.
 - Kekerasan, seksualitas, bahasa kasar, narkoba, perjudian: **Tidak**
 - Konten buatan pengguna yang dibagikan publik: **Tidak**
 - Membagikan lokasi ke pengguna lain: **Ya, terbatas ke atasan/admin internal** (jelaskan bila
@@ -263,6 +336,19 @@ terstruktur.
 - Iklan: **Tidak**
 - Akses web tanpa batas: **Tidak**
 - Perkiraan rating: **Everyone / 3+**
+
+Jawaban untuk bagian yang tampil di kuesioner:
+
+| Bagian | Pertanyaan | Jawaban |
+|---|---|---|
+| Downloaded App | Apakah paket aplikasi memuat konten yang relevan dengan rating (kekerasan, seks, bahasa)? | **No** — hanya kode, logo, dan model deteksi wajah |
+| User Content Sharing | Apakah pengguna dapat berinteraksi/bertukar konten lewat suara, teks, atau berbagi gambar/audio? | **No** — tidak ada chat, komentar, atau berbagi foto antar-pengguna; selfie hanya dikirim ke server untuk verifikasi absensi |
+| Online Content | Apakah aplikasi menampilkan konten online buatan pengguna/pihak ketiga atau browser? | **No** — peta OSM hanya basemap, bukan konten yang dinilai |
+| Promotion or Sale of Age-Restricted Products or Activities | Apakah mempromosikan/menjual produk terbatas usia (alkohol, tembakau, judi, senjata)? | **No** |
+| Miscellaneous | Pembelian barang digital / hadiah uang, gift card, play-to-earn, NFT | **No** untuk semuanya |
+| Miscellaneous | Apakah aplikasi berupa web browser atau search engine? | **No** |
+| Miscellaneous | Apakah aplikasi terutama produk berita atau edukasi? | **No** |
+| Miscellaneous | Apakah lokasi pengguna dibagikan ke pengguna lain? | **Yes** — hanya ke atasan/pimpinan/admin dalam satker yang sama saat bertugas, tidak publik; jelaskan bila ada kolom keterangan |
 
 ---
 
@@ -277,7 +363,8 @@ terstruktur.
 - [ ] Keystore `E:/new_disposisi/siopa.jks` dan `keystore.properties` di-backup aman.
 - [ ] Ikon, feature graphic, dan minimal 2 screenshot terunggah.
 - [ ] Data safety, content rating, ads, target audience, app access terisi.
-- [ ] Internal testing lolos (login, absensi Dinas Luar, riwayat).
+- [ ] Internal testing lolos (login, absensi Dinas Luar **dengan selfie wajah terdeteksi**, riwayat).
+- [ ] Deklarasi **background location** + video + Data safety lokasi diperbarui (fitur Tracking).
 - [ ] Catatan rilis pertama diisi.
 
 ---

@@ -90,6 +90,9 @@ pub struct ListQuery {
     pub satker_id: Option<Uuid>,
     pub unit: Option<String>,
     pub q: Option<String>,
+    pub pangkat: Option<String>,
+    /// `pangkat_desc` mengurutkan pangkat tertinggi ke terendah; default nama A–Z.
+    pub urut: Option<String>,
 }
 
 /// Cakupan satker yang boleh dibaca oleh pemakai.
@@ -117,13 +120,27 @@ pub async fn list_personel(
     let (page, per_page, offset) = pagination(query.page, query.per_page);
     let unit = query.unit.as_deref().filter(|v| !v.is_empty());
     let q = query.q.as_deref().filter(|v| !v.is_empty());
+    let pangkat = query.pangkat.as_deref().filter(|v| !v.is_empty());
+    let urut_pangkat = query.urut.as_deref() == Some("pangkat_desc");
 
     // Personel biasa hanya boleh melihat dirinya sendiri.
     let hanya_admin = user.is_admin_any() || user.is_pimpinan_any() || user.is_atasan();
     let personel_id = if hanya_admin { None } else { Some(user.id()) };
 
-    let (rows, total) =
-        personel::list(&state.pool, &scope, unit, q, personel_id, per_page, offset).await?;
+    let (rows, total) = personel::list(
+        &state.pool,
+        &personel::ListFilter {
+            satker_ids: &scope,
+            unit,
+            q,
+            personel_id,
+            pangkat,
+            urut_pangkat,
+            limit: per_page,
+            offset,
+        },
+    )
+    .await?;
 
     let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
     let role_rows = personel::role_scopes_for_ids(&state.pool, &ids).await?;

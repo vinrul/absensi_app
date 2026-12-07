@@ -67,6 +67,8 @@ import id.polri.poldabali.kinerja.data.TitikDinas
 import id.polri.poldabali.kinerja.lokasi.Lokasi
 import id.polri.poldabali.kinerja.ui.theme.Warna
 import id.polri.poldabali.kinerja.util.Foto
+import id.polri.poldabali.kinerja.util.HasilSelfie
+import id.polri.poldabali.kinerja.util.Selfie
 import kotlinx.coroutines.launch
 import java.io.File
 import java.time.Instant
@@ -140,6 +142,9 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
 
     var berkasFoto by remember { mutableStateOf<File?>(null) }
     var fotoBase64 by remember { mutableStateOf<String?>(null) }
+    var memprosesFoto by remember { mutableStateOf(false) }
+    var galatFoto by remember { mutableStateOf<String?>(null) }
+    var ukuranFotoKb by remember { mutableStateOf<Int?>(null) }
 
     val bulanAwal = remember {
         val acuan = runCatching {
@@ -164,6 +169,7 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
     val dalamRadius = if (status == "ph") dalamRadiusStrong else dalamRadiusKantor
     val butuhRadius = status == "dinas_kantor" || status == "piket" || status == "ph"
     val butuhLokasi = status == null || status !in listOf("cuti", "izin", "sakit")
+    val wajibSelfie = status != null && status !in listOf("cuti", "izin", "sakit")
     val jarakTampil = if (status == "ph") jarakStrong else vm.titikTerdekat?.terdekat?.jarakM
     val radiusTampil = if (status == "ph") sesiTerpilih?.radiusM else vm.titikTerdekat?.terdekat?.radiusM
     val namaTitik = if (status == "ph") sesiTerpilih?.strongPointNama else titikPeta?.nama
@@ -218,8 +224,26 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
     val ambilFoto = rememberLauncherForActivityResult(
         ActivityResultContracts.TakePicture()
     ) { sukses ->
-        if (sukses) {
-            fotoBase64 = Foto.keBase64Jpeg(berkasFoto!!)
+        val berkas = berkasFoto
+        if (sukses && berkas != null) {
+            memprosesFoto = true
+            galatFoto = null
+            skop.launch {
+                when (val hasil = Selfie.proses(konteksApp, berkas)) {
+                    is HasilSelfie.Berhasil -> {
+                        fotoBase64 = hasil.base64
+                        ukuranFotoKb = hasil.ukuranKb
+                    }
+
+                    is HasilSelfie.Gagal -> {
+                        fotoBase64 = null
+                        ukuranFotoKb = null
+                        galatFoto = hasil.pesan
+                        vm.pesanGalat(hasil.pesan)
+                    }
+                }
+                memprosesFoto = false
+            }
         }
     }
 
@@ -238,7 +262,7 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
         ActivityResultContracts.RequestPermission()
     ) { diberikan ->
         if (diberikan) bukaKamera()
-        else vm.pesanGalat("Izin kamera diperlukan untuk mengambil foto bukti")
+        else vm.pesanGalat("Izin kamera diperlukan untuk mengambil selfie absensi")
     }
 
     fun resetKeBeranda() {
@@ -250,6 +274,9 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
         checkout = false
         fotoBase64 = null
         berkasFoto = null
+        memprosesFoto = false
+        galatFoto = null
+        ukuranFotoKb = null
         halaman = HALAMAN_BERANDA
     }
 
@@ -729,14 +756,14 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
                         (!butuhRadius || dalamRadius || vm.absensiHariIniOffline) &&
                         !(status == "ph" && jadwalId == null)
                 TombolUtama(
-                    teks = "Lanjut ke Foto",
+                    teks = "Lanjut ke Selfie",
                     aktif = bolehLanjut,
                     onClick = { halaman = HALAMAN_FOTO }
                 )
             }
 
             HALAMAN_FOTO -> {
-                BarisKembali("Foto & Kirim") {
+                BarisKembali("Selfie & Kirim") {
                     vm.bersihkanPesan()
                     halaman = HALAMAN_LOKASI
                 }
@@ -766,20 +793,50 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
                 }
 
                 Kartu {
-                    JudulBagian("Dokumentasi", "Foto bukti, maksimal 5 MB")
+                    JudulBagian(
+                        "Selfie Wajib",
+                        if (wajibSelfie) {
+                            "Wajah diperiksa di perangkat, foto diperkecil otomatis"
+                        } else {
+                            "Tidak wajib untuk status Cuti/Izin/Sakit"
+                        }
+                    )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        if (fotoBase64 != null) "Foto siap diunggah." else "Belum ada foto.",
+                        when {
+                            memprosesFoto -> "Memeriksa wajah…"
+                            fotoBase64 != null -> "Selfie siap diunggah (±${ukuranFotoKb ?: 0} KB)."
+                            else -> "Belum ada selfie."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = if (fotoBase64 != null) Warna.Hijau else Warna.TeksLembut
                     )
+                    galatFoto?.let {
+                        Spacer(Modifier.height(8.dp))
+                        KotakPesan(it, JenisPesan.Galat)
+                    }
                     Spacer(Modifier.height(8.dp))
                     TombolKedua(
-                        teks = if (fotoBase64 == null) "Ambil Foto" else "Ganti Foto",
+                        teks = when {
+                            memprosesFoto -> "Memeriksa Wajah…"
+                            fotoBase64 == null -> "Ambil Selfie"
+                            else -> "Ganti Selfie"
+                        },
+                        aktif = !memprosesFoto,
                         onClick = {
                             if (punya(Manifest.permission.CAMERA)) bukaKamera()
                             else mintaKamera.launch(Manifest.permission.CAMERA)
                         }
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    KotakPesan(
+                        if (wajibSelfie) {
+                            "Selfie wajib untuk Dinas Kantor, Dinas Luar, Piket, Operasi, dan PH. " +
+                                    "Gunakan kamera depan dan pastikan wajah terlihat jelas."
+                        } else {
+                            "Selfie opsional. Gunakan kamera depan dan pastikan wajah terlihat jelas."
+                        },
+                        JenisPesan.Info
                     )
                 }
 
@@ -811,6 +868,8 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
                         (checkout || status != "ph" || jadwalId != null) &&
                         (lat != null || !butuhLokasi) &&
                         (!butuhRadius || dalamRadius || vm.absensiHariIniOffline) &&
+                        (!wajibSelfie || fotoBase64 != null) &&
+                        !memprosesFoto &&
                         !vm.sedangMemproses
 
                 TombolUtama(

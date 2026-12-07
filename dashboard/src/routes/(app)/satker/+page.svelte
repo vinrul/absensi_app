@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { api, ApiError } from '#lib/api/client';
+	import { onDestroy, onMount } from 'svelte';
+	import { api, apiBlobUrl, ApiError } from '#lib/api/client';
 	import { adalahAdmin, adalahAdminGlobal, session } from '#lib/stores/session.svelte';
 	import type { Satker, SatkerLevel } from '#lib/types';
+	import { lepasIkonSatker, muatIkonSatker } from '#lib/peta';
 	import Badge from '#lib/components/Badge.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Modal from '#lib/components/Modal.svelte';
@@ -54,6 +55,11 @@
 	const bolehTambah = $derived(globalAdmin || Boolean(scopePolda) || Boolean(scopePolres));
 
 	let form = $state<FormSatker>(kosongForm());
+	let berkasFoto = $state<File | null>(null);
+	let pratinjauFoto = $state<string | null>(null);
+	let hapusFoto = $state(false);
+	let memuatFoto = $state(false);
+	let ikonSatker = $state(new Map<string, string>());
 
 	function kosongForm(): FormSatker {
 		return {
@@ -104,6 +110,7 @@
 		error = null;
 		try {
 			data = await api<Satker[]>('/satker');
+			await muatIkon();
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : 'Gagal memuat satker';
 		} finally {
@@ -111,7 +118,16 @@
 		}
 	}
 
+	async function muatIkon() {
+		const baru = await muatIkonSatker(data);
+		lepasIkonSatker(ikonSatker);
+		ikonSatker = baru;
+	}
+
 	function bukaTambah() {
+		bersihkanPratinjau();
+		berkasFoto = null;
+		hapusFoto = false;
 		form = kosongForm();
 		if (!globalAdmin && scopePolda) {
 			form.level = 'satker';
@@ -140,8 +156,63 @@
 			jam_pulang_sabtu: row.jam_pulang_sabtu ?? '',
 			is_active: row.is_active
 		};
+		bersihkanPratinjau();
+		berkasFoto = null;
+		hapusFoto = false;
+		if (row.foto_url) {
+			void apiBlobUrl(row.foto_url)
+				.then((url) => {
+					if (form.id === row.id) pratinjauFoto = url;
+					else URL.revokeObjectURL(url);
+				})
+				.catch(() => {});
+		}
 		formTerbuka = true;
 	}
+
+	function bersihkanPratinjau() {
+		if (pratinjauFoto?.startsWith('blob:')) URL.revokeObjectURL(pratinjauFoto);
+		pratinjauFoto = null;
+	}
+
+	function tutupForm() {
+		formTerbuka = false;
+		bersihkanPratinjau();
+		berkasFoto = null;
+		hapusFoto = false;
+	}
+
+	function pilihFoto(event: Event) {
+		error = null;
+		const input = event.currentTarget as HTMLInputElement;
+		const berkas = input.files?.[0] ?? null;
+		if (!berkas) return;
+		if (!['image/jpeg', 'image/png'].includes(berkas.type)) {
+			error = 'Ikon satker harus berformat JPG atau PNG.';
+			input.value = '';
+			return;
+		}
+		if (berkas.size > 5 * 1024 * 1024) {
+			error = 'Ukuran ikon maksimal 5 MB.';
+			input.value = '';
+			return;
+		}
+		bersihkanPratinjau();
+		berkasFoto = berkas;
+		hapusFoto = false;
+		pratinjauFoto = URL.createObjectURL(berkas);
+	}
+
+	function tandaiHapusFoto() {
+		bersihkanPratinjau();
+		berkasFoto = null;
+		hapusFoto = true;
+	}
+
+	onDestroy(() => {
+		bersihkanPratinjau();
+		lepasIkonSatker(ikonSatker);
+	});
 
 	function toggleHari(nilai: number) {
 		const aktif = form.hari_kerja.includes(nilai);
@@ -154,6 +225,7 @@
 	async function simpan() {
 		error = null;
 		info = null;
+		const baru = !form.id;
 		try {
 			const body = {
 				level: form.level,
@@ -167,22 +239,42 @@
 				jam_pulang_sabtu: form.jam_pulang_sabtu || null,
 				is_active: form.is_active
 			};
+			let tersimpan: Satker;
 			if (form.id) {
-				await api(`/satker/${form.id}`, {
+				tersimpan = await api<Satker>(`/satker/${form.id}`, {
 					method: 'PATCH',
 					body: { ...body, hapus_jam_pulang_sabtu: !form.jam_pulang_sabtu }
 				});
 			} else {
-				await api('/satker', {
+				tersimpan = await api<Satker>('/satker', {
 					method: 'POST',
 					body: { ...body, parent_id: form.parent_id || null }
 				});
 			}
-			formTerbuka = false;
-			info = form.id ? 'Satker diperbarui.' : 'Satker baru dibuat.';
+			form.id = tersimpan.id;
+
+			if (berkasFoto) {
+				memuatFoto = true;
+				const data = new FormData();
+				data.append('file', berkasFoto);
+				tersimpan = await api<Satker>(`/satker/${tersimpan.id}/foto`, {
+					method: 'POST',
+					body: data
+				});
+			} else if (hapusFoto) {
+				memuatFoto = true;
+				tersimpan = await api<Satker>(`/satker/${tersimpan.id}/foto`, {
+					method: 'DELETE'
+				});
+			}
+
+			info = baru ? 'Satker baru dibuat.' : 'Satker diperbarui.';
+			tutupForm();
 			await muat();
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : 'Gagal menyimpan satker';
+		} finally {
+			memuatFoto = false;
 		}
 	}
 
@@ -226,6 +318,7 @@
 			<table class="w-full">
 				<thead class="bg-slate-50">
 					<tr>
+						<th class="th">Ikon</th>
 						<th class="th">Kode</th>
 						<th class="th">Nama</th>
 						<th class="th">Level</th>
@@ -239,6 +332,21 @@
 				<tbody class="divide-y divide-slate-100">
 					{#each urutHalaman as row}
 						<tr class="hover:bg-slate-50/70">
+							<td class="td">
+								{#if ikonSatker.get(row.id)}
+									<img
+										src={ikonSatker.get(row.id)}
+										alt="Ikon {row.nama}"
+										class="size-10 rounded-lg border border-slate-200 bg-white object-contain p-0.5"
+									/>
+								{:else}
+									<span
+										class="flex size-10 items-center justify-center rounded-lg border border-dashed border-slate-300 text-[9px] text-slate-400"
+									>
+										—
+									</span>
+								{/if}
+							</td>
 							<td class="td text-slate-600">{row.kode}</td>
 							<td class="td font-medium text-slate-800">
 								{row.level === 'satker' ? '↳ ' : ''}{row.nama}
@@ -267,7 +375,7 @@
 							</td>
 						</tr>
 					{:else}
-						<tr><td class="td text-center text-slate-500" colspan="8">{memuat ? 'Memuat…' : 'Belum ada satker.'}</td></tr>
+						<tr><td class="td text-center text-slate-500" colspan="9">{memuat ? 'Memuat…' : 'Belum ada satker.'}</td></tr>
 					{/each}
 				</tbody>
 			</table>
@@ -276,7 +384,7 @@
 	</div>
 </div>
 
-<Modal open={formTerbuka} title={form.id ? 'Edit Satker' : 'Tambah Satker'} lebar="max-w-2xl" onclose={() => (formTerbuka = false)}>
+<Modal open={formTerbuka} title={form.id ? 'Edit Satker' : 'Tambah Satker'} lebar="max-w-2xl" onclose={tutupForm}>
 	<div class="grid gap-3 sm:grid-cols-2">
 		{#if form.id}
 			<div class="sm:col-span-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
@@ -312,6 +420,45 @@
 		<div class="sm:col-span-2">
 			<label class="label" for="alamat">Alamat</label>
 			<input id="alamat" class="input" bind:value={form.alamat} />
+		</div>
+		<div class="sm:col-span-2">
+			<span class="label">Ikon Satker (marker peta)</span>
+			<div class="flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 p-3">
+				<div
+					class="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white p-1 text-[10px] text-slate-400"
+				>
+					{#if pratinjauFoto}
+						<img src={pratinjauFoto} alt="Ikon satker" class="size-full object-contain" />
+					{:else}
+						<span class="px-1 text-center">Belum ada</span>
+					{/if}
+				</div>
+				<div class="min-w-52 flex-1">
+					<input
+						type="file"
+						accept="image/jpeg,image/png"
+						class="block w-full text-xs text-slate-600 file:mr-2 file:rounded-lg file:border-0 file:bg-navy-800 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-white"
+						onchange={pilihFoto}
+					/>
+					<p class="mt-1 text-[11px] text-slate-500">
+						JPG/PNG maks. 5 MB. Ikon dipakai sebagai marker peta absensi dan strong point.
+					</p>
+				</div>
+				{#if pratinjauFoto || hapusFoto}
+					<button
+						type="button"
+						class="btn btn-ghost border border-slate-300 px-2 py-1 text-xs text-rose-600"
+						onclick={tandaiHapusFoto}
+					>
+						Hapus ikon
+					</button>
+				{/if}
+			</div>
+			{#if hapusFoto}
+				<p class="mt-1 text-[11px] text-rose-600">
+					Ikon akan dihapus saat tombol Simpan ditekan.
+				</p>
+			{/if}
 		</div>
 		<div>
 			<label class="label" for="timezone">Zona Waktu</label>
@@ -362,7 +509,9 @@
 		</div>
 	</div>
 	<div class="mt-4 flex justify-end gap-2">
-		<button class="btn btn-ghost" onclick={() => (formTerbuka = false)}>Batal</button>
-		<button class="btn btn-primary" onclick={simpan}>Simpan</button>
+		<button class="btn btn-ghost" onclick={tutupForm}>Batal</button>
+		<button class="btn btn-primary" onclick={simpan} disabled={memuatFoto}>
+			{memuatFoto ? 'Menyimpan…' : 'Simpan'}
+		</button>
 	</div>
 </Modal>

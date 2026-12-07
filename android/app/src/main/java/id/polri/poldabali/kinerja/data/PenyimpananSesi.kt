@@ -3,6 +3,7 @@ package id.polri.poldabali.kinerja.data
 import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
@@ -22,6 +23,7 @@ class PenyimpananSesi(private val context: Context) {
         val segar = stringPreferencesKey("token_segar")
         val pengguna = stringPreferencesKey("pengguna")
         val wizardIzin = booleanPreferencesKey("wizard_izin_selesai")
+        val lokasiTerakhirKirim = longPreferencesKey("lokasi_terakhir_kirim")
     }
 
     suspend fun simpanLogin(akses: String, segar: String, pengguna: Pengguna) {
@@ -63,6 +65,13 @@ class PenyimpananSesi(private val context: Context) {
 
     suspend fun setWizardIzinSelesai() {
         context.dataStore.edit { it[Kunci.wizardIzin] = true }
+    }
+
+    suspend fun lokasiTerakhirKirim(): Long? =
+        context.dataStore.data.first()[Kunci.lokasiTerakhirKirim]
+
+    suspend fun setLokasiTerakhirKirim(epochMs: Long) {
+        context.dataStore.edit { it[Kunci.lokasiTerakhirKirim] = epochMs }
     }
 
     suspend fun hapusSesi() {

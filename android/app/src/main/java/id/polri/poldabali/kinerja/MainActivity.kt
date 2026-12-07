@@ -92,6 +92,8 @@ private fun Aplikasi(vm: KinerjaViewModel = viewModel()) {
         }
     }
 
+    var lihatIzin by rememberSaveable { mutableStateOf(false) }
+
     if (vm.memuatSesi || vm.wizardIzinSelesai == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(color = Warna.Navy)
@@ -101,6 +103,11 @@ private fun Aplikasi(vm: KinerjaViewModel = viewModel()) {
 
     if (vm.wizardIzinSelesai == false) {
         WizardIzinScreen(onSelesai = vm::tandaiWizardIzinSelesai)
+        return
+    }
+
+    if (lihatIzin) {
+        WizardIzinScreen(onSelesai = { lihatIzin = false })
         return
     }
 
@@ -134,7 +141,10 @@ private fun Aplikasi(vm: KinerjaViewModel = viewModel()) {
             }
         ) { padding ->
             Box(Modifier.padding(padding)) {
-                ProfilScreen(vm) {
+                ProfilScreen(
+                    vm = vm,
+                    onLihatIzin = { lihatIzin = true }
+                ) {
                     bukaProfil = false
                     tabAktif = 0
                 }
@@ -149,7 +159,7 @@ private fun Aplikasi(vm: KinerjaViewModel = viewModel()) {
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Image(
-                            painter = painterResource(R.drawable.logo_polda_bali),
+                            painter = painterResource(R.drawable.logo_siap_bali),
                             contentDescription = "Logo SIAP Bali",
                             modifier = Modifier.height(38.dp),
                             contentScale = ContentScale.Fit

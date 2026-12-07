@@ -1,5 +1,8 @@
 package id.polri.poldabali.kinerja.ui
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -45,16 +48,28 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import id.polri.poldabali.kinerja.data.Pengguna
 import id.polri.poldabali.kinerja.data.UbahProfilRequest
+import id.polri.poldabali.kinerja.lokasi.Lokasi
 import id.polri.poldabali.kinerja.ui.theme.Warna
 
 @Composable
-fun ProfilScreen(vm: KinerjaViewModel, onKeluar: () -> Unit) {
+fun ProfilScreen(
+    vm: KinerjaViewModel,
+    onLihatIzin: () -> Unit,
+    onKeluar: () -> Unit
+) {
     val pengguna = vm.pengguna
     val konteks = LocalContext.current
     var editProfil by remember { mutableStateOf(false) }
     var ubahPassword by remember { mutableStateOf(false) }
+    var izinLokasiLatar by remember { mutableStateOf(Lokasi.punyaIzinLatarBelakang(konteks)) }
+
+    LifecycleResumeEffect(Unit) {
+        izinLokasiLatar = Lokasi.punyaIzinLatarBelakang(konteks)
+        onPauseOrDispose {}
+    }
 
     LaunchedEffect(pengguna?.id) { vm.muatFotoProfil() }
 
@@ -170,6 +185,44 @@ fun ProfilScreen(vm: KinerjaViewModel, onKeluar: () -> Unit) {
                 teks = "Kirim antrean sekarang",
                 aktif = vm.antrean.isNotEmpty() && !vm.sedangMemproses,
                 onClick = { vm.sinkronkanSekarang() }
+            )
+        }
+
+        Kartu {
+            JudulBagian("Tracking Lokasi", "Dikirim otomatis setiap 1 jam")
+            Spacer(Modifier.height(8.dp))
+            Text(
+                if (izinLokasiLatar) {
+                    "Lokasi latar belakang aktif. Titik lokasi dikirim setiap jam selama Anda bertugas (setelah check-in) sampai pukul 17.00 WITA."
+                } else {
+                    "Izin lokasi latar belakang belum aktif. Tracking tidak berjalan sampai izin diberikan."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = if (izinLokasiLatar) Warna.Hijau else Warna.TeksLembut
+            )
+            Spacer(Modifier.height(8.dp))
+            TombolKedua(
+                teks = if (izinLokasiLatar) {
+                    "Buka Pengaturan Lokasi"
+                } else {
+                    "Aktifkan Lokasi Latar Belakang"
+                },
+                onClick = {
+                    konteks.startActivity(
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", konteks.packageName, null)
+                        )
+                    )
+                }
+            )
+            Spacer(Modifier.height(6.dp))
+            TombolKedua(teks = "Lihat Penjelasan Izin", onClick = onLihatIzin)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Pilih Izin > Lokasi > Izinkan sepanjang waktu. Anda dapat menonaktifkannya kapan saja.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Warna.TeksLembut
             )
         }
 

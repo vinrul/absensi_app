@@ -71,8 +71,9 @@ miliknya pada daftar absensi/penilaian dan tidak dapat mengakses dashboard pimpi
   otomatis dikeluarkan dari perhitungan absensi (tidak mengubah jadwal strong point)
 - 12 peran dengan cakupan satker (admin & pimpinan ber-scope)
 - Titik dinas dengan radius (default 100 m), peta OSM + mode satelit + pencarian alamat
-- Absensi masuk/pulang: 8 status kehadiran, validasi radius sisi server, foto opsional,
-  antrean offline, verifikasi atasan untuk data offline/mock; laporan per rentang tanggal
+- Absensi masuk/pulang: 8 status kehadiran, validasi radius sisi server, selfie wajib dengan
+  deteksi wajah di perangkat untuk status presensi, antrean offline, verifikasi atasan untuk
+  data offline/mock; laporan per rentang tanggal
 - **Strong Point v2**: titik milik Polda/Polres, **penempatan tetap satu anggota = satu titik**,
   jadwal disusun **per bulan** (sesi pagi/sore), **salin/fallback jadwal bulan sebelumnya**,
   check-in/out wajib lokasi, telat & pulang cepat, rekap + PDF per rentang tanggal
@@ -124,7 +125,8 @@ miliknya pada daftar absensi/penilaian dan tidak dapat mengakses dashboard pimpi
 - Status: dinas kantor, dinas luar, PH (Perintah Hadir), piket/shift, libur nasional, cuti, izin,
   sakit, tanpa keterangan.
 - Aplikasi Android menampilkan alur bertahap: tombol **Absensi** → validasi lokasi (peta OSM,
-  titik dinas terdekat, radius, jarak, akurasi) → pilihan status → kirim atau simpan offline.
+  titik dinas terdekat, radius, jarak, akurasi) → pilihan status → selfie wajib → kirim atau
+  simpan offline.
 - Tombol absen mengikuti status server hari ini: hanya Masuk bila belum masuk, hanya Pulang bila
   sudah masuk; bila status server tidak dapat diambil, kedua tombol ditampilkan dan mode offline aktif.
 - Status **PH** pada absensi harian berbeda dari modul PH/Strong Point yang memiliki jadwal,
@@ -144,6 +146,13 @@ miliknya pada daftar absensi/penilaian dan tidak dapat mengakses dashboard pimpi
   26 Nov 08:00) menandai tanggal check-out sebagai **lepas dinas**. Hari itu dihitung hadir;
   bila check-out tidak dilakukan, hari berikutnya dihitung tidak absen (TA).
 - Satu absen masuk dan satu absen pulang per personel per hari.
+- **Selfie wajib untuk status presensi** (dinas kantor, dinas luar, piket/shift, operasi/pam, PH).
+  Android mendeteksi wajah dengan MediaPipe di perangkat, memotong area wajah, lalu memperkecil
+  foto (maks. 640 px, JPEG) sebelum mengirim base64. Server menolak HTTP 422 bila foto tidak
+  dilampirkan. Cuti/izin/sakit tidak memerlukan selfie.
+- Deteksi wajah hanya membuktikan ada wajah pada foto, bukan bahwa wajah itu milik pemilik akun.
+  Verifikasi identitas (pencocokan dengan selfie acuan) direncanakan sebagai tahap berikutnya;
+  lihat `docs/selfie.md`.
 - Foto bukti absensi yang diunggah dari Android dapat dilihat di dashboard: galeri pada rekap
   absensi dan tombol Masuk/Pulang pada detail per orang. Berkas hanya dapat diakses pemilik atau
   pengelola dalam cakupan satker.
@@ -234,11 +243,13 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
 - Dashboard baru: filter **tanggal** + satker, kartu total personel, hadir, belum absensi,
   telat, sesi strong point, serta cuti/izin/sakit; tabel strong point hari itu dan absensi
   masuk/pulang.
-- Dashboard menampilkan **peta** (Leaflet/OpenStreetMap) berisi marker absensi berwarna status
-  kehadiran, marker check-in strong point (lengkap/TC), titik dinas + radius, dan titik strong
-  point + radius. Lapisan dapat dinyalakan/dimatikan per kategori, basemap dapat diganti
-  **Jalan/Satelit**, dan klik marker membuka detail. Marker absensi dilewati bila personel
-  sudah check-in strong point agar tidak dobel.
+- Dashboard menampilkan **dua tab peta** (Leaflet/OpenStreetMap): **Peta Absensi** dan
+  **Peta Strong Point**. Marker memakai **ikon satker** yang diunggah pada master Satker; bila
+  belum ada ikon, dipakai marker bawaan berwarna status. Peta absensi memuat marker absensi dan
+  titik dinas; peta strong point memuat check-in strong point, titik strong point, dan titik
+  dinas. Lapisan dapat dinyalakan/dimatikan, basemap dapat diganti **Jalan/Satelit**, dan klik
+  marker membuka detail. Marker absensi dilewati bila personel sudah check-in strong point agar
+  tidak dobel.
 - Halaman **Rekap Absensi** (`/absensi/rekap`) memiliki tiga tab dengan filter **rentang tanggal**:
   - **Rekap Kehadiran**: `dari`–`sampai` + satker; kolom hadir, telat (hari), menit telat,
     dinas luar, piket, cuti, izin, sakit, PH, tanpa keterangan, dan menunggu verifikasi. Kartu
@@ -248,10 +259,15 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
     sama digabung menjadi satu baris, menampilkan kedua jam dan menit telat.
   - **Detail per Orang**: `dari`–`sampai` + satker + personel; riwayat harian dengan pasangan
     jam masuk/pulang, status, menit telat, status radius, kondisi, dan catatan verifikator.
+    Tombol **Lokasi** membuka peta posisi masuk/pulang (OpenStreetMap) beserta status radius.
   Setiap tab menyediakan **Export PDF** sesuai filter aktif (kop Polda Bali, A4 landscape)
   memakai Chrome/Edge headless di server.
 - Semua tabel daftar berpaginasi; modul besar memakai pagination server-side
   (`page`/`per_page` pada respons daftar).
+- Daftar dan matriks rekap absensi/strong point diurutkan **pangkat tertinggi → terendah**
+  (lalu nama A–Z) dan diberi **nomor urut**. Peta rekap harian menampilkan marker bernomor serta
+  panel **Personel di Peta** di sisi kiri yang memuat nomor, nama, pangkat, dan status; klik baris
+  memfokuskan marker terkait.
 
 ### FR-08 Audit & operasional
 - Setiap POST/PUT/PATCH/DELETE dicatat (aktor, aksi, entitas, entitas_id, IP, user agent, status).
@@ -273,7 +289,10 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
   level, termasuk unit Polda/Polres); perubahan titik memakai upsert tanpa menyimpan riwayat
   tanggal. Hanya akun personel aktif yang dapat ditempatkan dan titik harus milik induk
   Polda/Polres satker. Filter satker dan pencarian anggota memakai **combobox ber-pencarian**
-  pada tab Jadwal/Rekap serta pencarian nama/NRP pada modal Jadwal dan Penempatan.
+  pada tab Jadwal/Rekap serta pencarian nama/NRP pada modal Jadwal, tabel Penempatan, dan
+  modal Penempatan.
+  Penempatan dapat dihapus lewat **`DELETE /ph/penempatan/{personel_id}`**; anggota kembali
+  berstatus “Belum ditempatkan” dan tidak lagi diwajibkan strong point pada penjadwalan berikutnya.
 - **Salin & fallback bulanan**: `POST /ph/jadwal/salin` menyalin jadwal bulan sebelumnya ke bulan
   tujuan dengan memetakan hari + urutan minggu. Jika admin lupa menyusun jadwal bulan berjalan,
   sistem otomatis memakai jadwal bulan terakhir yang tersedia dan menandainya
@@ -393,6 +412,9 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
 - Unit dan email tidak lagi diminta pada form personel; data lama tetap ditampilkan bila ada.
 - Atasan langsung wajib berada pada satker yang sama dan berstatus aktif.
 - Peran admin tidak dapat diberikan lewat halaman Data Personel; gunakan halaman Akun Admin.
+- Daftar personel memiliki filter **pangkat** dan pilihan urutan **pangkat tertinggi–terendah**
+  (default) atau **nama A–Z**. Filter dan urutan diproses server agar pagination konsisten;
+  parameter API: `pangkat` dan `urut=pangkat_desc|nama`.
 
 ### FR-17 Titik dinas berbasis peta
 - Admin dan atasan mengelola titik dinas per satker (nama, jenis kantor/luar, koordinat, radius).
@@ -405,6 +427,17 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
 - Modal titik dinas diperlebar agar peta dan hasil pencarian nyaman dipakai.
 - Saat edit, satker tidak dipindah; nama, jenis, koordinat, radius, dan status aktif dapat diubah.
 
+### FR-17A Ikon satker pada peta
+- Admin dapat mengunggah **ikon satker** (JPG/PNG, maks. 5 MB) pada halaman **Satker & Jam Kerja**
+  dan menghapusnya kembali. Ikon disimpan di penyimpanan unggahan dan disajikan melalui
+  `GET /satker/{id}/foto` dengan cek cakupan satker.
+- Unggah/hapus ikon hanya untuk admin yang berhak mengelola satker tersebut; perubahan tercatat
+  di audit log.
+- Ikon dipakai sebagai marker pada seluruh peta dashboard (absensi, strong point, rekap harian
+  absensi, dan rekap harian strong point), dengan cincin warna status/TC. Satker tanpa ikon
+  memakai marker bawaan.
+- Setelah ikon diganti, URL ikon memakai versi baru agar cache browser tidak menampilkan ikon lama.
+
 ### FR-18 Jam server palsu (development)
 - Backend dapat memakai jam palsu untuk pengujian (mis. `cargo run --bin fake -- 20-11-2026 07:45`).
 - Jam palsu memengaruhi tanggal/jam absensi, endpoint `/absensi/hari-ini`, dan validasi tanggal.
@@ -413,8 +446,10 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
 
 ### FR-19 Wizard izin Android
 - Wizard tampil sekali sebelum login setelah aplikasi dipasang/di-reset.
-- Menjelaskan izin lokasi (validasi radius, tanpa pelacakan latar belakang), kamera (foto bukti opsional),
-  notifikasi (pengingat PH), serta WorkManager/penyimpanan (antrean offline, cache privat).
+- Menjelaskan izin lokasi (validasi radius), izin lokasi latar belakang untuk tracking
+  maksimal sekali per jam, kamera (selfie wajib untuk status presensi, diperiksa di
+  perangkat), notifikasi (pengingat PH), serta WorkManager/penyimpanan (antrean offline,
+  cache privat).
 - Setiap izin dapat diberikan, ditolak, atau dilewati; status dapat diubah lewat Pengaturan Android.
 
 ### FR-20 Aplikasi web personel & atasan
@@ -428,7 +463,7 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
 - Wizard izin browser menjelaskan lokasi, kamera, notifikasi, dan antrean offline sekali
   setelah login pertama.
 - Absensi memakai GPS perangkat, peta OpenStreetMap, validasi radius ke titik dinas terdekat,
-  8 status kehadiran, foto opsional, serta antrean offline di penyimpanan browser.
+  8 status kehadiran, selfie wajib untuk status presensi, serta antrean offline di penyimpanan browser.
 - Strong Point menampilkan daftar sesi hari ini (pagi/sore) dan tombol per jadwal, riwayat 30 hari
   dengan telat/pulang cepat, peta lokasi tanpa titik dinas, koordinat, akurasi, reverse-geocode
   `geocode.vinrul.my.id`, dokumentasi hanya saat check-in, dan antrean offline.
@@ -445,6 +480,8 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
 - Setiap sel memuat status, jam check-in/check-out, menit telat, dan menit pulang cepat.
 - Filter **satker** dan **personel** memakai **combobox ber-pencarian** (ketik nama/NRP tanpa
   scroll), baik di Rekap Kehadiran, Rekap Harian, Verifikasi, maupun Detail per Orang.
+- Rekap Kehadiran menambahkan filter **pangkat** (berlaku untuk mode Matriks Harian dan
+  Ringkasan) serta pagination yang mengikuti hasil filter.
 - Badge status dan penanda ketidaklengkapan ditampilkan terpisah, misalnya **DK TC** atau
   **PH TC**. **TC** hanya muncul setelah tanggal berganti (check-out masih dapat dilakukan
   sampai 23.59); shift Piket/Operasi memakai toleransi 25 jam. Pada hari berjalan, check-in
@@ -478,11 +515,27 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
   personel yang punya jadwal sekaligus berapa yang sudah dan belum check-in PH.
 - Klik kartu membuka modal berisi daftar personel pada kategori tersebut, lengkap dengan status,
   jam, sesi strong point, penanda TA/TC, dan tombol **Detail** ke modal absensi penuh.
+- Di bawah kartu ditampilkan tabel **Daftar Personel** untuk tanggal terpilih: nama/pangkat/NRP,
+  satker/unit, status, jam masuk/pulang, menit telat, serta penanda PH/TC/LD/Luar/Mock/Offline.
 - Rekap Harian memiliki sub-tab **Ringkasan** dan **Peta**. Peta menampilkan marker lokasi
   **check-in** setiap personel dengan warna sesuai status, titik dinas beserta radius, dan strong
   point beserta radius. Basemap dapat diganti **Jalan/Satelit**, dengan legenda warna dan popup
   detail (nama, NRP, satker, status, jam check-in, sesi strong point). Titik yang ditampilkan
   hanya yang aktif dan sesuai filter satker.
+
+### FR-24 Tracking lokasi berkala
+- Aplikasi Android mengirim titik lokasi terakhir **maksimal sekali per jam** setelah personel
+  **check-in**, dan **berhenti pukul 17.00 WITA** atau setelah check-out (WorkManager + izin
+  lokasi latar belakang).
+- Setiap titik menyimpan koordinat, akurasi, waktu ambil lokasi, dan penanda lokasi tiruan.
+- Server menyimpan riwayat di `lokasi_personel` dan menyajikan **lokasi terakhir** per personel;
+  permintaan kedua dalam 5 menit terakhir diabaikan. Server menolak (422) bila belum check-in
+  atau sudah pukul 17.00 WITA, sehingga aturan tidak hanya bergantung pada klien.
+- Dashboard memiliki halaman **Tracking Personel** berisi peta OpenStreetMap, penanda lokasi
+  terakhir, waktu, akurasi, status keterbaruan, filter satker, dan auto-refresh 60 detik.
+- Akses data tracking mengikuti cakupan satker: atasan/pimpinan/admin. Akun personel hanya
+  dapat mengirim, tidak dapat melihat anggota lain.
+- Detail teknis, batasan, dan kewajiban Play Store: `docs/tracking.md`.
 
 ## 6. Kebutuhan non-fungsional
 
@@ -491,9 +544,10 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
 | Waktu respons API | < 300 ms (p95) untuk endpoint daftar pada 145 personel/rentang tanggal |
 | Perhitungan laporan | < 60 detik untuk 200 personel per rentang tanggal |
 | Keamanan | Argon2id, JWT HS256, RBAC per satker, audit log, rate limit, HTTPS di produksi |
-| Privasi | Tidak ada token di localStorage browser; berkas diunduh dengan bearer token |
+| Privasi | Tidak ada token di localStorage browser; berkas diunduh dengan bearer token; lokasi tracking hanya untuk atasan/pimpinan/admin dalam cakupan satker |
 | Perangkat | Android 8.0+ (minSdk 26); web personel pada Chrome/Edge/Firefox/Safari mobile dan desktop; dashboard Chrome/Edge/Firefox terbaru |
 | Offline | Absensi tersimpan lokal dan tersinkron otomatis (WorkManager, 30 menit / manual) |
+| Tracking | WorkManager 1 jam; dapat tertunda saat Doze; maksimal 1 titik per 5 menit di server |
 | Kapasitas awal | 1 Polda + 9 Polres, ±200 personel, jadwal strong point bulanan per satker |
 
 ## 7. Batasan & asumsi

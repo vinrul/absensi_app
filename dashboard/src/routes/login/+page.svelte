@@ -61,7 +61,7 @@
 
 		<div class="relative">
 			<div class="flex items-center gap-3">
-				<img src="/logo-polda-bali.png" alt="Logo SIAP Bali" class="h-20 w-auto" />
+				<img src="/logo-siap-bali.png?v=2" alt="Logo SIAP Bali" class="h-20 w-auto" />
 				<div>
 					<p class="text-sm font-semibold tracking-widest text-gold-400 uppercase">
 						Aplikasi Absensi Personel

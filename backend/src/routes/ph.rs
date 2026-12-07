@@ -4,7 +4,7 @@ use axum::body::Body;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::Response;
-use axum::routing::{get, patch, post};
+use axum::routing::{delete, get, patch, post};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use chrono::{Datelike, Duration, NaiveDate, NaiveTime, Timelike, Utc, Weekday};
@@ -49,6 +49,7 @@ pub fn routes() -> Router<AppState> {
             get(detail_jadwal).put(update_jadwal).delete(delete_jadwal),
         )
         .route("/penempatan", get(list_penempatan).post(simpan_penempatan))
+        .route("/penempatan/{personel_id}", delete(hapus_penempatan))
         .route("/absensi", post(create_absensi_ph))
         .route("/absensi/saya", get(absensi_saya))
         .route("/absensi/jadwal/{id}", get(absensi_jadwal))
@@ -661,6 +662,22 @@ pub async fn simpan_penempatan(
     Ok(Json(
         serde_json::json!({ "message": "Penempatan disimpan" }),
     ))
+}
+
+pub async fn hapus_penempatan(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(personel_id): Path<Uuid>,
+) -> AppResult<Json<serde_json::Value>> {
+    pastikan_admin(&user)?;
+    let orang = personel::find_by_id(&state.pool, personel_id)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Personel tidak ditemukan".into()))?;
+    pastikan_satker_dikelola(&state, &user, orang.satker_id).await?;
+    if ph::hapus_penempatan(&state.pool, personel_id).await? == 0 {
+        return Err(AppError::NotFound("Penempatan tidak ditemukan".into()));
+    }
+    Ok(Json(serde_json::json!({ "message": "Penempatan dihapus" })))
 }
 
 // ------------------------------------------------------------------ jadwal PH
@@ -1503,6 +1520,7 @@ pub struct RekapPhHarianDto {
     pub strong_point_radius_m: i32,
     pub regu: Option<String>,
     pub personel_id: Uuid,
+    pub satker_id: Uuid,
     pub nama: String,
     pub nrp: String,
     pub pangkat: String,
@@ -1576,6 +1594,7 @@ pub async fn rekap_ph_harian(
             strong_point_radius_m: row.strong_point_radius_m,
             regu: row.regu,
             personel_id: row.personel_id,
+            satker_id: row.satker_id,
             nama: row.nama,
             nrp: row.nrp,
             pangkat: row.pangkat,

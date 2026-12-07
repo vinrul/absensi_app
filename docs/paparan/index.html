@@ -1,0 +1,1767 @@
+<!doctype html>
+<html lang="id">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>SIAP Bali — Paparan Alur Aplikasi</title>
+		<style>
+			:root {
+				--navy: #0b2545;
+				--navy-2: #123a67;
+				--navy-3: #1b4f86;
+				--gold: #f0b429;
+				--gold-2: #ffd166;
+				--ink: #0f172a;
+				--muted: #5b6b82;
+				--line: #dbe3ee;
+				--bg: #f4f7fb;
+				--green: #0f9d6a;
+				--rose: #d43b53;
+				--orange: #e8841c;
+				--blue: #1d78c1;
+				--purple: #7b5cd6;
+			}
+			* {
+				box-sizing: border-box;
+			}
+			html,
+			body {
+				height: 100%;
+				margin: 0;
+				background: #071b33;
+				overflow: hidden;
+				font-family: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+				color: var(--ink);
+			}
+			.stage {
+				position: absolute;
+				left: 50%;
+				top: calc(50% - 18px);
+				width: 1280px;
+				height: 720px;
+				transform-origin: center center;
+			}
+			.slide {
+				position: absolute;
+				inset: 0;
+				background: #fff;
+				padding: 44px 56px 40px;
+				display: flex;
+				flex-direction: column;
+				opacity: 0;
+				visibility: hidden;
+				transition: opacity 0.28s ease;
+				overflow: hidden;
+			}
+			.slide.active {
+				opacity: 1;
+				visibility: visible;
+			}
+			.slide.navy {
+				background: radial-gradient(circle at 85% 10%, #174475 0%, transparent 42%),
+					radial-gradient(circle at 8% 92%, #123a67 0%, transparent 40%), #0b2545;
+				color: #fff;
+			}
+			.head {
+				flex: none;
+				margin-bottom: 16px;
+			}
+			.kicker {
+				display: inline-flex;
+				align-items: center;
+				gap: 8px;
+				font-size: 12px;
+				font-weight: 800;
+				letter-spacing: 0.16em;
+				text-transform: uppercase;
+				color: var(--navy-3);
+			}
+			.kicker::before {
+				content: '';
+				width: 26px;
+				height: 4px;
+				border-radius: 4px;
+				background: var(--gold);
+			}
+			.navy .kicker {
+				color: var(--gold-2);
+			}
+			h2 {
+				margin: 8px 0 0;
+				font-size: 34px;
+				line-height: 1.12;
+				letter-spacing: -0.01em;
+			}
+			.sub {
+				margin: 7px 0 0;
+				font-size: 15px;
+				color: var(--muted);
+				line-height: 1.45;
+			}
+			.navy .sub {
+				color: #b9cbe2;
+			}
+			.body {
+				flex: 1;
+				min-height: 0;
+			}
+			.foot {
+				flex: none;
+				display: flex;
+				justify-content: space-between;
+				align-items: center;
+				margin-top: 18px;
+				padding-top: 10px;
+				border-top: 1px solid var(--line);
+				font-size: 11px;
+				color: #8a99ad;
+			}
+			.navy .foot {
+				border-top-color: rgba(255, 255, 255, 0.14);
+				color: #94adc9;
+			}
+			.grid-2 {
+				display: grid;
+				grid-template-columns: 1fr 1fr;
+				gap: 24px;
+			}
+			.grid-3 {
+				display: grid;
+				grid-template-columns: repeat(3, 1fr);
+				gap: 18px;
+			}
+			.grid-4 {
+				display: grid;
+				grid-template-columns: repeat(4, 1fr);
+				gap: 16px;
+			}
+			.card {
+				background: var(--bg);
+				border: 1px solid var(--line);
+				border-radius: 14px;
+				padding: 16px 18px;
+			}
+			.card h3 {
+				margin: 0 0 6px;
+				font-size: 16px;
+			}
+			.card p {
+				margin: 0;
+				font-size: 13px;
+				line-height: 1.5;
+				color: var(--muted);
+			}
+			.card.putih {
+				background: #fff;
+				box-shadow: 0 8px 24px rgba(15, 35, 65, 0.07);
+			}
+			.icon {
+				width: 38px;
+				height: 38px;
+				border-radius: 10px;
+				display: grid;
+				place-items: center;
+				background: var(--navy);
+				color: var(--gold);
+				font-size: 18px;
+				margin-bottom: 10px;
+			}
+			.lead {
+				font-size: 16px;
+				line-height: 1.6;
+				color: #334155;
+			}
+			.lead b {
+				color: var(--navy);
+			}
+			ul.tidy {
+				margin: 0;
+				padding: 0;
+				list-style: none;
+			}
+			ul.tidy li {
+				position: relative;
+				padding-left: 20px;
+				margin: 7px 0;
+				font-size: 14px;
+				line-height: 1.5;
+				color: #3b4a61;
+			}
+			ul.tidy li::before {
+				content: '';
+				position: absolute;
+				left: 0;
+				top: 7px;
+				width: 8px;
+				height: 8px;
+				border-radius: 50%;
+				background: var(--gold);
+			}
+			.badge {
+				display: inline-block;
+				padding: 3px 9px;
+				border-radius: 999px;
+				font-size: 11px;
+				font-weight: 700;
+				background: #e8eef7;
+				color: var(--navy);
+			}
+			.badge.gold {
+				background: #fff3cd;
+				color: #8a5a00;
+			}
+			.badge.green {
+				background: #dcf7ec;
+				color: #067a52;
+			}
+			.badge.rose {
+				background: #fde5e8;
+				color: #a61e34;
+			}
+
+			/* flowchart */
+			.flow {
+				display: flex;
+				align-items: stretch;
+				gap: 0;
+			}
+			.fnode {
+				flex: 1;
+				min-width: 0;
+				background: var(--bg);
+				border: 1.5px solid #c9d5e4;
+				border-radius: 12px;
+				padding: 10px 11px;
+				display: flex;
+				gap: 8px;
+				align-items: flex-start;
+			}
+			.fnode .fn {
+				flex: none;
+				width: 21px;
+				height: 21px;
+				border-radius: 50%;
+				background: var(--navy);
+				color: #fff;
+				display: grid;
+				place-items: center;
+				font-size: 11px;
+				font-weight: 800;
+			}
+			.fnode .judul {
+				font-size: 12.5px;
+				font-weight: 700;
+				line-height: 1.25;
+			}
+			.fnode .ket {
+				margin-top: 3px;
+				font-size: 10.5px;
+				line-height: 1.35;
+				color: var(--muted);
+			}
+			.fnode.utama {
+				background: var(--navy);
+				border-color: var(--navy);
+				color: #fff;
+			}
+			.fnode.utama .ket {
+				color: #b9cbe2;
+			}
+			.fnode.utama .fn {
+				background: var(--gold);
+				color: var(--navy);
+			}
+			.fnode.emas {
+				background: #fff8e1;
+				border-color: #f3cf74;
+			}
+			.fnode.emas .fn {
+				background: var(--gold);
+				color: var(--navy);
+			}
+			.farrow {
+				flex: none;
+				width: 26px;
+				height: 2px;
+				background: #94a3b8;
+				align-self: center;
+				position: relative;
+			}
+			.farrow::after {
+				content: '';
+				position: absolute;
+				right: -7px;
+				top: -5px;
+				border-left: 8px solid #94a3b8;
+				border-top: 6px solid transparent;
+				border-bottom: 6px solid transparent;
+			}
+			.flow-v {
+				display: flex;
+				flex-direction: column;
+			}
+			.vstep {
+				display: flex;
+				gap: 12px;
+				align-items: flex-start;
+			}
+			.vstep .vn {
+				flex: none;
+				width: 28px;
+				height: 28px;
+				border-radius: 9px;
+				background: var(--navy);
+				color: #fff;
+				display: grid;
+				place-items: center;
+				font-weight: 800;
+				font-size: 13px;
+			}
+			.vstep .visi {
+				padding-top: 1px;
+			}
+			.vstep .vjudul {
+				font-size: 14px;
+				font-weight: 700;
+			}
+			.vstep .vket {
+				margin-top: 2px;
+				font-size: 12.5px;
+				line-height: 1.45;
+				color: var(--muted);
+			}
+			.vstep.emas .vn {
+				background: var(--gold);
+				color: var(--navy);
+			}
+			.varrow {
+				width: 2px;
+				height: 17px;
+				background: #c1cddd;
+				margin-left: 13px;
+				position: relative;
+			}
+			.varrow::after {
+				content: '';
+				position: absolute;
+				bottom: -5px;
+				left: -4px;
+				border-top: 7px solid #c1cddd;
+				border-left: 5px solid transparent;
+				border-right: 5px solid transparent;
+			}
+
+			/* swimlane */
+			.lane {
+				display: grid;
+				grid-template-columns: 96px 1fr;
+				gap: 10px 12px;
+				align-items: center;
+			}
+			.lane-label {
+				border-radius: 10px;
+				padding: 8px 9px;
+				font-size: 12px;
+				font-weight: 800;
+				text-align: center;
+				background: var(--navy);
+				color: #fff;
+			}
+			.lane:nth-child(2) .lane-label {
+				background: var(--navy-3);
+			}
+			.lane:nth-child(3) .lane-label {
+				background: #2f6f5e;
+			}
+			.lane:nth-child(4) .lane-label {
+				background: #7a5a12;
+			}
+			.lane-flow {
+				display: flex;
+				align-items: stretch;
+			}
+			.lane-flow .fnode {
+				padding: 8px 9px;
+			}
+			.lane-flow .fnode .judul {
+				font-size: 11.5px;
+			}
+			.lane-flow .fnode .ket {
+				font-size: 9.5px;
+			}
+			.lane-flow .farrow {
+				width: 18px;
+			}
+
+			/* screenshot */
+			figure {
+				margin: 0;
+			}
+			.shot {
+				width: 100%;
+				display: block;
+				border-radius: 10px;
+				border: 1px solid #c9d5e4;
+				box-shadow: 0 12px 30px rgba(10, 30, 60, 0.16);
+				background: #fff;
+			}
+			figcaption {
+				margin-top: 7px;
+				font-size: 11.5px;
+				color: var(--muted);
+				line-height: 1.4;
+			}
+			.phones {
+				display: flex;
+				gap: 22px;
+				justify-content: center;
+				align-items: flex-start;
+			}
+			.phone {
+				width: 200px;
+				text-align: center;
+			}
+			.phone img {
+				width: 100%;
+				display: block;
+				border-radius: 20px;
+				border: 5px solid #0b2545;
+				box-shadow: 0 14px 28px rgba(10, 30, 60, 0.22);
+			}
+			.phone figcaption {
+				font-size: 12px;
+				font-weight: 600;
+				color: var(--navy);
+			}
+
+			/* stat */
+			.stat {
+				background: #fff;
+				border: 1px solid var(--line);
+				border-radius: 14px;
+				padding: 18px 20px;
+				box-shadow: 0 8px 24px rgba(15, 35, 65, 0.06);
+			}
+			.stat .angka {
+				font-size: 34px;
+				font-weight: 800;
+				line-height: 1;
+				color: var(--navy);
+				letter-spacing: -0.02em;
+			}
+			.stat .angka small {
+				font-size: 14px;
+				font-weight: 700;
+				color: var(--muted);
+				letter-spacing: 0;
+			}
+			.stat .label {
+				margin-top: 6px;
+				font-size: 12.5px;
+				color: var(--muted);
+			}
+			.stat .garis {
+				height: 4px;
+				width: 42px;
+				border-radius: 4px;
+				margin-bottom: 12px;
+				background: var(--gold);
+			}
+			.stat.g .garis {
+				background: var(--green);
+			}
+			.stat.r .garis {
+				background: var(--rose);
+			}
+			.stat.b .garis {
+				background: var(--blue);
+			}
+
+			/* annotation dashboard */
+			.annot {
+				display: grid;
+				grid-template-columns: 1fr 300px;
+				gap: 20px;
+				align-items: start;
+			}
+			.annot-img {
+				position: relative;
+			}
+			.annot-img img {
+				width: 100%;
+				display: block;
+				border-radius: 10px;
+				border: 1px solid #c9d5e4;
+				box-shadow: 0 12px 30px rgba(10, 30, 60, 0.16);
+			}
+			.pin {
+				position: absolute;
+				width: 28px;
+				height: 28px;
+				border-radius: 50%;
+				background: var(--gold);
+				color: var(--navy);
+				font-size: 14px;
+				font-weight: 800;
+				display: grid;
+				place-items: center;
+				box-shadow: 0 0 0 4px rgba(240, 180, 41, 0.3);
+				transform: translate(-50%, -50%);
+			}
+			.annot-list {
+				counter-reset: an;
+				list-style: none;
+				margin: 0;
+				padding: 0;
+				display: grid;
+				gap: 12px;
+			}
+			.annot-list li {
+				counter-increment: an;
+				position: relative;
+				padding-left: 38px;
+				font-size: 12.5px;
+				line-height: 1.45;
+				color: #3b4a61;
+			}
+			.annot-list li::before {
+				content: counter(an);
+				position: absolute;
+				left: 0;
+				top: 0;
+				width: 26px;
+				height: 26px;
+				border-radius: 50%;
+				background: var(--navy);
+				color: #fff;
+				display: grid;
+				place-items: center;
+				font-size: 12px;
+				font-weight: 800;
+			}
+			.annot-list b {
+				display: block;
+				color: var(--navy);
+				font-size: 13px;
+			}
+
+			/* cover */
+			.cover {
+				justify-content: space-between;
+			}
+			.cover .brand {
+				display: flex;
+				align-items: center;
+				gap: 18px;
+			}
+			.cover .brand img {
+				height: 92px;
+				width: auto;
+				filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.3));
+			}
+			.cover h1 {
+				font-size: 54px;
+				line-height: 1.02;
+				margin: 0;
+				letter-spacing: -0.02em;
+			}
+			.cover .goldline {
+				width: 96px;
+				height: 6px;
+				border-radius: 6px;
+				background: var(--gold);
+				margin: 22px 0;
+			}
+			.cover .tagline {
+				font-size: 19px;
+				line-height: 1.55;
+				color: #c7d8ec;
+				max-width: 720px;
+			}
+			.cover .meta {
+				display: flex;
+				gap: 10px;
+				flex-wrap: wrap;
+			}
+			.chip {
+				display: inline-flex;
+				align-items: center;
+				gap: 7px;
+				padding: 8px 13px;
+				border-radius: 999px;
+				background: rgba(255, 255, 255, 0.08);
+				border: 1px solid rgba(255, 255, 255, 0.16);
+				color: #dce8f6;
+				font-size: 12.5px;
+				font-weight: 600;
+			}
+			.chip b {
+				color: var(--gold-2);
+			}
+
+			/* misc */
+			.note {
+				background: #fff8e1;
+				border: 1px solid #f3cf74;
+				border-radius: 12px;
+				padding: 12px 14px;
+				font-size: 12.5px;
+				line-height: 1.5;
+				color: #6b4e05;
+			}
+			.note b {
+				color: #4f3903;
+			}
+			.kode {
+				font-family: 'Cascadia Code', Consolas, monospace;
+				font-size: 12px;
+				background: #eef3fa;
+				border: 1px solid #d6e1ef;
+				padding: 1px 6px;
+				border-radius: 6px;
+				color: #1b4f86;
+			}
+			.navy .kode {
+				background: rgba(255, 255, 255, 0.1);
+				border-color: rgba(255, 255, 255, 0.18);
+				color: #dbeafe;
+			}
+			.table {
+				width: 100%;
+				border-collapse: collapse;
+				font-size: 12.5px;
+			}
+			.table th {
+				text-align: left;
+				padding: 9px 11px;
+				background: #eef3fa;
+				color: var(--navy);
+				font-size: 11.5px;
+				letter-spacing: 0.03em;
+				text-transform: uppercase;
+			}
+			.table td {
+				padding: 9px 11px;
+				border-bottom: 1px solid var(--line);
+				vertical-align: top;
+				color: #3b4a61;
+				line-height: 1.4;
+			}
+			.table tr:last-child td {
+				border-bottom: 0;
+			}
+			.table b {
+				color: var(--navy);
+			}
+
+			/* controls */
+			.progress {
+				position: fixed;
+				left: 0;
+				right: 0;
+				top: 0;
+				height: 3px;
+				background: rgba(255, 255, 255, 0.12);
+				z-index: 20;
+			}
+			.progress > div {
+				height: 100%;
+				width: 0;
+				background: linear-gradient(90deg, var(--gold), var(--gold-2));
+				transition: width 0.25s ease;
+			}
+			.nav {
+				position: fixed;
+				right: 18px;
+				bottom: 14px;
+				display: flex;
+				align-items: center;
+				gap: 8px;
+				z-index: 20;
+				color: #c7d8ec;
+				font-size: 12px;
+			}
+			.nav button {
+				width: 34px;
+				height: 34px;
+				border-radius: 10px;
+				border: 1px solid rgba(255, 255, 255, 0.2);
+				background: rgba(255, 255, 255, 0.08);
+				color: #fff;
+				font-size: 16px;
+				cursor: pointer;
+			}
+			.nav button:hover {
+				background: rgba(255, 255, 255, 0.18);
+			}
+			.hint {
+				position: fixed;
+				left: 18px;
+				bottom: 18px;
+				font-size: 11.5px;
+				color: #7f97b5;
+				z-index: 20;
+			}
+
+			@media print {
+				@page {
+					size: 338.7mm 190.5mm;
+					margin: 0;
+				}
+				* {
+					-webkit-print-color-adjust: exact;
+					print-color-adjust: exact;
+				}
+				html,
+				body {
+					overflow: visible;
+					background: #fff;
+					height: auto;
+				}
+				.stage {
+					position: static;
+					transform: none !important;
+					width: auto;
+					height: auto;
+				}
+				.slide {
+					position: relative;
+					opacity: 1 !important;
+					visibility: visible !important;
+					width: 1280px;
+					height: 720px;
+					page-break-after: always;
+					break-after: page;
+				}
+				.slide:last-child {
+					page-break-after: auto;
+				}
+				.progress,
+				.nav,
+				.hint {
+					display: none !important;
+				}
+			}
+		</style>
+	</head>
+	<body>
+		<div class="progress"><div id="bar"></div></div>
+
+		<div class="stage" id="stage">
+			<!-- 1 -->
+			<section class="slide navy cover active">
+				<div class="brand">
+					<img src="img/logo-siap-bali.png" alt="Logo SIAP Bali" />
+					<div>
+						<div style="font-size: 13px; letter-spacing: 0.22em; color: var(--gold-2); font-weight: 800">
+							POLDA BALI
+						</div>
+						<div style="font-size: 13px; color: #b9cbe2">Sistem Informasi Absensi Personel</div>
+					</div>
+				</div>
+
+				<div>
+					<div class="kicker">Paparan aplikasi</div>
+					<h1>SIAP Bali</h1>
+					<div class="goldline"></div>
+					<p class="tagline">
+						Alur kerja aplikasi dari login personel, absensi berbasis lokasi dan selfie,
+						strong point, hingga dashboard dan rekap pimpinan.
+					</p>
+					<div class="meta" style="margin-top: 26px">
+						<span class="chip">📱 Android personel</span>
+						<span class="chip">🌐 Web personel</span>
+						<span class="chip">🖥️ Dashboard admin &amp; pimpinan</span>
+						<span class="chip"><b>Demo</b> 4 Desember 2026</span>
+					</div>
+				</div>
+
+				<div class="foot">
+					<span>SIAP Bali · Sistem Informasi Absensi Personel Bali</span>
+					<span>01 / 17</span>
+				</div>
+			</section>
+
+			<!-- 2 -->
+			<section class="slide">
+				<header class="head">
+					<span class="kicker">01 · Gambaran umum</span>
+					<h2>Satu aplikasi, tiga kanal kerja</h2>
+					<p class="sub">
+						Semua kanal memakai satu API dan satu database, sehingga data absensi dan strong point
+						selalu konsisten.
+					</p>
+				</header>
+
+				<div class="body">
+					<div class="grid-3">
+						<div class="card putih">
+							<div class="icon">📱</div>
+							<h3>Android — personel &amp; atasan</h3>
+							<p>
+								Absensi GPS + selfie, strong point, riwayat harian, pengingat jadwal, dan antrean
+								offline. Dipakai personel, atasan langsung, dan pimpinan di lapangan.
+							</p>
+							<div style="margin-top: 12px; display: flex; gap: 6px; flex-wrap: wrap">
+								<span class="badge">Kotlin + Compose</span>
+								<span class="badge">MediaPipe</span>
+								<span class="badge">WorkManager</span>
+							</div>
+						</div>
+						<div class="card putih">
+							<div class="icon">🌐</div>
+							<h3>Web personel — browser</h3>
+							<p>
+								Alternatif tanpa memasang aplikasi. Tampilan mobile-first dengan alur absensi dan
+								strong point yang sama; sesi aman memakai cookie httpOnly.
+							</p>
+							<div style="margin-top: 12px; display: flex; gap: 6px; flex-wrap: wrap">
+								<span class="badge">SvelteKit SPA</span>
+								<span class="badge">Kanal personel_web</span>
+							</div>
+						</div>
+						<div class="card putih">
+							<div class="icon">🖥️</div>
+							<h3>Dashboard — admin &amp; pimpinan</h3>
+							<p>
+								Master data, penjadwalan strong point, monitoring harian, peta, rekap, verifikasi,
+								audit log, dan ekspor PDF. Akun admin hanya dapat masuk lewat kanal ini.
+							</p>
+							<div style="margin-top: 12px; display: flex; gap: 6px; flex-wrap: wrap">
+								<span class="badge">Svelte 5</span>
+								<span class="badge">Leaflet / OSM</span>
+								<span class="badge">RBAC satker</span>
+							</div>
+						</div>
+					</div>
+
+					<div class="note" style="margin-top: 22px">
+						<b>Aturan kanal:</b> akun admin ditolak di Android dan web personel (HTTP 403).
+						Sebaliknya, akun personel tidak dapat membuka dashboard kecuali memiliki role pimpinan.
+						Pemisahan ini mencegah kebocoran data dan menyederhanakan audit.
+					</div>
+				</div>
+
+				<div class="foot"><span>SIAP Bali · Gambaran umum</span><span>02 / 17</span></div>
+			</section>
+
+			<!-- 3 -->
+			<section class="slide">
+				<header class="head">
+					<span class="kicker">02 · Arsitektur</span>
+					<h2>Alur data dari perangkat ke laporan</h2>
+					<p class="sub">Backend Rust menjadi satu-satunya pintu validasi dan sumber kebenaran data.</p>
+				</header>
+
+				<div class="body">
+					<div style="display: grid; grid-template-columns: 1fr 1.15fr 1fr; gap: 18px; align-items: center">
+						<div style="display: grid; gap: 12px">
+							<div class="fnode"><span class="fn">A</span><div><div class="judul">Android</div><div class="ket">Kotlin · Compose · OkHttp · MediaPipe · WorkManager</div></div></div>
+							<div class="fnode"><span class="fn">B</span><div><div class="judul">Web personel</div><div class="ket">SvelteKit SPA · cookie httpOnly · Leaflet</div></div></div>
+							<div class="fnode"><span class="fn">C</span><div><div class="judul">Dashboard</div><div class="ket">Svelte 5 · SvelteKit · Tailwind · Leaflet</div></div></div>
+						</div>
+
+						<div class="fnode utama" style="flex-direction: column; align-items: stretch; padding: 20px">
+							<div style="font-size: 12px; color: var(--gold-2); font-weight: 800; letter-spacing: 0.14em">REST API</div>
+							<div style="font-size: 22px; font-weight: 800; margin-top: 4px">/api/v1</div>
+							<div style="font-size: 12px; color: #b9cbe2; margin-top: 10px; line-height: 1.6">
+								Rust 1.99 · axum 0.8.9 · sqlx 0.9<br />
+								JWT access 15 menit + refresh 30 hari<br />
+								RBAC per satker · rate limit · audit middleware<br />
+								validasi geofence &amp; kebijakan mock location di server
+							</div>
+							<div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 14px">
+								<span class="badge gold">SQL literal</span>
+								<span class="badge gold">Idempoten</span>
+								<span class="badge gold">Teruji</span>
+							</div>
+						</div>
+
+						<div style="display: grid; gap: 10px">
+							<div class="fnode"><span class="fn">1</span><div><div class="judul">PostgreSQL 18</div><div class="ket">personel, absensi, strong point, audit</div></div></div>
+							<div class="fnode"><span class="fn">2</span><div><div class="judul">Berkas unggahan</div><div class="ket">selfie absensi, lampiran, foto profil</div></div></div>
+							<div class="fnode"><span class="fn">3</span><div><div class="judul">Chrome headless</div><div class="ket">ekspor PDF rekap, jadwal, detail</div></div></div>
+							<div class="fnode"><span class="fn">4</span><div><div class="judul">Audit log</div><div class="ket">semua POST/PUT/PATCH/DELETE</div></div></div>
+						</div>
+					</div>
+
+					<div class="grid-3" style="margin-top: 22px">
+						<div class="card">
+							<h3 style="font-size: 13.5px">Satu pintu validasi</h3>
+							<p style="font-size: 12px">
+								Jarak, radius, jam sesi, dan status presensi diputuskan server — bukan aplikasi —
+								sehingga tidak dapat dimanipulasi dari perangkat.
+							</p>
+						</div>
+						<div class="card">
+							<h3 style="font-size: 13.5px">Tahan sinyal buruk</h3>
+							<p style="font-size: 12px">
+								Absensi dan strong point masuk antrean lokal dengan <span class="kode">client_uuid</span>;
+								pengiriman ulang tidak menghasilkan data ganda.
+							</p>
+						</div>
+						<div class="card">
+							<h3 style="font-size: 13.5px">Siap VPS &amp; Play Store</h3>
+							<p style="font-size: 12px">
+								Deploy systemd + nginx mTLS; APK/AAB bertanda tangan; aset dan kebijakan privasi
+								Google Play tersedia.
+							</p>
+						</div>
+					</div>
+				</div>
+
+				<div class="foot"><span>SIAP Bali · Arsitektur</span><span>03 / 17</span></div>
+			</section>
+
+			<!-- 4 -->
+			<section class="slide">
+				<header class="head">
+					<span class="kicker">03 · Pengguna</span>
+					<h2>Peran, cakupan, dan kanal akses</h2>
+					<p class="sub">12 peran ber-scope: setiap query difilter dengan cakupan satker pengguna.</p>
+				</header>
+
+				<div class="body">
+					<div class="grid-2" style="grid-template-columns: 1.25fr 0.75fr; gap: 22px">
+						<div>
+							<table class="table">
+								<thead>
+									<tr><th>Peran</th><th>Cakupan data</th><th>Kemampuan utama</th></tr>
+								</thead>
+								<tbody>
+									<tr><td><b>Personel</b></td><td>Data sendiri</td><td>Absen, strong point, riwayat</td></tr>
+									<tr><td><b>Atasan Langsung</b></td><td>Satker + bawahan</td><td>Verifikasi absensi, kelola titik dinas</td></tr>
+									<tr><td><b>Pimpinan</b> (Polda/Polres/Satker)</td><td>Satker + turunan</td><td>Dashboard, rekap, laporan, PDF</td></tr>
+									<tr><td><b>Admin Satker</b></td><td>Satu satker</td><td>Personel, jadwal &amp; penempatan</td></tr>
+									<tr><td><b>Admin Polres</b></td><td>Polres + turunan</td><td>Satker, personel, titik strong point</td></tr>
+									<tr><td><b>Admin Polda</b></td><td>Polda + turunan</td><td>Seluruh data &amp; audit log</td></tr>
+									<tr><td><b>Admin Sistem</b></td><td>Semua</td><td>Akun admin, master global</td></tr>
+								</tbody>
+							</table>
+						</div>
+
+						<div style="display: grid; gap: 12px; align-content: start">
+							<div class="card putih">
+								<div class="badge gold">Struktur 3 level</div>
+								<div style="font-size: 13px; margin-top: 8px; line-height: 1.7; color: #3b4a61">
+									<b>Polda</b> → <b>Polres</b> → <b>Satker</b><br />
+									Satker dapat berada langsung di bawah Polda atau di bawah Polres.
+								</div>
+							</div>
+							<div class="card putih">
+								<div class="badge">Kanal login</div>
+								<div style="font-size: 13px; margin-top: 8px; line-height: 1.7; color: #3b4a61">
+									Admin → <b>dashboard</b> saja.<br />
+									Personel/atasan → <b>Android</b> atau <b>web personel</b>.<br />
+									Pimpinan → Android + dashboard.
+								</div>
+							</div>
+							<div class="card putih">
+								<div class="badge green">Prinsip akses</div>
+								<div style="font-size: 13px; margin-top: 8px; line-height: 1.7; color: #3b4a61">
+									Data hanya terlihat sesuai cakupan; personel tidak dapat membuka dashboard
+									pimpinan atau data rekan.
+								</div>
+							</div>
+						</div>
+					</div>
+				</div>
+
+				<div class="foot"><span>SIAP Bali · Peran &amp; akses</span><span>04 / 17</span></div>
+			</section>
+
+			<!-- 5 -->
+			<section class="slide">
+				<header class="head">
+					<span class="kicker">04 · Masuk aplikasi</span>
+					<h2>Dari membuka aplikasi sampai beranda</h2>
+					<p class="sub">Sesi aman dengan access token pendek dan refresh token berotasi.</p>
+				</header>
+
+				<div class="body">
+					<div class="grid-2" style="grid-template-columns: 1.08fr 0.92fr; gap: 26px; align-items: start">
+						<div class="flow-v" style="padding-top: 4px">
+							<div class="vstep">
+								<div class="vn">1</div>
+								<div class="visi">
+									<div class="vjudul">Wizard izin pertama kali (Android)</div>
+									<div class="vket">Lokasi, kamera, notifikasi. Ditandai selesai di DataStore agar tidak muncul berulang.</div>
+								</div>
+							</div>
+							<div class="varrow"></div>
+							<div class="vstep">
+								<div class="vn">2</div>
+								<div class="visi">
+									<div class="vjudul">Login NRP (personel) atau username (admin)</div>
+									<div class="vket">Parameter <span class="kode">client</span> menentukan kanal: <span class="kode">web</span>, <span class="kode">android</span>, atau <span class="kode">personel_web</span>.</div>
+								</div>
+							</div>
+							<div class="varrow"></div>
+							<div class="vstep">
+								<div class="vn">3</div>
+								<div class="visi">
+									<div class="vjudul">Server memeriksa kanal &amp; peran</div>
+									<div class="vket">Admin hanya web; Android hanya akun personel. Dashboard menolak akun tanpa role admin/pimpinan (403).</div>
+								</div>
+							</div>
+							<div class="varrow"></div>
+							<div class="vstep">
+								<div class="vn">4</div>
+								<div class="visi">
+									<div class="vjudul">Terbitkan sesi</div>
+									<div class="vket">Access token 15 menit; refresh token 30 hari dengan rotasi. Logout mencabut token.</div>
+								</div>
+							</div>
+							<div class="varrow"></div>
+							<div class="vstep emas">
+								<div class="vn">5</div>
+								<div class="visi">
+									<div class="vjudul">Beranda atau dashboard</div>
+									<div class="vket">Android menampilkan kehadiran hari ini dan sesi strong point; dashboard menampilkan ringkasan kehadiran &amp; peta.</div>
+								</div>
+							</div>
+							<div class="note" style="margin-top: 16px">
+								<b>Perlindungan:</b> maksimal 5 percobaan login per menit per IP → HTTP 429 +
+								<span class="kode">Retry-After</span>. Pesan gagal login dibuat seragam.
+							</div>
+						</div>
+
+						<div>
+							<figure>
+								<img class="shot" src="img/00-login.png" alt="Halaman login dashboard" />
+								<figcaption>Login dashboard admin/pimpinan — logo SIAP Bali, kolom username/NRP, dan tautan kebijakan privasi.</figcaption>
+							</figure>
+							<div class="grid-2" style="gap: 10px; margin-top: 14px">
+								<div class="card" style="padding: 12px 14px">
+									<div style="font-size: 12px; font-weight: 700; color: var(--navy)">Access token</div>
+									<div style="font-size: 11.5px; color: var(--muted); margin-top: 3px">Hanya di memori aplikasi/browser</div>
+								</div>
+								<div class="card" style="padding: 12px 14px">
+									<div style="font-size: 12px; font-weight: 700; color: var(--navy)">Refresh token</div>
+									<div style="font-size: 11.5px; color: var(--muted); margin-top: 3px">Cookie httpOnly (web) atau DataStore (Android)</div>
+								</div>
+							</div>
+						</div>
+					</div>
+				</div>
+
+				<div class="foot"><span>SIAP Bali · Alur login</span><span>05 / 17</span></div>
+			</section>
+
+			<!-- 6 -->
+			<section class="slide">
+				<header class="head">
+					<span class="kicker">05 · Absensi harian</span>
+					<h2>Status → GPS → selfie → kirim</h2>
+					<p class="sub">Satu wizard di Android; server tetap menjadi penentu sah atau tidaknya absensi.</p>
+				</header>
+
+				<div class="body">
+					<div class="grid-2" style="grid-template-columns: 1.12fr 0.88fr; gap: 24px; align-items: start">
+						<div class="flow-v">
+							<div class="vstep">
+								<div class="vn">1</div>
+								<div class="visi">
+									<div class="vjudul">Pilih status kehadiran</div>
+									<div class="vket">Dinas Kantor, Dinas Luar, PH, Piket/Shift, Operasi/Pam, Cuti, Izin, Sakit, atau Tanpa Keterangan.</div>
+								</div>
+							</div>
+							<div class="varrow"></div>
+							<div class="vstep">
+								<div class="vn">2</div>
+								<div class="visi">
+									<div class="vjudul">Validasi lokasi</div>
+									<div class="vket">Aplikasi mengambil GPS, menampilkan peta OSM, titik dinas terdekat, radius, jarak, dan akurasi. Server menghitung ulang dengan Haversine + toleransi akurasi.</div>
+								</div>
+							</div>
+							<div class="varrow"></div>
+							<div class="vstep">
+								<div class="vn">3</div>
+								<div class="visi">
+									<div class="vjudul">Selfie wajib untuk status presensi</div>
+									<div class="vket">MediaPipe mendeteksi wajah di perangkat, foto dipotong area wajah, diperkecil maks. 640 px JPEG, lalu dikirim base64. Cuti/izin/sakit tanpa selfie.</div>
+								</div>
+							</div>
+							<div class="varrow"></div>
+							<div class="vstep">
+								<div class="vn">4</div>
+								<div class="visi">
+									<div class="vjudul">Kirim atau simpan offline</div>
+									<div class="vket">Dalam radius → tersimpan. Di luar radius → HTTP 422 dengan jarak aktual. Tanpa sinyal → antrean lokal dan dikirim otomatis.</div>
+								</div>
+							</div>
+							<div class="varrow"></div>
+							<div class="vstep emas">
+								<div class="vn">5</div>
+								<div class="visi">
+									<div class="vjudul">Tandai &amp; verifikasi</div>
+									<div class="vket">Offline, mock location, akurasi &gt; 100 m, atau tanpa keterangan ditandai <span class="kode">perlu_verifikasi</span> untuk atasan.</div>
+								</div>
+							</div>
+							<div class="note" style="margin-top: 14px">
+								<b>Aturan hari:</b> satu absen masuk dan satu absen pulang per hari. Dinas Luar wajib
+								check-in dan check-out. Piket/Operasi lintas hari ditutup pada scan berikutnya;
+								tanpa check-out, hari itu dihitung tidak absen.
+							</div>
+						</div>
+
+						<div class="phones" style="gap: 14px">
+							<figure class="phone" style="width: 205px">
+								<img src="img/android-2-absensi.png" alt="Tab Absensi Android" />
+								<figcaption>Tab Absensi</figcaption>
+							</figure>
+							<figure class="phone" style="width: 205px">
+								<img src="img/android-3-validasi-gps.png" alt="Validasi GPS Android" />
+								<figcaption>Validasi GPS &amp; radius</figcaption>
+							</figure>
+						</div>
+					</div>
+				</div>
+
+				<div class="foot"><span>SIAP Bali · Absensi harian</span><span>06 / 17</span></div>
+			</section>
+
+			<!-- 7 -->
+			<section class="slide">
+				<header class="head">
+					<span class="kicker">06 · Tampilan Android</span>
+					<h2>Alur personel dalam empat layar</h2>
+					<p class="sub">Tab hanya Beranda dan Absensi; strong point diproses lewat wizard absensi yang sama.</p>
+				</header>
+
+				<div class="body" style="display: flex; flex-direction: column; justify-content: center">
+					<div class="phones" style="gap: 20px; margin-top: 0">
+						<figure class="phone" style="width: 174px">
+							<img src="img/android-1-beranda.png" alt="Beranda Android" />
+							<figcaption>1 · Beranda</figcaption>
+						</figure>
+						<figure class="phone" style="width: 174px">
+							<img src="img/android-2-absensi.png" alt="Absensi Android" />
+							<figcaption>2 · Mulai absensi</figcaption>
+						</figure>
+						<figure class="phone" style="width: 174px">
+							<img src="img/android-3-validasi-gps.png" alt="Validasi GPS Android" />
+							<figcaption>3 · Lokasi tervalidasi</figcaption>
+						</figure>
+						<figure class="phone" style="width: 174px">
+							<img src="img/android-4-riwayat.png" alt="Riwayat absensi Android" />
+							<figcaption>4 · Riwayat per tanggal</figcaption>
+						</figure>
+					</div>
+
+					<div class="grid-3" style="margin-top: 18px">
+						<div class="card">
+							<h3 style="font-size: 13px">Beranda kontekstual</h3>
+							<p style="font-size: 11.5px">
+								Menampilkan jam server WITA, status masuk/pulang hari ini, dan sesi strong point
+								yang harus dijalankan.
+							</p>
+						</div>
+						<div class="card">
+							<h3 style="font-size: 13px">Offline-first</h3>
+							<p style="font-size: 11.5px">
+								Data yang gagal terkirim disimpan di perangkat dan dikirim ulang dengan
+								<span class="kode">client_uuid</span> — tidak dobel.
+							</p>
+						</div>
+						<div class="card">
+							<h3 style="font-size: 13px">Riwayat satu baris per hari</h3>
+							<p style="font-size: 11.5px">
+								Menggabungkan absensi masuk/pulang, status, dan sesi strong point; filter tanggal
+								awal–akhir bulan berjalan.
+							</p>
+						</div>
+					</div>
+				</div>
+
+				<div class="foot"><span>SIAP Bali · Android</span><span>07 / 17</span></div>
+			</section>
+
+			<!-- 8 -->
+			<section class="slide">
+				<header class="head">
+					<span class="kicker">07 · Strong point</span>
+					<h2>Menyusun strong point: titik → anggota → jadwal</h2>
+					<p class="sub">Titik hanya milik Polda/Polres; satu anggota ditempatkan pada satu titik tetap.</p>
+				</header>
+
+				<div class="body">
+					<div class="flow" style="gap: 0; margin-bottom: 18px">
+						<div class="fnode">
+							<span class="fn">1</span>
+							<div><div class="judul">Titik strong point</div><div class="ket">Dibuat di level Polda/Polres, radius default 100 m.</div></div>
+						</div>
+						<div class="farrow"></div>
+						<div class="fnode">
+							<span class="fn">2</span>
+							<div><div class="judul">Penempatan anggota</div><div class="ket">Satu anggota = satu titik; tanpa riwayat tanggal.</div></div>
+						</div>
+						<div class="farrow"></div>
+						<div class="fnode">
+							<span class="fn">3</span>
+							<div><div class="judul">Jadwal bulanan</div><div class="ket">Sesi pagi/sore, jam, regu, anggota; titik ditentukan server.</div></div>
+						</div>
+						<div class="farrow"></div>
+						<div class="fnode">
+							<span class="fn">4</span>
+							<div><div class="judul">Salin / fallback</div><div class="ket">Salin bulan lalu; jika lupa, sistem memakai jadwal bulan terakhir.</div></div>
+						</div>
+					</div>
+
+					<div class="grid-2" style="grid-template-columns: 1.08fr 0.92fr; gap: 20px; align-items: start">
+						<figure>
+							<img class="shot" src="img/05-ph-jadwal.png" alt="Jadwal strong point" />
+							<figcaption>Tab Jadwal — matriks anggota × tanggal, sesi P (pagi) dan S (sore), dengan pengingat menyusun bulan berikutnya.</figcaption>
+						</figure>
+
+						<div style="display: grid; gap: 10px">
+							<div class="card">
+								<h3 style="font-size: 13.5px">Pengingat bulan depan</h3>
+								<p style="font-size: 11.5px">
+									Dashboard mengingatkan sebelum tanggal 1. Jadwal bulan berjalan dapat disalin
+									lewat <span class="kode">POST /ph/jadwal/salin</span>.
+								</p>
+							</div>
+							<div class="card">
+								<h3 style="font-size: 13.5px">Satu jadwal = satu sesi + satu titik</h3>
+								<p style="font-size: 11.5px">
+									Check-in dibuka 30 menit sebelum jam mulai dan ditolak setelah jam selesai.
+									Check-out sesi sampai 23:59.
+								</p>
+							</div>
+							<div class="card">
+								<h3 style="font-size: 13.5px">Lima tab pengelolaan</h3>
+								<p style="font-size: 11.5px">
+									Jadwal, Rekap, Rekap Harian, Penempatan Anggota, dan Titik Strong Point — semua
+									dengan filter satker dan pencarian.
+								</p>
+							</div>
+						</div>
+					</div>
+				</div>
+
+				<div class="foot"><span>SIAP Bali · Strong point — pengelolaan</span><span>08 / 17</span></div>
+			</section>
+
+			<!-- 9 -->
+			<section class="slide">
+				<header class="head">
+					<span class="kicker">08 · Strong point</span>
+					<h2>Pelaksanaan, keterlambatan, dan rekap</h2>
+					<p class="sub">Setiap sesi menghasilkan bukti check-in/out yang dapat ditelusuri hingga PDF.</p>
+				</header>
+
+				<div class="body">
+					<div class="grid-2" style="grid-template-columns: 1.25fr 0.75fr; gap: 22px; align-items: start">
+						<figure>
+							<img class="shot" src="img/07-ph-harian.png" alt="Rekap harian strong point" />
+							<figcaption>Rekap Harian Strong Point — kartu ringkasan, daftar personel per sesi, badge Lengkap/TC/TA, dan total telat.</figcaption>
+						</figure>
+
+						<div style="display: grid; gap: 10px">
+							<div class="vstep">
+								<div class="vn">1</div>
+								<div class="visi">
+									<div class="vjudul">Check-in sesi</div>
+									<div class="vket">Wajib koordinat &amp; dalam radius titik. Setelah jam mulai → <b>menit_telat</b>.</div>
+								</div>
+							</div>
+							<div class="vstep">
+								<div class="vn">2</div>
+								<div class="visi">
+									<div class="vjudul">Check-out sesi</div>
+									<div class="vket">Sebelum jam selesai → <b>menit_pulang_cepat</b>. Check-out sampai 23:59.</div>
+								</div>
+							</div>
+							<div class="vstep">
+								<div class="vn">3</div>
+								<div class="visi">
+									<div class="vjudul">Status sesi</div>
+									<div class="vket"><b>Lengkap</b> (CI+CO), <b>TC</b> (hanya check-in), <b>TA</b> (tidak strong point).</div>
+								</div>
+							</div>
+							<div class="vstep emas">
+								<div class="vn">4</div>
+								<div class="visi">
+									<div class="vjudul">Rekap &amp; PDF</div>
+									<div class="vket">Ringkasan per personel, matriks harian, detail per orang; ekspor A4 landscape dibagi per minggu.</div>
+								</div>
+							</div>
+							<div class="note" style="margin-top: 4px">
+								<b>Kehadiran tercermin ke absensi:</b> check-in strong point dicatat sebagai status
+								PH, sehingga ikut dihitung hadir, telat, dan pulang cepat pada rekap kehadiran.
+							</div>
+						</div>
+					</div>
+				</div>
+
+				<div class="foot"><span>SIAP Bali · Strong point — pelaksanaan</span><span>09 / 17</span></div>
+			</section>
+
+			<!-- 10 -->
+			<section class="slide">
+				<header class="head">
+					<span class="kicker">09 · Dashboard pimpinan</span>
+					<h2>Kondisi kehadiran dalam satu layar</h2>
+					<p class="sub">Filter tanggal &amp; satker, kartu ringkasan, peta absensi dan strong point dalam tab terpisah, serta peringatan jadwal.</p>
+				</header>
+
+				<div class="body">
+					<div class="annot">
+						<div class="annot-img">
+							<img src="img/01-dashboard.png" alt="Dashboard pimpinan" />
+							<span class="pin" style="left: 94%; top: 12%">1</span>
+							<span class="pin" style="left: 17%; top: 22%">2</span>
+							<span class="pin" style="left: 96%; top: 28%">3</span>
+							<span class="pin" style="left: 57%; top: 66%">4</span>
+						</div>
+						<ol class="annot-list">
+							<li>
+								<b>Peringatan jadwal</b>
+								Sistem mengingatkan bila jadwal strong point bulan depan belum disusun.
+							</li>
+							<li>
+								<b>Filter tanggal &amp; satker</b>
+								Pimpinan dapat melihat seluruh satker atau satu satker pada tanggal tertentu.
+							</li>
+							<li>
+								<b>Kartu ringkasan</b>
+								Total personel, hadir, belum absen, telat, sesi strong point, serta cuti/izin/sakit.
+							</li>
+							<li>
+								<b>Peta dua tab + ikon satker</b>
+								Tab Peta Absensi dan Peta Strong Point; marker memakai ikon satker yang diunggah
+								admin, satker tanpa ikon memakai marker bawaan.
+							</li>
+						</ol>
+					</div>
+				</div>
+
+				<div class="foot"><span>SIAP Bali · Dashboard pimpinan</span><span>10 / 17</span></div>
+			</section>
+
+			<!-- 11 -->
+			<section class="slide">
+				<header class="head">
+					<span class="kicker">10 · Rekap &amp; laporan</span>
+					<h2>Dari data harian menjadi laporan siap tanda tangan</h2>
+					<p class="sub">Rekap memakai rentang tanggal; PDF dihasilkan server dengan kop Polda Bali.</p>
+				</header>
+
+				<div class="body">
+					<div class="grid-2" style="gap: 16px">
+						<figure>
+							<img class="shot" src="img/02-rekap-kehadiran.png" alt="Rekap kehadiran matriks" />
+							<figcaption>Rekap Kehadiran — kartu total periode + matriks harian per personel (maks. 31 hari).</figcaption>
+						</figure>
+						<figure>
+							<img class="shot" src="img/03-rekap-harian.png" alt="Rekap harian" />
+							<figcaption>Rekap Harian — ringkasan satu tanggal: tidak absen, jadwal PH, sudah/belum PH, DK/DL/piket/operasi.</figcaption>
+						</figure>
+					</div>
+
+					<div class="grid-4" style="margin-top: 16px">
+						<div class="card" style="padding: 12px 14px">
+							<div style="font-size: 12.5px; font-weight: 700; color: var(--navy)">4 tab absensi</div>
+							<div style="font-size: 11px; color: var(--muted); margin-top: 3px">Rekap Kehadiran, Rekap Harian, Verifikasi, Detail per Orang</div>
+						</div>
+						<div class="card" style="padding: 12px 14px">
+							<div style="font-size: 12.5px; font-weight: 700; color: var(--navy)">Klik sel → lokasi</div>
+							<div style="font-size: 11px; color: var(--muted); margin-top: 3px">Modal alamat (Nominatim) + peta Leaflet serta rincian sesi</div>
+						</div>
+						<div class="card" style="padding: 12px 14px">
+							<div style="font-size: 12.5px; font-weight: 700; color: var(--navy)">Export PDF</div>
+							<div style="font-size: 11px; color: var(--muted); margin-top: 3px">Ringkasan &amp; matriks harian; verifikasi dan detail per orang</div>
+						</div>
+						<div class="card" style="padding: 12px 14px">
+							<div style="font-size: 12.5px; font-weight: 700; color: var(--navy)">Galeri selfie</div>
+							<div style="font-size: 11px; color: var(--muted); margin-top: 3px">Bukti foto absensi dapat dilihat sesuai pemilik/cakupan satker</div>
+						</div>
+					</div>
+				</div>
+
+				<div class="foot"><span>SIAP Bali · Rekap &amp; laporan</span><span>11 / 17</span></div>
+			</section>
+
+			<!-- 12 -->
+			<section class="slide">
+				<header class="head">
+					<span class="kicker">11 · Master data</span>
+					<h2>Fondasi data sebelum absensi berjalan</h2>
+					<p class="sub">Admin menyiapkan organisasi, titik lokasi, kalender, dan akun pengelola.</p>
+				</header>
+
+				<div class="body">
+					<div class="grid-2" style="gap: 18px">
+						<figure>
+							<img class="shot" src="img/09-titik-dinas.png" alt="Titik dinas" />
+							<figcaption>Titik Dinas — koordinat, radius, status aktif; form memakai peta OSM/satelit dan pencarian alamat.</figcaption>
+						</figure>
+						<figure>
+							<img class="shot" src="img/10-satker-jam-kerja.png" alt="Satker dan jam kerja" />
+							<figcaption>Satker &amp; Jam Kerja — struktur 3 level, ikon marker peta, zona waktu WITA, hari kerja, dan Sabtu setengah hari.</figcaption>
+						</figure>
+					</div>
+
+					<div class="grid-4" style="margin-top: 16px">
+						<div class="card" style="padding: 12px 14px">
+							<div style="font-size: 12.5px; font-weight: 700; color: var(--navy)">Hari libur</div>
+							<div style="font-size: 11px; color: var(--muted); margin-top: 3px">Nasional/cuti bersama &amp; khusus satker; otomatis netral di penilaian</div>
+						</div>
+						<div class="card" style="padding: 12px 14px">
+							<div style="font-size: 12.5px; font-weight: 700; color: var(--navy)">Data personel</div>
+							<div style="font-size: 11px; color: var(--muted); margin-top: 3px">NRP, pangkat (combobox), satker, atasan langsung, role &amp; cakupan</div>
+						</div>
+						<div class="card" style="padding: 12px 14px">
+							<div style="font-size: 12.5px; font-weight: 700; color: var(--navy)">Akun admin</div>
+							<div style="font-size: 11px; color: var(--muted); margin-top: 3px">Username tanpa NRP, pemisahan akun dari personel</div>
+						</div>
+						<div class="card" style="padding: 12px 14px">
+							<div style="font-size: 12.5px; font-weight: 700; color: var(--navy)">Ikon satker</div>
+							<div style="font-size: 11px; color: var(--muted); margin-top: 3px">Unggah logo per satker sebagai marker peta; tanpa ikon memakai marker bawaan</div>
+						</div>
+					</div>
+				</div>
+
+				<div class="foot"><span>SIAP Bali · Master data</span><span>12 / 17</span></div>
+			</section>
+
+			<!-- 13 -->
+			<section class="slide">
+				<header class="head">
+					<span class="kicker">12 · Pemantauan</span>
+					<h2>Tracking lokasi &amp; pengawasan personel</h2>
+					<p class="sub">Lokasi terakhir dikirim otomatis tiap jam oleh WorkManager, tanpa push server.</p>
+				</header>
+
+				<div class="body">
+					<div class="grid-2" style="grid-template-columns: 1.32fr 0.68fr; gap: 20px; align-items: start">
+						<figure>
+							<img class="shot" src="img/12-tracking.png" alt="Tracking personel" />
+							<figcaption>Halaman Tracking — total anggota, sudah/belum mengirim lokasi, peta lokasi terakhir, auto-refresh 60 detik.</figcaption>
+						</figure>
+
+						<div style="display: grid; gap: 10px">
+							<div class="card">
+								<h3 style="font-size: 13.5px">Kirim tiap 1 jam</h3>
+								<p style="font-size: 11.5px">
+									WorkManager periodik + pengiriman segera setelah login. Tidak memerlukan
+									koneksi permanen.
+								</p>
+							</div>
+							<div class="card">
+								<h3 style="font-size: 13.5px">Sesuai cakupan</h3>
+								<p style="font-size: 11.5px">
+									Atasan/pimpinan/admin hanya melihat lokasi personel dalam cakupan satkernya.
+								</p>
+							</div>
+							<div class="card">
+								<h3 style="font-size: 13.5px">Transparan ke pengguna</h3>
+								<p style="font-size: 11.5px">
+									Izin lokasi latar belakang dijelaskan di wizard dan kartu status pada Profil.
+								</p>
+							</div>
+							<a href="tracking-demo.mp4" target="_blank" class="card" style="text-decoration: none; display: block; background: #fff8e1; border-color: #f3cf74">
+								<div style="font-size: 13px; font-weight: 700; color: #6b4e05">▶ Video demo tracking (32 detik)</div>
+								<div style="font-size: 11px; color: #8a6d1f; margin-top: 3px">
+									Wizard izin → pengaturan “Allow all the time” → dashboard Tracking.
+								</div>
+							</a>
+						</div>
+					</div>
+				</div>
+
+				<div class="foot"><span>SIAP Bali · Tracking</span><span>13 / 17</span></div>
+			</section>
+
+			<!-- 14 -->
+			<section class="slide">
+				<header class="head">
+					<span class="kicker">13 · Keamanan &amp; kepatuhan</span>
+					<h2>Kepercayaan data dibangun berlapis</h2>
+					<p class="sub">Validasi di server, jejak audit menyeluruh, dan pembatasan akses per satker.</p>
+				</header>
+
+				<div class="body">
+					<div class="grid-2" style="grid-template-columns: 1.16fr 0.84fr; gap: 20px; align-items: start">
+						<div class="grid-2" style="gap: 10px">
+							<div class="card" style="padding: 12px 14px">
+								<div style="font-size: 12.5px; font-weight: 700; color: var(--navy)">JWT + rotasi refresh</div>
+								<div style="font-size: 11px; color: var(--muted); margin-top: 3px">Access 15 menit; refresh 30 hari; logout mencabut sesi.</div>
+							</div>
+							<div class="card" style="padding: 12px 14px">
+								<div style="font-size: 12.5px; font-weight: 700; color: var(--navy)">RBAC per satker</div>
+								<div style="font-size: 11px; color: var(--muted); margin-top: 3px">Setiap query difilter cakupan; personel hanya data sendiri.</div>
+							</div>
+							<div class="card" style="padding: 12px 14px">
+								<div style="font-size: 12.5px; font-weight: 700; color: var(--navy)">Geofence di server</div>
+								<div style="font-size: 11px; color: var(--muted); margin-top: 3px">Jarak dan radius dihitung ulang; di luar radius → 422.</div>
+							</div>
+							<div class="card" style="padding: 12px 14px">
+								<div style="font-size: 12.5px; font-weight: 700; color: var(--navy)">Kebijakan fake GPS</div>
+								<div style="font-size: 11px; color: var(--muted); margin-top: 3px"><span class="kode">flag</span> saat development, <span class="kode">reject</span> di produksi.</div>
+							</div>
+							<div class="card" style="padding: 12px 14px">
+								<div style="font-size: 12.5px; font-weight: 700; color: var(--navy)">Idempotensi</div>
+								<div style="font-size: 11px; color: var(--muted); margin-top: 3px"><span class="kode">client_uuid</span> mencegah data ganda saat kirim ulang.</div>
+							</div>
+							<div class="card" style="padding: 12px 14px">
+								<div style="font-size: 12.5px; font-weight: 700; color: var(--navy)">Audit semua mutasi</div>
+								<div style="font-size: 11px; color: var(--muted); margin-top: 3px">Aktor, aksi, entitas, IP, user agent, status, before/after.</div>
+							</div>
+							<div class="card" style="padding: 12px 14px">
+								<div style="font-size: 12.5px; font-weight: 700; color: var(--navy)">Rate limit login</div>
+								<div style="font-size: 11px; color: var(--muted); margin-top: 3px">5 percobaan/menit/IP → 429 + Retry-After.</div>
+							</div>
+							<div class="card" style="padding: 12px 14px">
+								<div style="font-size: 12.5px; font-weight: 700; color: var(--navy)">Berkas terlindungi</div>
+								<div style="font-size: 11px; color: var(--muted); margin-top: 3px">Selfie/lampiran dicek kepemilikan atau cakupan satker.</div>
+							</div>
+						</div>
+
+						<figure>
+							<img class="shot" src="img/13-audit-log.png" alt="Audit log" />
+							<figcaption>Audit Log — filter entitas, pelaku, dan rentang tanggal; detail before/after.</figcaption>
+						</figure>
+					</div>
+
+					<div class="note" style="margin-top: 16px">
+						<b>Privasi data:</b> selfie dan lokasi hanya dipakai untuk keperluan absensi;
+					akses dibatasi pemilik data dan pengelola dalam cakupan satker. Kebijakan
+					privasi dan prosedur hapus data tersedia untuk Google Play.
+					</div>
+				</div>
+
+				<div class="foot"><span>SIAP Bali · Keamanan</span><span>14 / 17</span></div>
+			</section>
+
+			<!-- 15 -->
+			<section class="slide">
+				<header class="head">
+					<span class="kicker">14 · Alur end-to-end</span>
+					<h2>Dari penyiapan admin sampai laporan pimpinan</h2>
+					<p class="sub">Empat lintasan kerja yang bertemu di satu API dan satu database.</p>
+				</header>
+
+				<div class="body" style="display: flex; flex-direction: column; justify-content: center; gap: 12px">
+					<div class="lane">
+						<div class="lane-label">Admin</div>
+						<div class="lane-flow">
+							<div class="fnode"><span class="fn">1</span><div><div class="judul">Satker, jam kerja, hari libur</div><div class="ket">struktur 3 level &amp; kalender</div></div></div>
+							<div class="farrow"></div>
+							<div class="fnode"><span class="fn">2</span><div><div class="judul">Titik dinas &amp; strong point</div><div class="ket">koordinat, radius, peta</div></div></div>
+							<div class="farrow"></div>
+							<div class="fnode"><span class="fn">3</span><div><div class="judul">Personel &amp; penempatan</div><div class="ket">satu anggota satu titik</div></div></div>
+							<div class="farrow"></div>
+							<div class="fnode"><span class="fn">4</span><div><div class="judul">Jadwal bulanan</div><div class="ket">sesi, jam, regu, salin/fallback</div></div></div>
+						</div>
+					</div>
+
+					<div class="lane">
+						<div class="lane-label">Personel</div>
+						<div class="lane-flow">
+							<div class="fnode"><span class="fn">1</span><div><div class="judul">Login &amp; wizard izin</div><div class="ket">Android / web personel</div></div></div>
+							<div class="farrow"></div>
+							<div class="fnode"><span class="fn">2</span><div><div class="judul">Absensi harian</div><div class="ket">status → GPS → selfie</div></div></div>
+							<div class="farrow"></div>
+							<div class="fnode"><span class="fn">3</span><div><div class="judul">Strong point</div><div class="ket">check-in &amp; check-out sesi</div></div></div>
+							<div class="farrow"></div>
+							<div class="fnode"><span class="fn">4</span><div><div class="judul">Riwayat &amp; pengingat</div><div class="ket">satu baris per tanggal</div></div></div>
+						</div>
+					</div>
+
+					<div class="lane">
+						<div class="lane-label">Server</div>
+						<div class="lane-flow">
+							<div class="fnode"><span class="fn">1</span><div><div class="judul">Validasi</div><div class="ket">radius, jam, mock, izin kanal</div></div></div>
+							<div class="farrow"></div>
+							<div class="fnode"><span class="fn">2</span><div><div class="judul">Simpan &amp; tandai</div><div class="ket">offline/mock → perlu verifikasi</div></div></div>
+							<div class="farrow"></div>
+							<div class="fnode"><span class="fn">3</span><div><div class="judul">Hitung waktu</div><div class="ket">telat, pulang cepat, TC/TA</div></div></div>
+							<div class="farrow"></div>
+							<div class="fnode"><span class="fn">4</span><div><div class="judul">Audit &amp; simpan berkas</div><div class="ket">jejak mutasi + selfie</div></div></div>
+						</div>
+					</div>
+
+					<div class="lane">
+						<div class="lane-label">Pimpinan</div>
+						<div class="lane-flow">
+							<div class="fnode"><span class="fn">1</span><div><div class="judul">Dashboard harian</div><div class="ket">kartu + peta + filter satker</div></div></div>
+							<div class="farrow"></div>
+							<div class="fnode"><span class="fn">2</span><div><div class="judul">Verifikasi</div><div class="ket">data offline/mock</div></div></div>
+							<div class="farrow"></div>
+							<div class="fnode"><span class="fn">3</span><div><div class="judul">Rekap rentang tanggal</div><div class="ket">kehadiran &amp; strong point</div></div></div>
+							<div class="farrow"></div>
+							<div class="fnode emas"><span class="fn">✓</span><div><div class="judul">Laporan PDF / tindak lanjut</div><div class="ket">siap dicetak &amp; diarsipkan</div></div></div>
+						</div>
+					</div>
+
+					<div class="note" style="margin-top: 4px">
+						<b>Hasil akhir:</b> satu catatan kehadiran yang objektif (lokasi + waktu + selfie), satu
+						rekap strong point yang terukur, dan satu laporan yang dapat ditelusuri sampai bukti
+						per kejadian.
+					</div>
+				</div>
+
+				<div class="foot"><span>SIAP Bali · Alur end-to-end</span><span>15 / 17</span></div>
+			</section>
+
+			<!-- 16 -->
+			<section class="slide">
+				<header class="head">
+					<span class="kicker">15 · Status implementasi</span>
+					<h2>Sudah berjalan dan terverifikasi</h2>
+					<p class="sub">Angka dari lingkungan demo development, 4 Desember 2026.</p>
+				</header>
+
+				<div class="body">
+					<div class="grid-3" style="gap: 14px">
+						<div class="stat"><div class="garis"></div><div class="angka">1 / 9 / 21</div><div class="label">Polda / Polres / Satker pada seed demo</div></div>
+						<div class="stat g"><div class="garis"></div><div class="angka">145</div><div class="label">Personel + 5 akun admin pengelola</div></div>
+						<div class="stat b"><div class="garis"></div><div class="angka">±96</div><div class="label">Endpoint API terdokumentasi di openapi.json</div></div>
+						<div class="stat r"><div class="garis"></div><div class="angka">40</div><div class="label">Unit test backend (scoring, auth, validasi)</div></div>
+						<div class="stat"><div class="garis"></div><div class="angka">89</div><div class="label">Cek API end-to-end pada database uji</div></div>
+						<div class="stat g"><div class="garis"></div><div class="angka">±32 <small>MB</small></div><div class="label">AAB release bertanda tangan, siap Play Store</div></div>
+					</div>
+
+					<div class="grid-2" style="margin-top: 16px; gap: 16px">
+						<div>
+							<ul class="tidy">
+								<li>Dashboard &amp; web personel lulus <span class="kode">bun run check</span> dan <span class="kode">build</span>.</li>
+								<li>APK debug, AAB release, dan keystore release teruji.</li>
+								<li>Deploy VPS: systemd, nginx mTLS, dan panduan <span class="kode">docs/deploy-vps.md</span>.</li>
+							</ul>
+						</div>
+						<div>
+							<ul class="tidy">
+								<li>Seed demo lengkap: absensi, jadwal strong point, lampiran PDF/PNG.</li>
+								<li>Play Store: aset store, kebijakan privasi &amp; hapus data tersedia.</li>
+								<li>Audit log, rate limit, dan peta dashboard diuji Chrome headless.</li>
+							</ul>
+						</div>
+					</div>
+
+					<div class="note" style="margin-top: 14px">
+						<b>Fokus aktif:</b> absensi kehadiran dan strong point. Modul rencana/hasil/output,
+						periode, dan penilaian 20/20/30/30 tetap tersimpan di kode dan database, tetapi
+						menu serta navigasinya dinonaktifkan sampai ada keputusan produk berikutnya.
+					</div>
+				</div>
+
+				<div class="foot"><span>SIAP Bali · Status</span><span>16 / 17</span></div>
+			</section>
+
+			<!-- 17 -->
+			<section class="slide navy cover">
+				<div>
+					<div class="kicker">Penutup</div>
+					<h1 style="font-size: 46px; margin: 10px 0 0">Terima kasih</h1>
+					<div class="goldline"></div>
+					<p class="tagline" style="font-size: 17px; max-width: 820px">
+						SIAP Bali menyatukan absensi berbasis lokasi, strong point, dan pelaporan dalam satu
+						alur digital yang dapat diaudit — dari personel di lapangan sampai pimpinan di meja
+						kerja.
+					</p>
+				</div>
+
+				<div>
+					<div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; max-width: 900px">
+						<div style="border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.06); border-radius: 12px; padding: 14px 16px">
+							<div style="font-size: 13px; font-weight: 800; color: var(--gold-2)">Absensi objektif</div>
+							<div style="font-size: 11.5px; color: #c7d8ec; margin-top: 4px">Lokasi, waktu, dan selfie tercatat di server.</div>
+						</div>
+						<div style="border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.06); border-radius: 12px; padding: 14px 16px">
+							<div style="font-size: 13px; font-weight: 800; color: var(--gold-2)">Strong point terukur</div>
+							<div style="font-size: 11.5px; color: #c7d8ec; margin-top: 4px">Sesi, telat, dan pulang cepat dapat ditelusuri.</div>
+						</div>
+						<div style="border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.06); border-radius: 12px; padding: 14px 16px">
+							<div style="font-size: 13px; font-weight: 800; color: var(--gold-2)">Laporan siap pakai</div>
+							<div style="font-size: 11.5px; color: #c7d8ec; margin-top: 4px">Rekap dan PDF tanpa rekap manual.</div>
+						</div>
+					</div>
+
+					<div style="font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--gold-2); font-weight: 800; margin: 24px 0 10px">
+						Langkah berikutnya
+					</div>
+					<div class="meta">
+						<span class="chip">Verifikasi identitas selfie</span>
+						<span class="chip">Push notification (FCM)</span>
+						<span class="chip">Ekspor CSV strong point</span>
+						<span class="chip">Integrasi SSO/AD Polri</span>
+					</div>
+					<div style="margin-top: 28px; display: flex; align-items: center; gap: 16px">
+						<img src="img/logo-siap-bali.png" alt="SIAP Bali" style="height: 70px" />
+						<div>
+							<div style="font-weight: 800; font-size: 18px">SIAP Bali</div>
+							<div style="font-size: 12px; color: #b9cbe2">Sistem Informasi Absensi Personel Bali</div>
+						</div>
+					</div>
+				</div>
+
+				<div class="foot"><span>Polda Bali · 2026</span><span>17 / 17</span></div>
+			</section>
+		</div>
+
+		<div class="nav">
+			<button id="prev" type="button" aria-label="Slide sebelumnya">‹</button>
+			<span id="counter">1 / 17</span>
+			<button id="next" type="button" aria-label="Slide berikutnya">›</button>
+		</div>
+		<div class="hint">← → atau spasi untuk berpindah slide · Ctrl+P untuk PDF</div>
+
+		<script>
+			const stage = document.getElementById('stage');
+			const slides = [...document.querySelectorAll('.slide')];
+			const counter = document.getElementById('counter');
+			const bar = document.getElementById('bar');
+			let aktif = Math.max(0, slides.findIndex((s) => s.classList.contains('active')));
+			if (aktif < 0) aktif = 0;
+
+			function ukuran() {
+				const skala = Math.min((window.innerWidth - 32) / 1280, (window.innerHeight - 64) / 720);
+				stage.style.transform = `translate(-50%, -50%) scale(${skala})`;
+			}
+
+			function tampil(n) {
+				aktif = Math.max(0, Math.min(slides.length - 1, n));
+				slides.forEach((s, i) => s.classList.toggle('active', i === aktif));
+				counter.textContent = `${aktif + 1} / ${slides.length}`;
+				bar.style.width = `${((aktif + 1) / slides.length) * 100}%`;
+				history.replaceState(null, '', `#${aktif + 1}`);
+			}
+
+			document.getElementById('prev').addEventListener('click', () => tampil(aktif - 1));
+			document.getElementById('next').addEventListener('click', () => tampil(aktif + 1));
+
+			window.addEventListener('keydown', (event) => {
+				if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(event.key)) {
+					event.preventDefault();
+					tampil(aktif + 1);
+				} else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(event.key)) {
+					event.preventDefault();
+					tampil(aktif - 1);
+				} else if (event.key === 'Home') {
+					event.preventDefault();
+					tampil(0);
+				} else if (event.key === 'End') {
+					event.preventDefault();
+					tampil(slides.length - 1);
+				}
+			});
+
+			let sentuhX = null;
+			window.addEventListener('touchstart', (e) => (sentuhX = e.touches[0].clientX));
+			window.addEventListener('touchend', (e) => {
+				if (sentuhX === null) return;
+				const delta = e.changedTouches[0].clientX - sentuhX;
+				if (Math.abs(delta) > 50) tampil(aktif + (delta < 0 ? 1 : -1));
+				sentuhX = null;
+			});
+
+			window.addEventListener('resize', ukuran);
+			ukuran();
+			const awal = Number(location.hash.replace('#', ''));
+			tampil(Number.isFinite(awal) && awal > 0 ? awal - 1 : aktif);
+		</script>
+	</body>
+</html>

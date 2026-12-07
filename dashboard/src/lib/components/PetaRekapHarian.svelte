@@ -1,25 +1,36 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import 'leaflet/dist/leaflet.css';
-	import type { LayerGroup, Map as LeafletMap, TileLayer } from 'leaflet';
+	import type { LayerGroup, Map as LeafletMap, Marker, TileLayer } from 'leaflet';
 	import type {
 		AbsensiMatriksHari,
 		AbsensiMatriksPersonel,
+		Satker,
 		StatusKehadiran,
 		StrongPoint,
 		TitikDinas
 	} from '#lib/types';
+	import {
+		bandingPangkat,
+		htmlPenandaSatker,
+		lepasIkonSatker,
+		muatIkonSatker,
+		UKURAN_IKON_SATKER,
+		UKURAN_MARKER_ANGKA
+	} from '#lib/peta';
 
 	let {
 		data,
 		tanggal,
 		titikDinas,
-		strongPoint
+		strongPoint,
+		satker
 	}: {
 		data: AbsensiMatriksPersonel[];
 		tanggal: string;
 		titikDinas: TitikDinas[];
 		strongPoint: StrongPoint[];
+		satker: Satker[];
 	} = $props();
 
 	type ModulLeaflet = typeof import('leaflet');
@@ -82,13 +93,22 @@
 	let L: ModulLeaflet | null = null;
 	let siap = $state(false);
 	let mode = $state<ModePeta>('peta');
+	let ikonUrl = new Map<string, string>();
+	let tokenIkon = 0;
+	const penanda = new Map<number, Marker>();
 
-	const jumlahPersonel = $derived(
-		data.filter((orang) => {
+	const daftarPeta = $derived.by(() => {
+		const hasil: { orang: AbsensiMatriksPersonel; hari: AbsensiMatriksHari }[] = [];
+		for (const orang of data) {
 			const hari = orang.hari[tanggal];
-			return hari?.masuk_latitude != null && hari.masuk_longitude != null;
-		}).length
-	);
+			if (hari?.masuk_latitude != null && hari.masuk_longitude != null) {
+				hasil.push({ orang, hari });
+			}
+		}
+		return hasil.sort((a, b) => bandingPangkat(a.orang, b.orang));
+	});
+
+	const jumlahPersonel = $derived(daftarPeta.length);
 
 	function statusEfektif(hari: AbsensiMatriksHari): StatusKehadiran | null {
 		const status = hari.status ?? hari.status_masuk ?? hari.status_pulang;
@@ -157,6 +177,7 @@
 		grupPersonel.clearLayers();
 		grupDinas.clearLayers();
 		grupStrong.clearLayers();
+		penanda.clear();
 
 		const batas: [number, number][] = [];
 
@@ -221,24 +242,30 @@
 				.addTo(grupStrong);
 		}
 
-		for (const orang of data) {
-			const hari = orang.hari[tanggal];
-			const lat = hari?.masuk_latitude;
-			const lng = hari?.masuk_longitude;
-			if (hari == null || lat == null || lng == null) continue;
+		for (const [indeks, item] of daftarPeta.entries()) {
+			const { orang, hari } = item;
+			const lat = hari.masuk_latitude;
+			const lng = hari.masuk_longitude;
+			if (lat == null || lng == null) continue;
 			const status = statusEfektif(hari);
 			const posisi: [number, number] = [lat, lng];
 			batas.push(posisi);
-			L.circleMarker(posisi, {
-				radius: 7,
-				color: '#ffffff',
-				weight: 1.5,
-				fillColor: warnaStatus(status),
-				fillOpacity: 0.95
+			const nomor = indeks + 1;
+			const ikon = ikonUrl.get(orang.satker_id);
+			const ukuran = ikon ? UKURAN_IKON_SATKER : UKURAN_MARKER_ANGKA;
+			const marker = L.marker(posisi, {
+				icon: L.divIcon({
+					className: '',
+					html: htmlPenandaSatker(ikon, warnaStatus(status), nomor),
+					iconSize: [ukuran, ukuran],
+					iconAnchor: [ukuran / 2, ukuran / 2],
+					popupAnchor: [0, -ukuran / 2]
+				})
 			})
-				.bindTooltip(`${esc(orang.nama)} · ${status ? LABEL_PENDEK[status] : '-'}`)
+				.bindTooltip(`${nomor}. ${esc(orang.nama)} · ${status ? LABEL_PENDEK[status] : '-'}`)
 				.bindPopup(popupPersonel(orang, hari))
 				.addTo(grupPersonel);
+			penanda.set(nomor, marker);
 		}
 
 		if (batas.length > 0) {
@@ -248,6 +275,25 @@
 		}
 	}
 
+	function fokus(nomor: number) {
+		const marker = penanda.get(nomor);
+		if (!marker || !peta) return;
+		peta.setView(marker.getLatLng(), Math.max(peta.getZoom(), 15));
+		marker.openPopup();
+	}
+
+	async function muatUlangIkon() {
+		const token = ++tokenIkon;
+		const baru = await muatIkonSatker(satker);
+		if (token !== tokenIkon) {
+			lepasIkonSatker(baru);
+			return;
+		}
+		lepasIkonSatker(ikonUrl);
+		ikonUrl = baru;
+		gambarUlang();
+	}
+
 	$effect(() => {
 		if (!siap) return;
 		void data;
@@ -255,6 +301,12 @@
 		void titikDinas;
 		void strongPoint;
 		gambarUlang();
+	});
+
+	$effect(() => {
+		if (!siap) return;
+		void satker;
+		void muatUlangIkon();
 	});
 
 	onMount(() => {
@@ -280,6 +332,8 @@
 
 		return () => {
 			dibatalkan = true;
+			tokenIkon += 1;
+			lepasIkonSatker(ikonUrl);
 			pengamat?.disconnect();
 			peta?.remove();
 			peta = null;
@@ -291,7 +345,51 @@
 	});
 </script>
 
-<div class="space-y-3">
+<div class="grid gap-3 lg:grid-cols-[290px_minmax(0,1fr)]">
+	<div class="card flex min-h-0 flex-col overflow-hidden">
+		<div class="border-b border-slate-200 px-3 py-2">
+			<h3 class="text-xs font-semibold text-slate-700">Personel di Peta</h3>
+			<p class="text-[10px] text-slate-500">
+				{daftarPeta.length} berkoordinat · urut pangkat tertinggi
+			</p>
+		</div>
+		<div class="max-h-[560px] divide-y divide-slate-100 overflow-y-auto">
+			{#each daftarPeta as item, i (item.orang.personel_id)}
+				{@const status = statusEfektif(item.hari)}
+				<button
+					type="button"
+					class="flex w-full items-start gap-2 px-3 py-2 text-left transition hover:bg-slate-50"
+					onclick={() => fokus(i + 1)}
+				>
+					<span
+						class="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-navy-800 text-[10px] font-semibold text-white"
+					>
+						{i + 1}
+					</span>
+					<span class="min-w-0 flex-1">
+						<span class="block truncate text-xs font-medium text-slate-800">
+							{item.orang.nama}
+						</span>
+						<span class="block text-[10px] text-slate-500">
+							{item.orang.pangkat} · {item.orang.nrp}
+						</span>
+					</span>
+					<span
+						class="mt-0.5 rounded-full px-1.5 py-0.5 text-[9px] font-semibold text-white"
+						style="background:{warnaStatus(status)}"
+					>
+						{status ? LABEL_PENDEK[status] : '-'}
+					</span>
+				</button>
+			{:else}
+				<p class="px-3 py-6 text-center text-xs text-slate-500">
+					Tidak ada personel dengan koordinat check-in.
+				</p>
+			{/each}
+		</div>
+	</div>
+
+	<div class="space-y-3">
 	<div class="flex flex-wrap items-center justify-between gap-2">
 		<div>
 			<h3 class="text-sm font-semibold text-slate-700">Peta Rekap Harian</h3>
@@ -387,4 +485,5 @@
 			tetap ditampilkan.
 		</p>
 	{/if}
+	</div>
 </div>

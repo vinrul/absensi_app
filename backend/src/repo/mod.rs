@@ -3,6 +3,7 @@ pub mod audit;
 pub mod hasil;
 pub mod lampiran;
 pub mod libur;
+pub mod lokasi;
 pub mod notifikasi;
 pub mod output;
 pub mod penilaian;

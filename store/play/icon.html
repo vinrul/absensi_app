@@ -4,21 +4,44 @@
 		<meta charset="utf-8" />
 		<style>
 			* { margin: 0; padding: 0; box-sizing: border-box; }
-			html, body { width: 512px; height: 512px; overflow: hidden; }
-			body {
-				display: flex;
-				align-items: center;
-				justify-content: center;
-				background: radial-gradient(circle at 50% 38%, #163d68 0%, #0b2545 58%, #06182f 100%);
-			}
-			img {
-				height: 474px;
-				width: auto;
-				filter: drop-shadow(0 12px 22px rgba(0, 0, 0, 0.38));
-			}
+			html, body { width: 1024px; height: 1024px; overflow: hidden; background: transparent; }
+			svg { display: block; width: 1024px; height: 1024px; }
 		</style>
 	</head>
 	<body>
-		<img src="../../logo_polda_bali.png" alt="SIAP Bali" />
+		<svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+			<defs>
+				<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+					<stop offset="0" stop-color="#14395f" />
+					<stop offset="0.55" stop-color="#0b2545" />
+					<stop offset="1" stop-color="#071a30" />
+				</linearGradient>
+				<linearGradient id="pin" x1="0" y1="0" x2="0" y2="1">
+					<stop offset="0" stop-color="#ffffff" />
+					<stop offset="1" stop-color="#dbeafe" />
+				</linearGradient>
+				<filter id="sh" x="-30%" y="-30%" width="160%" height="160%">
+					<feDropShadow dx="0" dy="18" stdDeviation="24" flood-color="#000000" flood-opacity="0.38" />
+				</filter>
+			</defs>
+			<rect width="1024" height="1024" fill="url(#bg)" />
+			<circle cx="512" cy="470" r="350" fill="#2dd4bf" opacity="0.07" />
+			<circle cx="512" cy="470" r="300" fill="none" stroke="#2dd4bf" stroke-opacity="0.18" stroke-width="18" />
+			<g filter="url(#sh)">
+				<path
+					d="M512 236c-147 0-266 119-266 266 0 196 266 362 266 362s266-166 266-362c0-147-119-266-266-266z"
+					fill="url(#pin)"
+				/>
+			</g>
+			<circle cx="512" cy="498" r="126" fill="#0b2545" />
+			<path
+				d="M446 500l46 46 96-100"
+				fill="none"
+				stroke="#34d399"
+				stroke-width="40"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			/>
+		</svg>
 	</body>
 </html>

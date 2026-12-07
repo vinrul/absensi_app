@@ -153,6 +153,7 @@ pub struct RekapPhHarianRow {
     pub strong_point_radius_m: i32,
     pub regu: Option<String>,
     pub personel_id: Uuid,
+    pub satker_id: Uuid,
     pub nama: String,
     pub nrp: String,
     pub pangkat: String,
@@ -386,6 +387,16 @@ pub async fn simpan_penempatan(
     .execute(pool)
     .await?;
     Ok(())
+}
+
+/// Menghapus penempatan anggota. Anggota kembali berstatus "Belum ditempatkan"
+/// dan tidak lagi diwajibkan mengikuti strong point pada penjadwalan berikutnya.
+pub async fn hapus_penempatan(pool: &PgPool, personel_id: Uuid) -> AppResult<u64> {
+    let hasil = sqlx::query("DELETE FROM penempatan_ph WHERE personel_id = $1")
+        .bind(personel_id)
+        .execute(pool)
+        .await?;
+    Ok(hasil.rows_affected())
 }
 
 /// Titik tetap untuk daftar anggota. Anggota tanpa penempatan aktif tidak dikembalikan.
@@ -1352,7 +1363,7 @@ pub async fn rekap_ph_harian(
                sp.latitude::float8 AS strong_point_latitude,
                sp.longitude::float8 AS strong_point_longitude,
                sp.radius_m AS strong_point_radius_m, j.regu,
-               p.id AS personel_id, p.nama, p.nrp, p.pangkat, p.unit,
+               p.id AS personel_id, p.satker_id, p.nama, p.nrp, p.pangkat, p.unit,
                max(ap.jam) FILTER (WHERE ap.jenis = 'masuk') AS masuk_jam,
                max(ap.jam) FILTER (WHERE ap.jenis = 'pulang') AS pulang_jam,
                (max(ap.latitude) FILTER (WHERE ap.jenis = 'masuk'))::float8 AS masuk_latitude,
@@ -1372,7 +1383,7 @@ pub async fn rekap_ph_harian(
            AND ($4::uuid IS NULL OR jp.personel_id = $4)
          GROUP BY j.tanggal, j.id, j.sesi, j.jam_mulai, j.jam_selesai, sp.nama, sp.id,
                   sp.latitude, sp.longitude, sp.radius_m, j.regu,
-                  p.id, p.nama, p.nrp, p.pangkat, p.unit
+                  p.id, p.satker_id, p.nama, p.nrp, p.pangkat, p.unit
          ORDER BY j.tanggal, j.jam_mulai, p.nama
     "#;
     Ok(sqlx::query_as::<_, RekapPhHarianRow>(SQL)

@@ -34,8 +34,8 @@ android {
         applicationId = "id.jagradewata.siapbali"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 3
+        versionName = "1.1.0"
     }
 
     signingConfigs {
@@ -112,4 +112,5 @@ dependencies {
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.play.services.location)
     implementation(libs.osmdroid.android)
+    implementation(libs.mediapipe.tasks.vision)
 }

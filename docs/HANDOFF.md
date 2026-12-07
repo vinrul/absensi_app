@@ -4,9 +4,11 @@ Dokumen ini merangkum kondisi proyek, keputusan teknis, konvensi, dan pekerjaan 
 Baca ini dulu sebelum mengubah kode.
 
 Terakhir diverifikasi: 24 November 2026 (40 unit test backend; 89 cek API pada DB uji;
-seed `--reset` development menghasilkan 145 personel, 102 jadwal PH, penempatan tetap, dan
-fallback jadwal bulan sebelumnya; dashboard & web personel `bun run check`/`build`; APK debug;
-`openapi.json` 96 path; peta dashboard diuji Chrome headless).
+seed `--reset` development menghasilkan 145 personel, 86 jadwal PH, penempatan tetap, dan
+fallback jadwal bulan sebelumnya; absensi development kini sampai **hari ini** agar peta
+dan dashboard hari berjalan langsung berisi; seed menulis ikon contoh untuk Polda Bali,
+Ditreskrimsus, dan Polres Badung; dashboard & web personel `bun run check`/`build`; APK debug;
+`openapi.json` 103 path; peta dashboard diuji Chrome headless).
 
 Checklist pekerjaan & sisa backlog: [`CHECKLIST.md`](CHECKLIST.md).
 
@@ -18,8 +20,11 @@ Checklist pekerjaan & sisa backlog: [`CHECKLIST.md`](CHECKLIST.md).
 
 | Area | Bukti |
 |---|---|
-| Skema DB + seed demo (1 Polda, 9 Polres, 21 Satker, 145 personel + 5 admin) | `cargo run --bin seed -- --reset`; lampiran contoh PDF/PNG ikut ditulis ke `APP__UPLOAD_DIR` |
+| Skema DB + seed demo (1 Polda, 9 Polres, 21 Satker, 145 personel + 5 admin) | `cargo run --bin seed -- --reset`; absensi development sampai hari ini; lampiran contoh PDF/PNG dan ikon satker contoh (Polda, Ditreskrimsus, Polres Badung) ikut ditulis ke `APP__UPLOAD_DIR` |
 | Seed demo VPS khusus Ditreskrimsus + panduan deploy native | `cargo run --bin seed -- --reset --vps`: Polda + Ditreskrimsus, absensi/rekap PH 1–19 (tidak melewati hari ini), jadwal PH 1–akhir bulan (Regu 1 1–15, Regu 2 16–akhir), status rencana/hasil/output lengkap; systemd + nginx mTLS di `docs/deploy-vps.md` |
+| Seed personel saja (tanpa absensi/jadwal) | `cargo run --bin seed -- --reset --personel-saja`: Polda + Ditreskrimsus, 40 personel + atasan/pimpinan/admin, tanpa titik dinas, jadwal strong point, absensi, atau data kinerja |
+| Selfie absensi + deteksi wajah MediaPipe | `tasks-vision:0.10.35` + model `blaze_face_short_range`; wajib untuk status presensi, opsional Cuti/Izin/Sakit; foto dipotong 640 px JPEG ±40–90 KB; server 422 tanpa `foto_base64`; 43 unit test backend lulus; AAB release ±32 MB |
+| Tracking lokasi 1 jam + halaman `/tracking` | WorkManager periodik 1 jam + kirim segera setelah login; `POST /lokasi` (personel) dan `GET /lokasi/terakhir` (atasan/pimpinan/admin, scope satker); peta Leaflet + tabel lokasi terakhir + auto-refresh 60 detik; izin lokasi latar belakang + kartu status di Profil; deklarasi izin `docs/play-store-permissions.md`; video demo `store/play/tracking-demo.mp4` (32 detik: wizard izin → pengaturan “Allow all the time” → dashboard Tracking) |
 | Struktur 3 level (polda → polres → satker) + 12 peran ber-scope | `service/akses.rs`, migrasi `0003`/`0005` |
 | Akun admin terpisah secara logis (`jenis_akun=admin`, username, tanpa NRP) | migrasi `0007`, halaman **Akun Admin** |
 | Login berkanal: admin hanya web, Android hanya akun personel | `routes/auth.rs`, `KanalLogin` |
@@ -42,8 +47,8 @@ Checklist pekerjaan & sisa backlog: [`CHECKLIST.md`](CHECKLIST.md).
 | Absensi Android satu alur + peta OSM | status kehadiran → validasi GPS/peta → foto → kirim/offline; riwayat disusun **satu baris per tanggal**; `PetaAbsensi.kt` |
 | Wizard izin pertama kali sebelum login | `WizardIzinScreen.kt` + DataStore `wizard_izin_selesai` |
 | Absensi PH check-in/out wajib lokasi + rekap PH | e2e: GPS kosong 422, di luar radius 422; check-in/check-out ganda 409; rekap menandai tidak strong point / hanya check-in serta total telat & pulang cepat |
-| Aplikasi Android dua tab + riwayat harian | bottom nav **Beranda / Absensi** (tab Strong dihapus); wizard status → lokasi → foto → kirim; riwayat bulan berjalan memakai **filter tanggal mulai/selesai** (default tanggal 1 s.d. akhir bulan) dan menggabungkan absensi masuk/pulang, status, serta sesi strong point (jadwal + realisasi) dalam satu baris per tanggal |
-| Dokumentasi foto absensi & strong point | Unggahan base64 Android disimpan sebagai `foto_path`; galeri dashboard lewat `/absensi/foto` dan `/ph/foto`; berkas `/api/v1/files/{key}` dengan cek pemilik/cakupan satker |
+| Aplikasi Android dua tab + riwayat harian | bottom nav **Beranda / Absensi** (tab Strong dihapus); wizard status → lokasi → selfie → kirim; riwayat bulan berjalan memakai **filter tanggal mulai/selesai** (default tanggal 1 s.d. akhir bulan) dan menggabungkan absensi masuk/pulang, status, serta sesi strong point (jadwal + realisasi) dalam satu baris per tanggal |
+| Selfie absensi & dokumentasi strong point | Selfie wajib untuk status presensi, dideteksi MediaPipe di perangkat lalu diperkecil; dokumentasi strong point tetap opsional. Unggahan base64 Android disimpan sebagai `foto_path`; galeri dashboard lewat `/absensi/foto` dan `/ph/foto`; berkas `/api/v1/files/{key}` dengan cek pemilik/cakupan satker |
 | Pengingat jadwal PH tanpa FCM (WorkManager) | `sync/Pengingat.kt`, H-1 19:00; jadwal tanpa jam diingatkan pagi hari, jadwal berjam tetap 60 menit sebelum |
 | Logo **SIAP Bali** di dashboard, cetak/PDF, web personel, Android (login terpusat), favicon, dan ikon launcher | logo transparan tanpa kotak putih di login/sidebar/top bar; judul **SIAP Bali** dengan subjudul **Sistem Informasi Absensi Personel Bali**; password dapat ditampilkan/disembunyikan; nama aplikasi Android `SIAP Bali` (`app_name`); alamat server Android otomatis per build (debug `10.0.2.2`, rilis `absensi.jagradewata.id`) |
 | Publikasi Google Play | AAB release bertanda tangan + aset store (`store/play/`) + kebijakan privasi/hapus data + akun peninjau produksi; panduan lengkap `docs/play-store.md` |
@@ -64,7 +69,9 @@ Checklist pekerjaan & sisa backlog: [`CHECKLIST.md`](CHECKLIST.md).
 | Aplikasi Android (login, absensi GPS, offline, wizard rencana/hasil/output, persetujuan & verifikasi atasan, profil + foto + ganti password, penampil lampiran) | APK debug terbentuk |
 | Audit log mutasi | `GET /audit` (admin global & admin Polda) + halaman **Pengaturan → Audit Log** di dashboard; mencatat mis. `PATCH /api/v1/satker/<uuid>` dengan status respons |
 | Rate limit | login ke-4 dalam 1 menit → 429 |
-| Dokumentasi API | `/docs` (96 path), `/api-docs/openapi.json` |
+| **Ikon satker pada peta** | `POST/DELETE/GET /api/v1/satker/{id}/foto`; halaman Satker memiliki unggah/pratinjau/hapus ikon; dashboard dipisah menjadi tab **Peta Absensi** dan **Peta Strong Point**; marker memakai ikon satker atau marker bawaan |
+| **Peta rekap bernomor** | Rekap absensi harian dan strong point harian memiliki panel **Personel di Peta** (nomor, nama, pangkat, status); marker bernomor; daftar/matriks rekap diurutkan pangkat tertinggi → terendah |
+| Dokumentasi API | `/docs` (103 path), `/api-docs/openapi.json` |
 | Backup script | `deploy/backup.sh` (belum dijadwalkan di server) |
 
 **Belum / pekerjaan lanjutan** — lihat §9 backlog.
@@ -242,7 +249,10 @@ mengirim `client=personel_web` dan menyegarkan sesi lewat cookie httpOnly.
       pilih status → GPS/radius → foto → kirim. Saat masih ada check-in terbuka, tombol langsung
       menjadi check-out tanpa memilih status. Tab **Strong** dihapus; jadwal strong point tampil di
       Beranda/Absensi. Web personel tetap memiliki halaman Strong terpisah.
-    - Dokumentasi foto diminta saat check-in (dapat dilewati bila kamera tidak tersedia).
+    - **Selfie wajib untuk status presensi** (Dinas Kantor, Dinas Luar, Piket, Operasi, PH).
+      Android memeriksa wajah dengan MediaPipe di perangkat, memotong area wajah, lalu
+      memperkecil/mengompres foto sebelum mengirim base64. Cuti/Izin/Sakit tidak wajib selfie.
+      Strong Point masih memakai dokumentasi opsional (lihat backlog).
     - **Penyajian foto:** `foto_url` memakai `/api/v1/files/{key}`; endpoint `/files/{*key}`
       memeriksa pemilik atau cakupan satker. Galeri memakai `/absensi/foto` dan `/ph/foto`
       (filter `dari`/`sampai`); detail per orang memakai `foto_masuk_url`/`foto_pulang_url`
@@ -346,6 +356,39 @@ mengirim `client=personel_web` dan menyegarkan sesi lewat cookie httpOnly.
     tidak bertumpuk dengan marker check-in strong point; hanya titik aktif yang digambar.
     Kegagalan endpoint titik/rekap PH diabaikan (peta tetap tampil) supaya dashboard tidak
     ikut gagal saat salah satu layanan bermasalah.
+35. **Selfie absensi: deteksi wajah di perangkat, verifikasi identitas belum ada.**
+    `com.google.mediapipe:tasks-vision:0.10.35` + `blaze_face_short_range.tflite` di assets;
+    `util/Selfie.kt` membetulkan EXIF, mendeteksi wajah, memotong dengan margin, membatasi
+    640 px, JPEG kualitas 80 (biasanya ±40–90 KB), lalu base64. Server menolak 422 bila status
+    presensi tidak menyertakan `foto_base64`. Native lib sudah 16 KB page-aligned (syarat Play).
+    Ini **deteksi**, bukan pencocokan identitas: orang lain masih bisa memakai wajah berbeda
+    atau memanggil API langsung. Fase berikutnya: face embedding terhadap selfie acuan +
+    liveness, serta wajibkan selfie pada check-in/check-out Strong Point. Detail: `docs/selfie.md`.
+36. **Tracking lokasi maksimal sekali per jam.**
+    - Tabel `lokasi_personel` (migrasi `0021`) menyimpan titik mentah; `GET /lokasi/terakhir`
+      memakai `LEFT JOIN LATERAL` agar seluruh personel aktif tetap tampil walau belum pernah
+      mengirim lokasi. Scope memakai `satker_akses` dan hanya atasan/pimpinan/admin.
+    - Android: `sync/PelacakLokasi.kt` (WorkManager periodik 1 jam + one-time saat aplikasi
+      dibuka/login), prioritas balanced, batas usia titik 30 menit, jeda klien 55 menit,
+      penanda `is_mock_suspect`. Worker hanya jalan setelah check-in dan sebelum 17.00 WITA,
+      memeriksa `GET /absensi/konteks` (`aksi=checkout` atau `strongTerbuka`). Server juga
+      menolak 422 di luar aturan tersebut. Worker berhenti sendiri bila sesi tidak ada atau
+      izin `ACCESS_BACKGROUND_LOCATION` belum diberikan.
+    - Izin latar belakang adalah **sensitive permission** Play Store: deklarasi Location
+      permissions, video, Data safety, dan kebijakan privasi wajib diperbarui. Pengguna lama
+      dapat mengaktifkannya lewat Profil → Tracking Lokasi.
+    - **Refresh token Android diserialkan dengan `Mutex` di `data/Api.kt`.** Dua worker yang
+      berjalan bersamaan sempat berebut refresh token (satu sukses, satu 401) sehingga tracking
+      gagal; `segarkan(tokenLama)` juga memakai token baru hasil refresh worker lain.
+    - Dashboard: `/tracking` (menu Absensi → Tracking Personel) berisi peta Leaflet, penanda
+      hijau ≤2 jam/kuning ≤24 jam/abu-abu lebih lama, tabel lokasi terakhir, filter satker, dan
+      auto-refresh 60 detik. Detail + batasan: `docs/tracking.md`.
+    - `POST /lokasi` **dikecualikan dari audit middleware** karena frekuensi tinggi; data titik
+      tersimpan di `lokasi_personel`. Jangan menambah pengecualian lain tanpa alasan serupa.
+37. **Penempatan strong point dapat dihapus.** `DELETE /ph/penempatan/{personel_id}`
+    (admin, cek satker) menghapus baris `penempatan_ph`; anggota kembali berstatus
+    “Belum ditempatkan” dan tidak dapat dijadwalkan sampai ditempatkan ulang. Dashboard tab
+    **Penempatan Anggota** menampilkan tombol **Hapus** di samping **Ubah/Tempatkan**.
 
 ---
 
@@ -628,6 +671,12 @@ API sendiri di port 8091; pastikan tidak ada `kinerja-api.exe` lain yang mengunc
 - Signing Android dibaca dari `android/keystore.properties` (gitignored). Jangan menaruh
   password keystore di `build.gradle.kts` atau berkas yang di-commit; `storeFile` harus ada
   saat `assembleRelease`/`bundleRelease`, sedangkan build debug tetap berjalan tanpa berkas itu.
+- **Ikon Play Store tidak boleh memakai lambang instansi** (Impersonation policy → Misleading
+  Icon). Materi listing memakai `siap_bali_rev.png` (tanpa lambang instansi, teks "Parame"),
+  sedangkan APK/dashboard tetap memakai logo pin + centang dan istilah "Personel". Jika reviewer
+  masih menolak bentuk perisai/pita, fallback ke `store/play/icon-pin-1024.png`. Jangan membuat
+  ulang ikon dari `logo_polda_bali.png` lama. Rilis pertama ditolak dengan versionCode 1; AAB
+  diperbaiki memakai versionCode 2.
 - `network_security_config.xml` dipisah per build: `src/main` = `cleartextTrafficPermitted=false`
   (release/HTTPS) dan `src/debug` = `true` (emulator HTTP). Jangan membalik keduanya.
 - Seed `--vps` hanya membuat Polda Bali + Ditreskrimsus dan **tidak** membuat akun Polres

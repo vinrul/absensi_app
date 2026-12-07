@@ -36,10 +36,13 @@ pub async fn catat_mutasi(State(state): State<AppState>, request: Request, next:
 
     let response = next.run(request).await;
 
+    // Tracking lokasi berfrekuensi tinggi (tiap jam per personel). Titiknya sudah
+    // tersimpan di `lokasi_personel`, jadi tidak perlu membanjiri audit_log.
+    let mutasi_tracking = metode == Method::POST && jalur == "/api/v1/lokasi";
     let perlu_catat = matches!(
         metode,
         Method::POST | Method::PUT | Method::PATCH | Method::DELETE
-    );
+    ) && !mutasi_tracking;
 
     if perlu_catat {
         let status = response.status().as_u16();

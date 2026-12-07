@@ -69,8 +69,13 @@
 	const butuhRadius = $derived(
 		statusPilihan === 'dinas_kantor' || statusPilihan === 'piket'
 	);
+	const wajibSelfie = $derived(
+		statusPilihan !== null && !['cuti', 'izin', 'sakit'].includes(statusPilihan)
+	);
 	const bolehKirim = $derived(
-		statusPilihan !== null && !(butuhRadius && !dalamRadius && !offline && !statusServerOffline)
+		statusPilihan !== null &&
+			!(butuhRadius && !dalamRadius && !offline && !statusServerOffline) &&
+			(!wajibSelfie || fotoBase64 !== null)
 	);
 
 	async function muatAwal() {
@@ -516,8 +521,12 @@
 		<div class="kartu p-4">
 			<div class="flex items-center justify-between gap-3">
 				<div>
-					<p class="judul-bagian">Dokumentasi</p>
-					<p class="teks-kecil">Foto bukti opsional, maksimal 5 MB.</p>
+					<p class="judul-bagian">Selfie Wajib</p>
+					<p class="teks-kecil">
+						{wajibSelfie
+							? 'Selfie wajib untuk status presensi. Pastikan wajah terlihat jelas.'
+							: 'Selfie opsional untuk status ini. Maksimal 5 MB.'}
+					</p>
 				</div>
 				{#if fotoBase64}
 					<span class="chip bg-emerald-100 text-emerald-700">Siap</span>
@@ -534,11 +543,11 @@
 			<div class="mt-3 flex gap-2">
 				<label class="btn btn-kedua flex-1 cursor-pointer">
 					<Icon name="camera" size={16} />
-					{fotoBase64 ? 'Ganti Foto' : 'Ambil Foto'}
+					{fotoBase64 ? 'Ganti Selfie' : 'Ambil Selfie'}
 					<input
 						type="file"
 						accept="image/*"
-						capture="environment"
+						capture="user"
 						class="sr-only"
 						onchange={pilihFoto}
 					/>

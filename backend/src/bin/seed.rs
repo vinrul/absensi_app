@@ -65,7 +65,7 @@ fn contoh_pdf(judul: &str, keterangan: &str) -> Vec<u8> {
 }
 
 fn contoh_png() -> Vec<u8> {
-    include_bytes!("../../../dashboard/static/logo-polda-bali.png").to_vec()
+    include_bytes!("../../../dashboard/static/logo-siap-bali.png").to_vec()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -234,33 +234,44 @@ const JUMLAH_PERSONEL: usize = 120;
 /// `Development` mengisi seluruh organisasi (Polda, 9 Polres, 21 satker) agar
 /// dashboard dan Android punya banyak contoh. `Vps` hanya mengisi Polda Bali
 /// dan Ditreskrimsus dengan rentang tanggal yang dipakai untuk demo di server
-/// produksi, tanpa mengubah perilaku seed development.
+/// produksi, tanpa mengubah perilaku seed development. `PersonelSaja` hanya
+/// mengisi Polda Bali, Ditreskrimsus, dan akun personelnya tanpa absensi,
+/// jadwal strong point, maupun data kinerja.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ProfilSeed {
     Development,
     Vps,
+    PersonelSaja,
 }
 
 impl ProfilSeed {
     fn dari_argumen() -> Self {
-        if std::env::args().any(|arg| arg == "--vps") {
+        let args: Vec<String> = std::env::args().collect();
+        if args.iter().any(|arg| arg == "--personel-saja") {
+            Self::PersonelSaja
+        } else if args.iter().any(|arg| arg == "--vps") {
             Self::Vps
         } else {
             Self::Development
         }
     }
 
+    /// Profil yang hanya mengisi satu satker Polda: Ditreskrimsus.
+    fn hanya_ditreskrimsus(self) -> bool {
+        matches!(self, Self::Vps | Self::PersonelSaja)
+    }
+
     fn jumlah_personel(self) -> usize {
         match self {
             Self::Development => JUMLAH_PERSONEL,
-            Self::Vps => 40,
+            Self::Vps | Self::PersonelSaja => 40,
         }
     }
 
     /// Batas tanggal absensi kantor dan rekap strong point pada profil VPS.
     fn batas_hari_absensi(self) -> Option<u32> {
         match self {
-            Self::Development => None,
+            Self::Development | Self::PersonelSaja => None,
             Self::Vps => Some(19),
         }
     }
@@ -269,6 +280,7 @@ impl ProfilSeed {
         match self {
             Self::Development => "development (semua satker)",
             Self::Vps => "vps (Ditreskrimsus)",
+            Self::PersonelSaja => "personel saja (Ditreskrimsus, tanpa absensi/jadwal)",
         }
     }
 }
@@ -327,7 +339,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
 
     for (kode, nama, lat, lng, units) in POLDA_SATKER {
-        if profil == ProfilSeed::Vps && *kode != "DITRESKRIMSUS" {
+        if profil.hanya_ditreskrimsus() && *kode != "DITRESKRIMSUS" {
             continue;
         }
         nodes.push(NodeSeed {
@@ -342,7 +354,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     for (kode, nama, lat, lng) in POLRES {
-        if profil == ProfilSeed::Vps {
+        if profil != ProfilSeed::Development {
             break;
         }
         nodes.push(NodeSeed {
@@ -409,32 +421,66 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .filter(|n| n.level == SatkerLevel::Satker)
         .collect();
 
-    // Titik dinas dan strong point untuk setiap satker.
-    for node in &satker_nodes {
-        sqlx::query(
-            "INSERT INTO titik_dinas (id, satker_id, nama, jenis, latitude, longitude, radius_m)
-             VALUES ($1, $2, $3, 'kantor', $4::float8::numeric, $5::float8::numeric, 100)",
-        )
-        .bind(uid(&format!("titik-{}", node.kode)))
-        .bind(uid(node.kode))
-        .bind(format!("Markas {}", node.nama))
-        .bind(node.latitude)
-        .bind(node.longitude)
-        .execute(&pool)
-        .await?;
+    // Ikon contoh untuk marker peta (FR-17A). Hanya satker yang ada pada profil
+    // yang diberi ikon; profil VPS otomatis melewati Polres yang tidak dibuat.
+    let ikon_contoh: [(&str, &[u8]); 3] = [
+        ("POLDA-BALI", include_bytes!("../../../logo_polda_bali.png")),
+        (
+            "DITRESKRIMSUS",
+            include_bytes!("../../../logo_siap_bali.png"),
+        ),
+        (
+            "POLRES-BADUNG",
+            include_bytes!("../../../store/play/icon-512.png"),
+        ),
+    ];
+    for (kode, isi) in ikon_contoh {
+        if !nodes.iter().any(|node| node.kode == kode) {
+            continue;
+        }
+        let satker_id = uid(kode);
+        let key = format!("satker/{satker_id}/seed-{kode}.png");
+        let path = settings.upload_dir.join(&key);
+        if let Some(parent) = path.parent() {
+            tokio::fs::create_dir_all(parent).await?;
+        }
+        tokio::fs::write(&path, isi).await?;
+        sqlx::query("UPDATE satker SET foto_path = $2 WHERE id = $1")
+            .bind(satker_id)
+            .bind(&key)
+            .execute(&pool)
+            .await?;
+    }
 
-        sqlx::query(
-            "INSERT INTO strong_point (id, satker_id, nama, alamat, latitude, longitude, radius_m)
-             VALUES ($1, $2, $3, $4, $5::float8::numeric, $6::float8::numeric, 100)",
-        )
-        .bind(uid(&format!("strong-{}", node.kode)))
-        .bind(uid(node.parent.unwrap_or(POLDA.0)))
-        .bind(format!("Strong Point {}", node.nama))
-        .bind(format!("Pos penjagaan {}", node.nama))
-        .bind(node.latitude + 0.0002)
-        .bind(node.longitude + 0.0002)
-        .execute(&pool)
-        .await?;
+    // Titik dinas dan strong point untuk setiap satker. Profil personel saja
+    // sengaja tidak mengisi keduanya agar hanya berisi organisasi dan akun.
+    if profil != ProfilSeed::PersonelSaja {
+        for node in &satker_nodes {
+            sqlx::query(
+                "INSERT INTO titik_dinas (id, satker_id, nama, jenis, latitude, longitude, radius_m)
+                 VALUES ($1, $2, $3, 'kantor', $4::float8::numeric, $5::float8::numeric, 100)",
+            )
+            .bind(uid(&format!("titik-{}", node.kode)))
+            .bind(uid(node.kode))
+            .bind(format!("Markas {}", node.nama))
+            .bind(node.latitude)
+            .bind(node.longitude)
+            .execute(&pool)
+            .await?;
+
+            sqlx::query(
+                "INSERT INTO strong_point (id, satker_id, nama, alamat, latitude, longitude, radius_m)
+                 VALUES ($1, $2, $3, $4, $5::float8::numeric, $6::float8::numeric, 100)",
+            )
+            .bind(uid(&format!("strong-{}", node.kode)))
+            .bind(uid(node.parent.unwrap_or(POLDA.0)))
+            .bind(format!("Strong Point {}", node.nama))
+            .bind(format!("Pos penjagaan {}", node.nama))
+            .bind(node.latitude + 0.0002)
+            .bind(node.longitude + 0.0002)
+            .execute(&pool)
+            .await?;
+        }
     }
 
     // ------------------------------------------------------------- personel
@@ -743,6 +789,41 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         personel_per_satker.entry(satker_id).or_default().push(id);
     }
 
+    // Profil personel saja berhenti di sini: organisasi dan akun sudah lengkap,
+    // tanpa titik dinas, jadwal strong point, absensi, atau data kinerja.
+    if profil == ProfilSeed::PersonelSaja {
+        let total_admin: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM personel WHERE jenis_akun = 'admin'")
+                .fetch_one(&pool)
+                .await?;
+        println!("\nSeed selesai.");
+        println!("  Profil    : {}", profil.label());
+        println!("  Polda     : 1");
+        println!("  Satker    : {}", satker_nodes.len());
+        println!(
+            "  Personel  : {} ({} reguler + {} atasan + 2 pimpinan)",
+            personel_ids.len() + satker_nodes.len() + 2,
+            personel_ids.len(),
+            satker_nodes.len()
+        );
+        println!("  Admin     : {total_admin} akun (login dashboard)");
+        println!(
+            "  Catatan   : tanpa titik dinas, jadwal strong point, absensi, atau data kinerja"
+        );
+        println!("\nAkun demo:");
+        println!("  Admin global        : superuser / Superuser#2026");
+        println!("  Admin Polda         : admin_polda / AdminPolda#2026");
+        println!("  Admin Satker Polda  : admin_satker_polda / AdminSatker#2026");
+        println!("  Pimpinan Polda      : NRP 000002 / Pimpinan#2026");
+        println!("  Pimpinan Satker     : NRP 000012 / PimpinanSatker#2026");
+        println!("  Atasan              : NRP 000100 / Atasan#2026");
+        println!(
+            "  Personel            : NRP {} / Polri#2026",
+            personel_ids[0].2
+        );
+        return Ok(());
+    }
+
     // -------------------------------------------- penempatan strong point
     // Titik anggota bersifat tetap: satu anggota = satu titik. Semua akun
     // personel aktif pada satker (termasuk atasan/pimpinan) ditempatkan ke
@@ -980,9 +1061,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     // -------------------------------------------------------------- absensi
-    // Development: sampai kemarin. VPS: sampai hari ini, maksimal tanggal 19
-    // (dan tetap tidak melewati akhir bulan).
-    let mut batas_absensi = akhir_bulan.min(today - Delta::days(1));
+    // Development: sampai hari ini agar peta dan dashboard hari ini berisi.
+    // VPS: sampai hari ini, maksimal tanggal 19 (dan tetap tidak melewati akhir bulan).
+    let mut batas_absensi = akhir_bulan.min(today);
     if let Some(hari) = profil.batas_hari_absensi() {
         let batas_profil = NaiveDate::from_ymd_opt(awal_bulan.year(), awal_bulan.month(), hari)
             .expect("batas absensi valid");
@@ -1075,16 +1156,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         tanggal += Delta::days(1);
     }
 
-    // Absensi PH untuk jadwal yang sudah lewat. Profil VPS boleh mengisi hari
-    // ini agar rekap "sampai hari ini" tidak menampilkan semua personel sebagai
-    // belum strong point; tanggal yang akan datang tetap dilewati.
+    // Absensi PH untuk jadwal yang sudah lewat **dan hari ini**, agar rekap
+    // "sampai hari ini" serta peta langsung berisi. Tanggal yang akan datang
+    // tetap dilewati; profil VPS tetap dibatasi tanggal 19.
     for (jadwal_id, satker_id, strong_point_id, tanggal, jam_mulai, jam_selesai) in &jadwal_ph_rows
     {
-        let belum_terjadi = if profil == ProfilSeed::Vps {
-            *tanggal > today
-        } else {
-            *tanggal >= today
-        };
+        let belum_terjadi = *tanggal > today;
         if belum_terjadi
             || profil
                 .batas_hari_absensi()

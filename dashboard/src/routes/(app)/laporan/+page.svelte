@@ -106,7 +106,7 @@
 			<!-- Kop -->
 			<div class="flex items-center gap-4 border-b-2 border-slate-800 pb-4">
 				<img
-					src="/logo-polda-bali.png"
+					src="/logo-siap-bali.png?v=2"
 					alt="Logo SIAP Bali"
 					class="h-16 w-auto shrink-0"
 				/>

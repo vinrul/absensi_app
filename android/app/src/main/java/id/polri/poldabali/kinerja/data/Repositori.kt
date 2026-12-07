@@ -117,6 +117,12 @@ class Repositori(
         return json.decodeFromString(AbsensiResponse.serializer(), teks)
     }
 
+    /** Mengirim titik lokasi berkala untuk halaman Tracking dashboard. */
+    suspend fun kirimLokasi(request: KirimLokasiRequest) {
+        val body = json.encodeToString(KirimLokasiRequest.serializer(), request)
+        api.panggil("POST", "lokasi", body)
+    }
+
     suspend fun absensiHariIni(): AbsensiHariIni {
         val teks = api.panggil("GET", "absensi/hari-ini")
         return json.decodeFromString(AbsensiHariIni.serializer(), teks)

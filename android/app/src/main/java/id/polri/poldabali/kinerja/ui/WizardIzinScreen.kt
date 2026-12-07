@@ -1,8 +1,11 @@
 package id.polri.poldabali.kinerja.ui
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -47,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import id.polri.poldabali.kinerja.R
 import id.polri.poldabali.kinerja.ui.theme.Warna
 
@@ -56,7 +60,8 @@ private data class HalamanIzin(
     val alasan: String,
     val izin: List<String>,
     val ikon: ImageVector,
-    val label: String
+    val label: String,
+    val pengaturan: Boolean = false
 )
 
 @Composable
@@ -75,7 +80,7 @@ fun WizardIzinScreen(onSelesai: () -> Unit) {
         HalamanIzin(
             judul = "Selamat datang di SIAP Bali",
             deskripsi = "Sebelum masuk, aplikasi perlu menjelaskan izin yang digunakan. " +
-                    "Izin hanya diminta sesuai kebutuhan dan tidak digunakan untuk melacak Anda di luar absensi.",
+                    "Izin hanya diminta sesuai kebutuhan: absensi, selfie, pengingat jadwal, dan pengiriman lokasi berkala untuk tracking.",
             alasan = "Wizard ini muncul sekali setelah aplikasi dipasang. Anda dapat mengubah izin kapan saja lewat Pengaturan Android.",
             izin = emptyList(),
             ikon = Icons.Filled.CheckCircle,
@@ -83,8 +88,8 @@ fun WizardIzinScreen(onSelesai: () -> Unit) {
         ),
         HalamanIzin(
             judul = "Akses Lokasi",
-            deskripsi = "Lokasi dipakai saat Anda menekan tombol absen untuk menghitung jarak ke titik dinas dan memvalidasi radius.",
-            alasan = "Aplikasi tidak melacak lokasi di latar belakang. Lokasi diambil hanya ketika Anda membuka halaman absensi atau menekan Ambil Lokasi.",
+            deskripsi = "Lokasi dipakai saat Anda menekan tombol absen untuk menghitung jarak ke titik dinas, dan untuk mengirim titik lokasi berkala setiap 1 jam.",
+            alasan = "Lokasi absensi hanya diambil saat Anda membuka halaman absensi. Pengiriman lokasi berkala dijelaskan pada langkah berikutnya dan dapat dimatikan lewat Pengaturan Android.",
             izin = listOf(
                 Manifest.permission.ACCESS_FINE_LOCATION,
                 Manifest.permission.ACCESS_COARSE_LOCATION
@@ -93,9 +98,22 @@ fun WizardIzinScreen(onSelesai: () -> Unit) {
             label = "Izinkan Lokasi"
         ),
         HalamanIzin(
+            judul = "Lokasi Latar Belakang",
+            deskripsi = "Setelah check-in, aplikasi mengirim titik lokasi terakhir Anda setiap 1 jam, termasuk saat aplikasi tidak sedang dibuka, sampai pukul 17.00 WITA.",
+            alasan = "Lokasi hanya dikirim selama Anda bertugas (sudah check-in) dan belum pukul 17.00. Di Android 11+ pilih \"Izinkan sepanjang waktu\" pada Pengaturan > Aplikasi > SIAP Bali > Izin > Lokasi. Anda dapat mencabutnya kapan saja.",
+            izin = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                listOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+            } else {
+                emptyList()
+            },
+            ikon = Icons.Filled.Place,
+            label = "Izinkan Lokasi Latar Belakang",
+            pengaturan = true
+        ),
+        HalamanIzin(
             judul = "Kamera",
-            deskripsi = "Kamera dipakai untuk mengambil foto bukti kehadiran. Foto bersifat opsional dan dikirim hanya saat Anda menyimpan absensi.",
-            alasan = "Aplikasi hanya membuka kamera ketika Anda menekan tombol Ambil Foto. Tidak ada pengambilan foto diam-diam.",
+            deskripsi = "Kamera dipakai untuk foto selfie saat absensi. Wajah diperiksa di perangkat dan foto diperkecil sebelum dikirim.",
+            alasan = "Selfie wajib untuk status presensi. Pemeriksaan wajah berjalan di perangkat tanpa mengirim foto ke layanan lain.",
             izin = listOf(Manifest.permission.CAMERA),
             ikon = Icons.Filled.Add,
             label = "Izinkan Kamera"
@@ -114,8 +132,8 @@ fun WizardIzinScreen(onSelesai: () -> Unit) {
         ),
         HalamanIzin(
             judul = "Latar Belakang & Penyimpanan",
-            deskripsi = "WorkManager mengirim antrean absensi offline saat sinyal tersedia dan menjadwalkan pengingat lokal.",
-            alasan = "Tidak ada layanan lokasi latar belakang. Foto bukti disimpan di cache privat aplikasi, sehingga aplikasi tidak meminta izin penyimpanan luas.",
+            deskripsi = "WorkManager mengirim antrean absensi offline, titik lokasi berkala, dan menjadwalkan pengingat lokal.",
+            alasan = "Lokasi latar belakang hanya dipakai untuk tracking berkala. Foto selfie disimpan di cache privat aplikasi, sehingga aplikasi tidak meminta izin penyimpanan luas.",
             izin = emptyList(),
             ikon = Icons.Filled.Lock,
             label = "Mengerti"
@@ -143,6 +161,11 @@ fun WizardIzinScreen(onSelesai: () -> Unit) {
         versiIzin++
     }
 
+    LifecycleResumeEffect(Unit) {
+        versiIzin++
+        onPauseOrDispose {}
+    }
+
     fun lanjut() {
         if (langkah >= halaman.lastIndex) onSelesai() else langkah++
     }
@@ -161,7 +184,7 @@ fun WizardIzinScreen(onSelesai: () -> Unit) {
         ) {
             Spacer(Modifier.height(20.dp))
             Image(
-                painter = painterResource(R.drawable.logo_polda_bali),
+                painter = painterResource(R.drawable.logo_siap_bali),
                 contentDescription = "Logo SIAP Bali",
                 modifier = Modifier.height(120.dp),
                 contentScale = ContentScale.Fit
@@ -252,6 +275,16 @@ fun WizardIzinScreen(onSelesai: () -> Unit) {
                     )
 
                     if (aktif.izin.isNotEmpty() && !izinDiberikan) {
+                        if (aktif.pengaturan) {
+                            TombolKedua(teks = "Buka Pengaturan Izin") {
+                                konteks.startActivity(
+                                    Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.fromParts("package", konteks.packageName, null)
+                                    )
+                                )
+                            }
+                        }
                         TombolKedua(teks = "Lewati dulu", onClick = { lanjut() })
                     }
                 }

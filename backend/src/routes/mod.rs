@@ -10,6 +10,7 @@ pub mod health;
 pub mod lampiran;
 pub mod laporan;
 pub mod libur;
+pub mod lokasi;
 pub mod notifikasi;
 pub mod openapi;
 pub mod output;

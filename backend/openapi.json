@@ -182,9 +182,38 @@
           "is_mock_suspect": { "type": "boolean" },
           "is_offline": { "type": "boolean" },
           "device_id": { "type": "string", "nullable": true },
-          "foto_base64": { "type": "string", "nullable": true, "description": "JPEG/PNG base64, maks 5 MB" }
+          "foto_base64": { "type": "string", "nullable": true, "description": "JPEG/PNG base64 hasil selfie terkompresi (maks 5 MB). Wajib untuk status dinas_kantor, dinas_luar, piket, operasi, dan ph." }
         },
         "required": ["client_uuid", "jenis", "status_kehadiran", "captured_at"]
+      },
+      "LokasiRequest": {
+        "type": "object",
+        "properties": {
+          "latitude": { "type": "number" },
+          "longitude": { "type": "number" },
+          "akurasi_m": { "type": "number", "nullable": true },
+          "captured_at": { "type": "string", "format": "date-time", "nullable": true, "description": "Waktu perangkat saat lokasi diambil; diabaikan bila lebih dari 24 jam" },
+          "is_mock_suspect": { "type": "boolean" }
+        },
+        "required": ["latitude", "longitude"]
+      },
+      "LokasiTerakhir": {
+        "type": "object",
+        "properties": {
+          "personel_id": { "type": "string", "format": "uuid" },
+          "nama": { "type": "string" },
+          "nrp": { "type": "string" },
+          "pangkat": { "type": "string" },
+          "unit": { "type": "string", "nullable": true },
+          "satker_id": { "type": "string", "format": "uuid" },
+          "satker_nama": { "type": "string" },
+          "latitude": { "type": "number", "nullable": true },
+          "longitude": { "type": "number", "nullable": true },
+          "akurasi_m": { "type": "number", "nullable": true },
+          "captured_at": { "type": "string", "format": "date-time", "nullable": true },
+          "diterima_at": { "type": "string", "format": "date-time", "nullable": true },
+          "is_mock_suspect": { "type": "boolean" }
+        }
       },
       "RencanaRequest": {
         "type": "object",
@@ -548,6 +577,111 @@
         "responses": { "200": { "description": "Diperbarui" }, "403": { "description": "Di luar cakupan admin" } }
       }
     },
+    "/satker/{id}/foto": {
+        "get": {
+          "tags": [
+            "master"
+          ],
+          "summary": "Ikon satker untuk marker peta",
+          "description": "Mengambil ikon satker (JPG/PNG) yang dipakai sebagai marker peta. Wajib login dan berada dalam cakupan satker.",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Berkas gambar"
+            },
+            "403": {
+              "description": "Di luar cakupan akses"
+            },
+            "404": {
+              "description": "Ikon belum diunggah"
+            }
+          }
+        },
+        "post": {
+          "tags": [
+            "master"
+          ],
+          "summary": "Unggah ikon satker (admin)",
+          "description": "Unggah ikon JPG/PNG maksimal 5 MB. Ikon menggantikan file lama dan dipakai sebagai marker peta absensi serta strong point.",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "multipart/form-data": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "format": "binary"
+                    }
+                  },
+                  "required": [
+                    "file"
+                  ]
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Ikon satker tersimpan"
+            },
+            "403": {
+              "description": "Bukan admin atau di luar cakupan"
+            },
+            "422": {
+              "description": "Format/ukuran berkas tidak valid"
+            }
+          }
+        },
+        "delete": {
+          "tags": [
+            "master"
+          ],
+          "summary": "Hapus ikon satker (admin)",
+          "description": "Menghapus ikon satker. Marker peta kembali memakai marker bawaan.",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Ikon satker dihapus"
+            },
+            "403": {
+              "description": "Bukan admin atau di luar cakupan"
+            }
+          }
+        }
+      },
     "/admin": {
       "get": {
         "tags": ["master"],
@@ -640,7 +774,9 @@
           { "name": "per_page", "in": "query", "schema": { "type": "integer" } },
           { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
           { "name": "unit", "in": "query", "schema": { "type": "string" } },
-          { "name": "q", "in": "query", "schema": { "type": "string" } }
+          { "name": "q", "in": "query", "schema": { "type": "string" } },
+          { "name": "pangkat", "in": "query", "schema": { "type": "string" } },
+          { "name": "urut", "in": "query", "schema": { "type": "string", "enum": ["nama", "pangkat_desc"] } }
         ],
         "responses": { "200": { "description": "Daftar personel" } }
       },
@@ -845,6 +981,16 @@
           }
         },
         "responses": { "200": { "description": "Penempatan tersimpan (upsert per anggota)" }, "422": { "description": "Titik tidak sesuai induk" } }
+      }
+    },
+    "/ph/penempatan/{personel_id}": {
+      "delete": {
+        "tags": ["ph"],
+        "summary": "Hapus penempatan anggota (admin)",
+        "parameters": [
+          { "name": "personel_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": { "200": { "description": "Penempatan dihapus" }, "403": { "description": "Di luar cakupan admin" }, "404": { "description": "Personel atau penempatan tidak ditemukan" } }
       }
     },
     "/ph/jadwal": {
@@ -1780,6 +1926,25 @@
           { "name": "per_page", "in": "query", "schema": { "type": "integer" } }
         ],
         "responses": { "200": { "description": "Daftar audit" }, "403": { "description": "Hanya admin global dan admin Polda" } }
+      }
+    },
+    "/lokasi": {
+      "post": {
+        "tags": ["absensi"],
+        "summary": "Kirim titik lokasi berkala dari Android (maksimal 1 titik per jam)",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LokasiRequest" } } } },
+        "responses": { "200": { "description": "Lokasi tersimpan atau sudah tercatat" }, "403": { "description": "Hanya akun personel" } }
+      }
+    },
+    "/lokasi/terakhir": {
+      "get": {
+        "tags": ["absensi"],
+        "summary": "Lokasi terakhir anggota untuk halaman Tracking dashboard",
+        "parameters": [
+          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "personel_id", "in": "query", "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": { "200": { "description": "Daftar lokasi terakhir", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/LokasiTerakhir" } } } } }, "403": { "description": "Hanya atasan/pimpinan/admin" } }
       }
     }
   }

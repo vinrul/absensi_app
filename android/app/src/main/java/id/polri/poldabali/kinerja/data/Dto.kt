@@ -112,6 +112,15 @@ data class AbsensiRequest(
 )
 
 @Serializable
+data class KirimLokasiRequest(
+    val latitude: Double,
+    val longitude: Double,
+    val akurasiM: Double? = null,
+    val capturedAt: String,
+    val isMockSuspect: Boolean = false
+)
+
+@Serializable
 data class AbsensiHariIni(
     val tanggal: String,
     val masuk: Absensi? = null,

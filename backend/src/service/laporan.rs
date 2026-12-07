@@ -59,7 +59,7 @@ pub struct LaporanKustom<'a> {
 
 pub fn html_kustom(laporan: &LaporanKustom<'_>) -> String {
     let logo = base64::engine::general_purpose::STANDARD.encode(include_bytes!(
-        "../../../dashboard/static/logo-polda-bali.png"
+        "../../../dashboard/static/logo-siap-bali.png"
     ));
     let catatan = laporan.catatan.clone().unwrap_or_default();
 

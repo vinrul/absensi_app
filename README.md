@@ -43,6 +43,7 @@ docker compose up -d db         # PostgreSQL 18 di port 5433
 cd ..\backend
 copy .env.example .env          # APP__DATABASE_URL ke port 5433
 cargo run --bin seed -- --reset # data demo + contoh rencana draft/diajukan/perlu revisi
+cargo run --bin seed -- --reset --personel-saja # 1 satker + akun personel saja, tanpa absensi/jadwal
 cargo run                       # API di http://127.0.0.1:8080
 ```
 
@@ -324,14 +325,20 @@ Catatan penting:
 - **Titik dinas dengan peta interaktif**: tambah/edit titik langsung di peta OpenStreetMap
   (klik atau geser penanda), lingkaran radius, dan input koordinat manual tetap tersedia.
 - **Absensi**: GPS radius 100 m (validasi server), 8 status kehadiran (termasuk PH/Perintah Hadir
-  pada absensi harian), foto opsional, deteksi mock location, antrean offline + sinkronisasi otomatis.
+  pada absensi harian), selfie wajib dengan deteksi wajah MediaPipe di perangkat, deteksi mock
+  location, antrean offline + sinkronisasi otomatis.
 - **Alur absensi Android**: satu tab **Absensi** dengan wizard **pilih status → ambil GPS/radius →
-  ambil foto → kirim**. Status tersedia: Dinas Kantor, Dinas Luar, PH/Strong Point, Piket/Shift,
+  ambil selfie → kirim**. Status tersedia: Dinas Kantor, Dinas Luar, PH/Strong Point, Piket/Shift,
   Operasi/Pam, Cuti, Izin, dan Sakit. Bila masih ada check-in terbuka, scan berikutnya otomatis
   menjadi check-out tanpa memilih status. **Dinas Luar wajib check-out**; piket/operasi yang
   check-out pada hari berikutnya menandai hari itu sebagai **lepas dinas**. Tab **Strong** dihapus;
   jadwal strong point tampil di Beranda dan diproses lewat tab Absensi.
-- **Wizard izin**: penjelasan lokasi, kamera, notifikasi, WorkManager, dan penyimpanan sebelum login. 
+- **Tracking lokasi 1 jam**: setelah check-in, aplikasi mengirim titik lokasi terakhir setiap
+  jam (WorkManager + izin lokasi latar belakang) dan berhenti pukul 17.00 WITA atau saat
+  check-out. Dashboard memiliki halaman **Tracking Personel** berisi peta, lokasi terakhir,
+  waktu, dan akurasi anggota.
+- **Wizard izin**: penjelasan lokasi, lokasi latar belakang (tracking), kamera, notifikasi,
+  WorkManager, dan penyimpanan sebelum login. 
 - **Kebijakan fake GPS**: Android mendeteksi `Location.isMock`/`isFromMockProvider`, menampilkan
   peringatan bila Developer Options atau aplikasi mock dipilih, lalu mengirim `is_mock_suspect`.
   Server memakai `APP__MOCK_LOCATION_POLICY=flag` (development: simpan + `perlu_verifikasi`) atau
@@ -374,6 +381,10 @@ Catatan penting:
 
 **Fitur aktif lainnya:**
 
+- **Tracking lokasi personel**: menu **Absensi → Tracking Personel** (`/tracking`) menampilkan
+  peta OpenStreetMap, lokasi terakhir, tanggal/jam, akurasi, dan status keterbaruan anggota;
+  filter satker dan auto-refresh 60 detik. Data berasal dari worker Android 1 jam sekali
+  selama personel bertugas (setelah check-in sampai 17.00 WITA).
 - **Rekap absensi berbasis rentang tanggal**: tab **Rekap Kehadiran**, **Rekap Harian**,
   **Verifikasi**, dan **Detail per Orang** dengan filter terpisah. **Rekap Harian** menampilkan
   kartu satu tanggal (default hari ini) + filter satker: Tidak Absen, Jadwal PH (rincian Sudah/

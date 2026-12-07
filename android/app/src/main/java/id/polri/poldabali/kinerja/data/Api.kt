@@ -1,6 +1,8 @@
 package id.polri.poldabali.kinerja.data
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.builtins.serializer
@@ -40,6 +42,7 @@ class Api(private val sesi: PenyimpananSesi) {
         .build()
 
     private val mediaJson = "application/json; charset=utf-8".toMediaType()
+    private val kunciSegar = Mutex()
 
     private fun alamat(): String =
         if (ALAMAT_BAWAAN.endsWith("/")) ALAMAT_BAWAAN else "$ALAMAT_BAWAAN/"
@@ -51,9 +54,10 @@ class Api(private val sesi: PenyimpananSesi) {
         butuhToken: Boolean = true
     ): String {
         val url = alamat() + path.removePrefix("/")
+        val tokenAwal = if (butuhToken) sesi.aksesToken() else null
         var hasil = kirim(metode, url, bodyJson, butuhToken)
 
-        if (hasil.first == 401 && butuhToken && segarkan()) {
+        if (hasil.first == 401 && butuhToken && segarkan(tokenAwal)) {
             hasil = kirim(metode, url, bodyJson, butuhToken)
         }
 
@@ -107,10 +111,18 @@ class Api(private val sesi: PenyimpananSesi) {
         }
     }
 
-    private suspend fun segarkan(): Boolean {
-        val segar = sesi.segarToken() ?: return false
+    private suspend fun segarkan(tokenLama: String? = null): Boolean = kunciSegar.withLock {
+        // Bila permintaan lain sudah memperbarui token saat kita menunggu lock,
+        // cukup ulangi permintaan tanpa melakukan refresh kedua (token segar
+        // hanya boleh dipakai sekali).
+        val aksesSekarang = sesi.aksesToken()
+        if (tokenLama != null && aksesSekarang != null && aksesSekarang != tokenLama) {
+            return@withLock true
+        }
 
-        return runCatching {
+        val segar = sesi.segarToken() ?: return@withLock false
+
+        runCatching {
             val tokenJson = json.encodeToString(String.serializer(), segar)
             val hasil = kirim(
                 "POST",
@@ -153,8 +165,9 @@ class Api(private val sesi: PenyimpananSesi) {
             }
         }
 
+        val tokenAwal = sesi.aksesToken()
         var hasil = kirimSekali()
-        if (hasil.first == 401 && segarkan()) hasil = kirimSekali()
+        if (hasil.first == 401 && segarkan(tokenAwal)) hasil = kirimSekali()
 
         if (hasil.first !in 200..299) {
             throw ApiException(hasil.first, pesanError(hasil.second, hasil.first))
@@ -180,8 +193,9 @@ class Api(private val sesi: PenyimpananSesi) {
                 }
             }
 
+            val tokenAwal = sesi.aksesToken()
             var hasil = kirimSekali()
-            if (hasil.first == 401 && segarkan()) hasil = kirimSekali()
+            if (hasil.first == 401 && segarkan(tokenAwal)) hasil = kirimSekali()
 
             if (hasil.first !in 200..299) {
                 throw ApiException(hasil.first, pesanError(hasil.second, hasil.first))
@@ -192,9 +206,10 @@ class Api(private val sesi: PenyimpananSesi) {
     /** Mengunduh berkas biner (mis. lampiran) dengan bearer token + refresh otomatis. */
     suspend fun unduh(path: String): ByteArray {
         val url = alamat() + path.removePrefix("/")
+        val tokenAwal = sesi.aksesToken()
         var hasil = unduhSekali(url)
 
-        if (hasil.first == 401 && segarkan()) {
+        if (hasil.first == 401 && segarkan(tokenAwal)) {
             hasil = unduhSekali(url)
         }
 

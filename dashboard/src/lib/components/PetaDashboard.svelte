@@ -5,22 +5,31 @@
 	import type {
 		AbsensiHarian,
 		RekapPhHarian,
+		Satker,
 		StatusKehadiran,
 		StrongPoint,
 		TitikDinas
 	} from '#lib/types';
 	import { LABEL_STATUS_KEHADIRAN } from '#lib/types';
+	import {
+		htmlPenandaSatker,
+		lepasIkonSatker,
+		muatIkonSatker,
+		UKURAN_IKON_SATKER
+	} from '#lib/peta';
 
 	let {
 		absensi,
 		titikDinas,
 		strongPoint,
-		phHarian
+		phHarian,
+		satker
 	}: {
 		absensi: AbsensiHarian[];
 		titikDinas: TitikDinas[];
 		strongPoint: StrongPoint[];
 		phHarian: RekapPhHarian[];
+		satker: Satker[];
 	} = $props();
 
 	type ModulLeaflet = typeof import('leaflet');
@@ -58,7 +67,10 @@
 	let L: ModulLeaflet | null = null;
 	let siap = $state(false);
 	let mode = $state<ModePeta>('peta');
+	let jenisPeta = $state<'absensi' | 'strong'>('absensi');
 	let tampil = $state({ absensi: true, ph: true, dinas: true, strong: true });
+	let ikonUrl = new Map<string, string>();
+	let tokenIkon = 0;
 
 	const absensiBerkoordinat = $derived(
 		absensi.filter(
@@ -162,10 +174,10 @@
 				peta!.removeLayer(grup);
 			}
 		};
-		atur(grupAbsensi, tampil.absensi);
-		atur(grupPh, tampil.ph);
+		atur(grupAbsensi, jenisPeta === 'absensi' && tampil.absensi);
+		atur(grupPh, jenisPeta === 'strong' && tampil.ph);
 		atur(grupDinas, tampil.dinas);
-		atur(grupStrong, tampil.strong);
+		atur(grupStrong, jenisPeta === 'strong' && tampil.strong);
 	}
 
 	function gambarUlang() {
@@ -175,11 +187,8 @@
 		grupDinas.clearLayers();
 		grupStrong.clearLayers();
 
-		const batas: [number, number][] = [];
-
 		for (const titik of dinasAktif) {
 			const posisi: [number, number] = [titik.latitude, titik.longitude];
-			batas.push(posisi);
 			L.circle(posisi, {
 				radius: Math.max(10, titik.radius_m),
 				color: '#1d4ed8',
@@ -208,7 +217,6 @@
 
 		for (const titik of strongAktif) {
 			const posisi: [number, number] = [titik.latitude, titik.longitude];
-			batas.push(posisi);
 			L.circle(posisi, {
 				radius: Math.max(10, titik.radius_m),
 				color: '#b45309',
@@ -239,8 +247,25 @@
 		for (const row of absensiBerkoordinat) {
 			if (row.masuk_latitude === null || row.masuk_longitude === null) continue;
 			const posisi: [number, number] = [row.masuk_latitude, row.masuk_longitude];
-			batas.push(posisi);
 			const status = statusAbsensi(row);
+			const ikon = ikonUrl.get(row.satker_id);
+			if (ikon) {
+				L.marker(posisi, {
+					icon: L.divIcon({
+						className: '',
+						html: htmlPenandaSatker(ikon, warnaStatus(status)),
+						iconSize: [UKURAN_IKON_SATKER, UKURAN_IKON_SATKER],
+						iconAnchor: [UKURAN_IKON_SATKER / 2, UKURAN_IKON_SATKER / 2],
+						popupAnchor: [0, -UKURAN_IKON_SATKER / 2]
+					})
+				})
+					.bindTooltip(
+						`${esc(row.personel_nama)} · ${status ? LABEL_STATUS_KEHADIRAN[status] : '-'}`
+					)
+					.bindPopup(popupAbsensi(row))
+					.addTo(grupAbsensi);
+				continue;
+			}
 			L.circleMarker(posisi, {
 				radius: 7,
 				color: '#ffffff',
@@ -258,8 +283,24 @@
 		for (const row of phBerkoordinat) {
 			if (row.masuk_latitude === null || row.masuk_longitude === null) continue;
 			const posisi: [number, number] = [row.masuk_latitude, row.masuk_longitude];
-			batas.push(posisi);
 			const lengkap = row.pulang_jam !== null;
+			const ikon = ikonUrl.get(row.satker_id);
+			const warna = lengkap ? '#059669' : '#d97706';
+			if (ikon) {
+				L.marker(posisi, {
+					icon: L.divIcon({
+						className: '',
+						html: htmlPenandaSatker(ikon, warna),
+						iconSize: [UKURAN_IKON_SATKER, UKURAN_IKON_SATKER],
+						iconAnchor: [UKURAN_IKON_SATKER / 2, UKURAN_IKON_SATKER / 2],
+						popupAnchor: [0, -UKURAN_IKON_SATKER / 2]
+					})
+				})
+					.bindTooltip(`${esc(row.nama)} · ${lengkap ? 'Lengkap' : 'TC'}`)
+					.bindPopup(popupPh(row))
+					.addTo(grupPh);
+				continue;
+			}
 			L.circleMarker(posisi, {
 				radius: 7,
 				color: '#ffffff',
@@ -272,6 +313,22 @@
 				.addTo(grupPh);
 		}
 
+		const batas: [number, number][] =
+			jenisPeta === 'absensi'
+				? [
+						...absensiBerkoordinat.map(
+							(row) => [row.masuk_latitude!, row.masuk_longitude!] as [number, number]
+						),
+						...dinasAktif.map((row) => [row.latitude, row.longitude] as [number, number])
+					]
+				: [
+						...phBerkoordinat.map(
+							(row) => [row.masuk_latitude!, row.masuk_longitude!] as [number, number]
+						),
+						...strongAktif.map((row) => [row.latitude, row.longitude] as [number, number]),
+						...dinasAktif.map((row) => [row.latitude, row.longitude] as [number, number])
+					];
+
 		if (batas.length > 0) {
 			peta.fitBounds(batas, { padding: [30, 30], maxZoom: 16 });
 		} else {
@@ -281,6 +338,24 @@
 		terapkanVisibilitas();
 	}
 
+	async function muatUlangIkon() {
+		const token = ++tokenIkon;
+		const baru = await muatIkonSatker(satker);
+		if (token !== tokenIkon) {
+			lepasIkonSatker(baru);
+			return;
+		}
+		lepasIkonSatker(ikonUrl);
+		ikonUrl = baru;
+		gambarUlang();
+	}
+
+	$effect(() => {
+		if (!siap) return;
+		void jenisPeta;
+		gambarUlang();
+	});
+
 	$effect(() => {
 		if (!siap) return;
 		void absensi;
@@ -288,6 +363,12 @@
 		void titikDinas;
 		void strongPoint;
 		gambarUlang();
+	});
+
+	$effect(() => {
+		if (!siap) return;
+		void satker;
+		void muatUlangIkon();
 	});
 
 	$effect(() => {
@@ -323,6 +404,8 @@
 
 		return () => {
 			dibatalkan = true;
+			tokenIkon += 1;
+			lepasIkonSatker(ikonUrl);
 			pengamat?.disconnect();
 			peta?.remove();
 			peta = null;
@@ -336,12 +419,41 @@
 </script>
 
 <div class="card space-y-3 p-4">
-	<div class="flex flex-wrap items-center justify-between gap-2">
+	<div class="flex flex-wrap items-center justify-between gap-3">
 		<div>
-			<h2 class="text-sm font-semibold text-slate-700">Peta Absensi &amp; Strong Point</h2>
-			<p class="text-[11px] text-slate-500">
-				{absensiBerkoordinat.length} absensi berkoordinat · {phBerkoordinat.length} check-in strong
-				point · {dinasAktif.length} titik dinas · {strongAktif.length} titik strong point
+			<div class="inline-flex overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+				<button
+					type="button"
+					class="px-3 py-1.5 text-xs font-medium transition"
+					class:bg-navy-800={jenisPeta === 'absensi'}
+					class:text-white={jenisPeta === 'absensi'}
+					class:text-slate-600={jenisPeta !== 'absensi'}
+					aria-pressed={jenisPeta === 'absensi'}
+					onclick={() => (jenisPeta = 'absensi')}
+				>
+					Peta Absensi
+				</button>
+				<button
+					type="button"
+					class="border-l border-slate-200 px-3 py-1.5 text-xs font-medium transition"
+					class:bg-navy-800={jenisPeta === 'strong'}
+					class:text-white={jenisPeta === 'strong'}
+					class:text-slate-600={jenisPeta !== 'strong'}
+					aria-pressed={jenisPeta === 'strong'}
+					onclick={() => (jenisPeta = 'strong')}
+				>
+					Peta Strong Point
+				</button>
+			</div>
+			<p class="mt-2 text-[11px] text-slate-500">
+				{#if jenisPeta === 'absensi'}
+					{absensiBerkoordinat.length} absensi berkoordinat ·
+					{dinasAktif.length} titik dinas
+				{:else}
+					{phBerkoordinat.length} check-in strong point ·
+					{strongAktif.length} titik strong point ·
+					{dinasAktif.length} titik dinas
+				{/if}
 			</p>
 		</div>
 		<div class="flex overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
@@ -385,24 +497,28 @@
 	</div>
 
 	<div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-slate-600">
-		<label class="flex cursor-pointer items-center gap-1.5">
-			<input type="checkbox" class="size-3.5 accent-navy-800" bind:checked={tampil.absensi} />
-			<span class="inline-block h-2.5 w-2.5 rounded-full bg-emerald-600"></span> Absensi
-		</label>
-		<label class="flex cursor-pointer items-center gap-1.5">
-			<input type="checkbox" class="size-3.5 accent-navy-800" bind:checked={tampil.ph} />
-			<span class="inline-block h-2.5 w-2.5 rounded-full bg-amber-500"></span> Check-in strong point
-		</label>
+		{#if jenisPeta === 'absensi'}
+			<label class="flex cursor-pointer items-center gap-1.5">
+				<input type="checkbox" class="size-3.5 accent-navy-800" bind:checked={tampil.absensi} />
+				<span class="inline-block h-2.5 w-2.5 rounded-full bg-emerald-600"></span> Absensi
+			</label>
+		{:else}
+			<label class="flex cursor-pointer items-center gap-1.5">
+				<input type="checkbox" class="size-3.5 accent-navy-800" bind:checked={tampil.ph} />
+				<span class="inline-block h-2.5 w-2.5 rounded-full bg-amber-500"></span> Check-in strong point
+			</label>
+			<label class="flex cursor-pointer items-center gap-1.5">
+				<input type="checkbox" class="size-3.5 accent-navy-800" bind:checked={tampil.strong} />
+				<span class="inline-block h-2.5 w-2.5 rounded-full bg-amber-600"></span> Titik strong point
+			</label>
+		{/if}
 		<label class="flex cursor-pointer items-center gap-1.5">
 			<input type="checkbox" class="size-3.5 accent-navy-800" bind:checked={tampil.dinas} />
 			<span class="inline-block h-2.5 w-2.5 rounded-full bg-blue-600"></span> Titik dinas
 		</label>
-		<label class="flex cursor-pointer items-center gap-1.5">
-			<input type="checkbox" class="size-3.5 accent-navy-800" bind:checked={tampil.strong} />
-			<span class="inline-block h-2.5 w-2.5 rounded-full bg-amber-600"></span> Titik strong point
-		</label>
 		<span class="text-slate-400">
-			Klik marker untuk detail; warna absensi mengikuti status kehadiran.
+			Ikon marker mengikuti foto satker; satker tanpa foto memakai marker bawaan. Klik marker
+			untuk detail.
 		</span>
 	</div>
 </div>

@@ -184,6 +184,8 @@ Akun demo: lihat tabel di `docs/CHECKLIST.md` §6 (admin global `superuser / Sup
 | C51 | Aplikasi mock dipilih tetapi tidak aktif | Peringatan “aplikasi lokasi tiruan terpilih”; absensi GPS asli tetap boleh dikirim | ⬜ | emulator |
 | C52 | Antrean offline berisi absensi/strong point mock, lalu dikirim saat server `reject` | Item dihapus dari antrean, jumlah “ditolak” tampil, tidak ada data baru di server | ✅ | build (logika) |
 | C53 | Jam server di header Android | Jam WITA berdetak tiap detik di bawah judul; badge **PALSU** saat fake time; reset fake time kembali ke jam sistem tanpa restart | ✅ | emulator |
+| C54 | Profil → **Tracking Lokasi** → izinkan lokasi sepanjang waktu; buka ulang aplikasi | Status card berubah aktif; worker `PelacakLokasiWorker` sukses setelah check-in dan sebelum 17.00; baris `lokasi_personel` bertambah maksimal sekali per jam | ✅ | emulator + API |
+| C55 | Dashboard → **Absensi → Tracking Personel** | Peta menampilkan penanda lokasi terakhir; tabel memuat tanggal/jam, akurasi, dan status “x menit lalu”; filter satker dan auto-refresh 60 detik berjalan | ✅ | dashboard |
 
 ## D. Atasan Langsung (`000100` / `Atasan#2026`)
 
@@ -270,7 +272,7 @@ Bukti: screenshot / log
 | W2 | Login akun admin (`superuser`) di web personel | Ditolak 403 dengan pesan kanal login | ✅ | API |
 | W3 | Buka aplikasi pertama kali setelah login | Wizard izin browser tampil (lokasi, kamera, notifikasi, antrean), dapat dilewati | ✅ | build |
 | W4 | Beranda | Salam + avatar, status masuk/pulang hari ini, kartu strong point, antrean offline, bottom navigation **Beranda/Absensi/Strong** | ✅ | Chrome headless |
-| W5 | Absensi → ambil lokasi → pilih status → kirim | Peta OSM, koordinat/akurasi/jarak/titik dinas tampil; Dinas Kantor/Piket ditolak di luar radius; foto opsional | ⬜ | perlu GPS perangkat |
+| W5 | Absensi → ambil lokasi → pilih status → ambil selfie → kirim | Peta OSM, koordinat/akurasi/jarak/titik dinas tampil; Dinas Kantor/Piket ditolak di luar radius; selfie wajib untuk status presensi | ⬜ | perlu GPS perangkat |
 | W6 | Absensi saat server tidak terjangkau | Kedua tombol Masuk/Pulang tampil; data dapat disimpan offline dan dikirim lewat antrean | ✅ | build + API antrean |
 | W7 | Strong Point tanpa jadwal hari ini | Pesan “tidak ada jadwal” tampil; wizard tidak mengirim data | ✅ | Chrome headless |
 | W8 | Strong Point: sesi sudah check-out | Tombol check-in tidak tampil untuk jadwal itu; sesi lain (sore) dapat dipilih dari daftar; check-out tanpa dokumentasi | ✅ | build (logika) |

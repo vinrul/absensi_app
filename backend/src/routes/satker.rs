@@ -1,6 +1,9 @@
 use axum::Json;
 use axum::Router;
-use axum::extract::{Path, State};
+use axum::body::Body;
+use axum::extract::{Multipart, Path, State};
+use axum::http::{HeaderValue, StatusCode, header};
+use axum::response::Response;
 use axum::routing::get;
 use chrono::NaiveTime;
 use serde::{Deserialize, Serialize};
@@ -10,13 +13,14 @@ use crate::auth::extractor::AuthUser;
 use crate::domain::enums::SatkerLevel;
 use crate::error::{AppError, AppResult};
 use crate::repo::satker::{self, SatkerRow};
-use crate::service::akses;
+use crate::service::{akses, storage};
 use crate::state::AppState;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/", get(list_satker).post(create_satker))
         .route("/{id}", get(get_satker).patch(update_satker))
+        .route("/{id}/foto", get(foto).post(upload_foto).delete(hapus_foto))
 }
 
 #[derive(Debug, Serialize)]
@@ -33,6 +37,7 @@ pub struct SatkerDto {
     pub jam_pulang: String,
     pub jam_pulang_sabtu: Option<String>,
     pub is_active: bool,
+    pub foto_url: Option<String>,
 }
 
 impl From<SatkerRow> for SatkerDto {
@@ -52,6 +57,10 @@ impl From<SatkerRow> for SatkerDto {
                 .jam_pulang_sabtu
                 .map(|jam| jam.format("%H:%M").to_string()),
             is_active: row.is_active,
+            foto_url: row.foto_path.as_ref().map(|path| {
+                let versi = path.rsplit('/').next().unwrap_or("");
+                format!("/api/v1/satker/{}/foto?v={versi}", row.id)
+            }),
         }
     }
 }
@@ -325,6 +334,131 @@ pub async fn update_satker(
         hapus_jam_pulang_sabtu,
     )
     .await?;
+
+    let row = satker::find(&state.pool, id)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Satker tidak ditemukan".into()))?;
+    Ok(Json(row.into()))
+}
+
+/// Ambil ikon satker (wajib login dan berada dalam cakupan satker).
+pub async fn foto(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+) -> AppResult<Response> {
+    user.require_satker(id)?;
+    let row = satker::find(&state.pool, id)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Satker tidak ditemukan".into()))?;
+    let key = row
+        .foto_path
+        .ok_or_else(|| AppError::NotFound("Ikon satker belum diunggah".into()))?;
+
+    let bytes = state.storage.read(&key).await?;
+    let mime = mime_guess::from_path(&key).first_or_octet_stream();
+
+    let mut response = Response::new(Body::from(bytes));
+    *response.status_mut() = StatusCode::OK;
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_str(mime.as_ref())
+            .unwrap_or_else(|_| HeaderValue::from_static("application/octet-stream")),
+    );
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, max-age=600"),
+    );
+    Ok(response)
+}
+
+/// Unggah ikon satker (JPG/PNG, maks. 5 MB) untuk marker peta.
+pub async fn upload_foto(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+    mut multipart: Multipart,
+) -> AppResult<Json<SatkerDto>> {
+    let existing = satker::find(&state.pool, id)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Satker tidak ditemukan".into()))?;
+    if !user.is_admin_any() || !akses::boleh_kelola_satker(user.role_scopes(), &existing) {
+        return Err(AppError::Forbidden(
+            "Anda tidak berhak mengubah ikon satker ini".into(),
+        ));
+    }
+
+    let mut bytes: Option<Vec<u8>> = None;
+    while let Some(field) = multipart
+        .next_field()
+        .await
+        .map_err(|_| AppError::BadRequest("Formulir unggahan tidak valid".into()))?
+    {
+        if field.name() == Some("file") {
+            bytes = Some(
+                field
+                    .bytes()
+                    .await
+                    .map_err(|_| AppError::BadRequest("berkas gagal dibaca".into()))?
+                    .to_vec(),
+            );
+        } else {
+            let _ = field.bytes().await;
+        }
+    }
+
+    let bytes = bytes.ok_or_else(|| AppError::BadRequest("Berkas ikon wajib diunggah".into()))?;
+    if bytes.is_empty() {
+        return Err(AppError::BadRequest("Berkas ikon kosong".into()));
+    }
+    if bytes.len() > storage::MAX_FOTO_BYTES {
+        return Err(AppError::PayloadTooLarge(
+            "Ukuran ikon maksimal 5 MB".into(),
+        ));
+    }
+    let Some((ext, _mime)) = storage::deteksi_berkas(&bytes) else {
+        return Err(AppError::Unprocessable(
+            "Ikon satker harus berformat JPG atau PNG".into(),
+        ));
+    };
+    if ext != "jpg" && ext != "png" {
+        return Err(AppError::Unprocessable(
+            "Ikon satker harus berformat JPG atau PNG".into(),
+        ));
+    }
+
+    let key = format!("satker/{}/{}.{ext}", id, Uuid::now_v7());
+    state.storage.save(&key, &bytes).await?;
+    if let Some(lama) = existing.foto_path.as_deref() {
+        state.storage.remove(lama).await.ok();
+    }
+    satker::set_foto_path(&state.pool, id, Some(&key)).await?;
+
+    let row = satker::find(&state.pool, id)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Satker tidak ditemukan".into()))?;
+    Ok(Json(row.into()))
+}
+
+/// Hapus ikon satker; marker peta kembali memakai marker bawaan.
+pub async fn hapus_foto(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+) -> AppResult<Json<SatkerDto>> {
+    let existing = satker::find(&state.pool, id)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Satker tidak ditemukan".into()))?;
+    if !user.is_admin_any() || !akses::boleh_kelola_satker(user.role_scopes(), &existing) {
+        return Err(AppError::Forbidden(
+            "Anda tidak berhak mengubah ikon satker ini".into(),
+        ));
+    }
+
+    if let Some(lama) = existing.foto_path.as_deref() {
+        state.storage.remove(lama).await.ok();
+    }
+    satker::set_foto_path(&state.pool, id, None).await?;
 
     let row = satker::find(&state.pool, id)
         .await?

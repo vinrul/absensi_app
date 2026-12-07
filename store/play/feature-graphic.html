@@ -3,96 +3,59 @@
 	<head>
 		<meta charset="utf-8" />
 		<style>
-			@font-face { font-family: 'Brand'; src: local('Segoe UI'); }
 			* { margin: 0; padding: 0; box-sizing: border-box; }
 			html, body { width: 1024px; height: 500px; overflow: hidden; }
 			body {
 				position: relative;
-				font-family: 'Segoe UI', Arial, sans-serif;
-				background:
-					radial-gradient(circle at 18% 25%, #16406d 0%, #0b2545 52%, #06182f 100%);
-				color: #fff;
+				font-family: "Segoe UI", Arial, sans-serif;
+				background: linear-gradient(120deg, #06182f 0%, #0b2545 48%, #123b63 100%);
 			}
-			body::before {
-				content: '';
+			.ring1, .ring2, .ring3 {
 				position: absolute;
-				width: 560px;
-				height: 560px;
-				border-radius: 50%;
-				border: 30px solid rgba(212, 160, 23, 0.13);
-				top: -250px;
-				right: -110px;
+				border-radius: 999px;
+				border: 2px solid rgba(245, 196, 81, 0.14);
 			}
-			body::after {
-				content: '';
-				position: absolute;
-				width: 340px;
-				height: 340px;
-				border-radius: 50%;
-				border: 22px solid rgba(214, 226, 240, 0.07);
-				bottom: -210px;
-				left: 220px;
-			}
-			.konten {
-				position: relative;
-				z-index: 2;
-				height: 100%;
-				display: flex;
-				align-items: center;
-				gap: 40px;
-				padding: 0 62px;
-			}
+			.ring1 { width: 620px; height: 620px; right: -180px; top: -210px; }
+			.ring2 { width: 460px; height: 460px; right: -100px; top: -70px; border-color: rgba(245, 196, 81, 0.09); }
+			.ring3 { width: 560px; height: 560px; left: -260px; bottom: -330px; border-color: rgba(255, 255, 255, 0.06); }
 			.logo {
-				height: 330px;
+				position: absolute;
+				left: 44px;
+				top: 55px;
+				height: 390px;
 				width: auto;
-				flex-shrink: 0;
-				filter: drop-shadow(0 18px 28px rgba(0, 0, 0, 0.45));
+				filter: drop-shadow(0 22px 40px rgba(0, 0, 0, 0.45));
 			}
-			.instansi {
-				color: #d4a017;
-				font-size: 17px;
-				font-weight: 700;
-				letter-spacing: 7px;
-				margin-bottom: 12px;
+			.teks { position: absolute; left: 390px; top: 118px; }
+			.kicker {
+				font-size: 19px;
+				font-weight: 600;
+				letter-spacing: 5px;
+				color: #f5c451;
 			}
-			h1 {
-				font-size: 86px;
-				line-height: 0.98;
+			.judul {
+				margin-top: 14px;
+				font-size: 70px;
 				font-weight: 800;
-				letter-spacing: -1.5px;
-				text-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
+				line-height: 1;
+				color: #ffffff;
 			}
-			.sub {
-				margin-top: 16px;
-				color: #d6e2f0;
-				font-size: 26px;
-				font-weight: 400;
-				line-height: 1.25;
-			}
-			.garis {
-				width: 92px;
-				height: 4px;
-				border-radius: 2px;
-				background: #d4a017;
-				margin: 22px 0 18px;
-			}
-			.fitur {
-				color: #9fb6d1;
-				font-size: 18px;
-				letter-spacing: 0.6px;
-			}
+			.sub { margin-top: 16px; font-size: 25px; color: #cbd5e1; }
+			.garis { margin-top: 22px; width: 72px; height: 6px; border-radius: 999px; background: #f5c451; }
+			.kaki { margin-top: 22px; font-size: 20px; color: #94a3b8; }
 		</style>
 	</head>
 	<body>
-		<div class="konten">
-			<img class="logo" src="../../logo_polda_bali.png" alt="Logo SIAP Bali" />
-			<div class="teks">
-				<p class="instansi">APLIKASI ABSENSI PERSONEL</p>
-				<h1>SIAP Bali</h1>
-				<p class="sub">Sistem Informasi Absensi Personel Bali</p>
-				<div class="garis"></div>
-				<p class="fitur">Absensi GPS · Strong Point · Rekap Kehadiran</p>
-			</div>
+		<div class="ring1"></div>
+		<div class="ring2"></div>
+		<div class="ring3"></div>
+		<img class="logo" src="../../siap_bali_rev.png" alt="SIAP Bali" />
+		<div class="teks">
+			<p class="kicker">APLIKASI ABSENSI PARAME</p>
+			<p class="judul">SIAP Bali</p>
+			<p class="sub">Sistem Informasi Absensi Parame Bali</p>
+			<div class="garis"></div>
+			<p class="kaki">Absensi GPS · Strong Point · Rekap Kehadiran</p>
 		</div>
 	</body>
 </html>

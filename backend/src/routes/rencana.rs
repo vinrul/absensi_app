@@ -707,7 +707,7 @@ fn html_laporan_rencana(
     nama_satker: &HashMap<Uuid, String>,
 ) -> String {
     let logo = base64::engine::general_purpose::STANDARD.encode(include_bytes!(
-        "../../../dashboard/static/logo-polda-bali.png"
+        "../../../dashboard/static/logo-siap-bali.png"
     ));
 
     let mut baris = String::new();

@@ -56,8 +56,9 @@
 			items: [
 				{ href: '/absensi/rekap?tab=rekap', label: 'Rekap Kehadiran', roles: dashboardRole },
 				{ href: '/absensi/rekap?tab=harian', label: 'Rekap Harian', roles: dashboardRole },
-				{ href: '/absensi/rekap?tab=detail', label: 'Detail Rekap', roles: dashboardRole },
-				{
+				                                        { href: '/absensi/rekap?tab=detail', label: 'Detail Rekap', roles: dashboardRole },
+				                                        { href: '/tracking', label: 'Tracking Personel', roles: dashboardRole },
+				                                        {
 					href: '/absensi/rekap?tab=verifikasi',
 					label: 'Verifikasi Offline',
 					roles: dashboardRole
@@ -240,7 +241,7 @@
 				: ''}"
 		>
 			<div class="flex h-16 shrink-0 items-center gap-3 border-b border-white/10 px-5">
-				<img src="/logo-polda-bali.png" alt="Logo SIAP Bali" class="h-10 w-auto shrink-0" />
+				<img src="/logo-siap-bali.png?v=2" alt="Logo SIAP Bali" class="h-10 w-auto shrink-0" />
 				<div class="min-w-0">
 					<p class="truncate text-sm font-semibold text-white">SIAP Bali</p>
 					<p class="text-[10px] leading-tight text-navy-300">
@@ -358,7 +359,7 @@
 					>
 						<Icon name="menu" size={20} />
 					</button>
-					<img src="/logo-polda-bali.png" alt="Logo SIAP Bali" class="h-8 w-auto lg:hidden" />
+					<img src="/logo-siap-bali.png?v=2" alt="Logo SIAP Bali" class="h-8 w-auto lg:hidden" />
 					<div>
 						<h1 class="text-sm font-semibold text-slate-800">{judulHalaman}</h1>
 						<p class="text-[11px] text-slate-500">{konteksSatker}</p>

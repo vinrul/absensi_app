@@ -34,6 +34,7 @@ export interface Satker {
 	jam_pulang: string;
 	jam_pulang_sabtu: string | null;
 	is_active: boolean;
+	foto_url: string | null;
 }
 
 export interface AdminAkun {
@@ -637,6 +638,7 @@ export interface RekapPhHarian {
 	strong_point_radius_m: number;
 	regu: string | null;
 	personel_id: string;
+	satker_id: string;
 	nama: string;
 	nrp: string;
 	pangkat: string;
@@ -676,4 +678,20 @@ export interface FotoPh {
 	jam: string;
 	strong_point_nama: string;
 	foto_url: string;
+}
+
+export interface LokasiTerakhir {
+	personel_id: string;
+	nama: string;
+	nrp: string;
+	pangkat: string;
+	unit: string | null;
+	satker_id: string;
+	satker_nama: string;
+	latitude: number | null;
+	longitude: number | null;
+	akurasi_m: number | null;
+	captured_at: string | null;
+	diterima_at: string | null;
+	is_mock_suspect: boolean;
 }

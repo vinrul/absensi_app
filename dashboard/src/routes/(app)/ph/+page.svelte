@@ -24,6 +24,7 @@
 	import Pagination from '#lib/components/Pagination.svelte';
 	import PetaPicker from '#lib/components/PetaPicker.svelte';
 	import PetaRekapHarianPh from '#lib/components/PetaRekapHarianPh.svelte';
+	import { bandingPangkat, urutPangkat } from '#lib/peta';
 
 	type Tab = 'jadwal' | 'rekap' | 'harian' | 'penempatan' | 'titik';
 
@@ -97,6 +98,7 @@
 	const hariIni = tanggalHariIni();
 	const bulanIni = hariIni.slice(0, 7);
 	let bulanJadwal = $state(bulanIni);
+	const labelBulanJadwal = $derived(labelBulan(`${bulanJadwal || bulanIni}-01`));
 	let dariRekap = $state(`${hariIni.slice(0, 7)}-01`);
 	let sampaiRekap = $state(hariIni);
 	let tab = $state<Tab>('jadwal');
@@ -119,6 +121,14 @@
 	let personelSatker = $state<Personel[]>([]);
 	let cariPersonelJadwal = $state('');
 	let penempatan = $state<PenempatanPh[]>([]);
+	let cariPenempatan = $state('');
+	const penempatanTampil = $derived.by(() => {
+		const kunci = cariPenempatan.trim().toLowerCase();
+		if (!kunci) return penempatan;
+		return penempatan.filter((row) =>
+			`${row.nama} ${row.nrp} ${row.pangkat}`.toLowerCase().includes(kunci)
+		);
+	});
 	let memuat = $state(true);
 	let siap = $state(false);
 	let mengekspor = $state(false);
@@ -237,7 +247,7 @@
 			daftar.push(row);
 			baris.sel.set(row.tanggal, daftar);
 		}
-		return [...peta.values()].sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
+		return urutPangkat([...peta.values()]);
 	});
 
 	const ringkasanDetailPh = $derived.by(() => {
@@ -307,9 +317,9 @@
 	const personelHarianPh = $derived.by(() =>
 		[...harianPh].sort(
 			(a, b) =>
+				bandingPangkat(a, b) ||
 				a.jam_mulai.localeCompare(b.jam_mulai) ||
-				a.strong_point_nama.localeCompare(b.strong_point_nama, 'id') ||
-				a.nama.localeCompare(b.nama, 'id')
+				a.strong_point_nama.localeCompare(b.strong_point_nama, 'id')
 		)
 	);
 	const kartuHarianPh = $derived<KategoriHarianPh[]>([
@@ -637,7 +647,7 @@
 						data: RekapPhHarian[];
 					}>(`/ph/rekap/harian?${params}`)
 				]);
-				rekap = hasilRekap.data;
+				rekap = urutPangkat(hasilRekap.data);
 				rekapHarian = hasilHarian.data;
 				rekapRentang = `${tanggalPendek(hasilRekap.rentang.dari)} – ${tanggalPendek(hasilRekap.rentang.sampai)}`;
 			} else if (tab === 'harian') {
@@ -681,6 +691,7 @@
 
 	function pilihSatker(nilai: string) {
 		satkerId = nilai;
+		cariPenempatan = '';
 		void muatTab();
 	}
 
@@ -934,6 +945,24 @@
 			await muatTab();
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : 'Gagal menyimpan penempatan';
+		}
+	}
+
+	async function hapusPenempatan(row: PenempatanPh) {
+		if (
+			!confirm(
+				`Hapus penempatan ${row.nama} dari ${row.strong_point_nama ?? 'titik strong point'}? Anggota tidak lagi diwajibkan strong point.`
+			)
+		)
+			return;
+		error = null;
+		info = null;
+		try {
+			await api(`/ph/penempatan/${row.personel_id}`, { method: 'DELETE' });
+			info = `Penempatan ${row.nama} dihapus.`;
+			await muatTab();
+		} catch (err) {
+			error = err instanceof ApiError ? err.message : 'Gagal menghapus penempatan';
 		}
 	}
 
@@ -1270,21 +1299,7 @@
 			</div>
 		{:else}
 			<div class="flex flex-wrap items-end gap-3">
-				{#if tab === 'jadwal'}
-					<div>
-						<label class="label" for="bulan">Bulan</label>
-						<input
-							id="bulan"
-							type="month"
-							class="input"
-							bind:value={bulanJadwal}
-							onchange={() => {
-								if (!bulanJadwal) bulanJadwal = bulanIni;
-								void muatTab();
-							}}
-						/>
-					</div>
-				{:else if tab === 'rekap'}
+				{#if tab === 'rekap'}
 					<div>
 						<label class="label" for="dari">Dari Tanggal</label>
 						<input
@@ -1355,7 +1370,32 @@
 						onchange={() => pilihSatker(satkerId)}
 					/>
 				</div>
+				{#if tab === 'jadwal'}
+					<div>
+						<label class="label" for="bulan">Bulan Jadwal</label>
+						<input
+							id="bulan"
+							type="month"
+							class="input"
+							bind:value={bulanJadwal}
+							onchange={() => {
+								if (!bulanJadwal) bulanJadwal = bulanIni;
+								void muatTab();
+							}}
+						/>
+					</div>
+				{/if}
 				{#if tab === 'penempatan'}
+					<div class="min-w-56 flex-1">
+						<label class="label" for="cari-penempatan">Cari Anggota</label>
+						<input
+							id="cari-penempatan"
+							type="search"
+							class="input"
+							placeholder="Nama, NRP, atau pangkat"
+							bind:value={cariPenempatan}
+						/>
+					</div>
 					<span class="pb-2 text-xs text-slate-500">
 						Satu anggota hanya boleh memiliki satu titik strong point.
 					</span>
@@ -1399,6 +1439,7 @@
 						<div class="flex items-center justify-between border-b border-slate-200 px-4 py-3">
 							<h3 class="text-sm font-semibold text-slate-800">
 								{satkerMap.get(grup.satker_id) ?? '-'}
+								<span class="font-normal text-slate-500">· {labelBulanJadwal}</span>
 							</h3>
 							<span class="text-xs text-slate-500">{grup.anggota.length} anggota</span>
 						</div>
@@ -1631,6 +1672,7 @@
 							<table class="w-full min-w-[860px]">
 								<thead class="sticky top-0 bg-slate-50">
 									<tr>
+										<th class="th w-10 text-center">No</th>
 										<th class="th">Personel</th>
 										<th class="th">Sesi &amp; Jam</th>
 										<th class="th">Titik / Regu</th>
@@ -1642,8 +1684,9 @@
 									</tr>
 								</thead>
 								<tbody class="divide-y divide-slate-100">
-									{#each personelHarianPh as row (row.jadwal_ph_id + row.personel_id)}
+									{#each personelHarianPh as row, indeks (row.jadwal_ph_id + row.personel_id)}
 										<tr class="hover:bg-slate-50/70">
+											<td class="td text-center text-xs text-slate-500">{indeks + 1}</td>
 											<td class="td">
 												<button
 													type="button"
@@ -1710,7 +1753,7 @@
 					{/if}
 				</div>
 			{:else}
-				<PetaRekapHarianPh data={harianPh} />
+				<PetaRekapHarianPh data={harianPh} satker={satkerList} />
 			{/if}
 		</div>
 	{:else if tab === 'rekap'}
@@ -1923,18 +1966,27 @@
 						</tr>
 					</thead>
 					<tbody class="divide-y divide-slate-100">
-						{#each rekapHalaman as row (row.personel_id)}
+						{#each rekapHalaman as row, indeks (row.personel_id)}
 							<tr class="hover:bg-slate-50/70">
 								<td class="td">
-									<button
-										type="button"
-										class="text-left font-medium text-navy-700 hover:underline"
-										title="Lihat detail rekap strong point"
-										onclick={() => bukaDetailPersonel(row.personel_id)}
-									>
-										{row.nama}
-									</button>
-									<p class="text-[11px] text-slate-500">{row.pangkat} · {row.nrp}</p>
+									<div class="flex items-start gap-2">
+										<span
+											class="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-navy-800 text-[10px] font-semibold text-white"
+										>
+											{(halamanRekapAman - 1) * perPage + indeks + 1}
+										</span>
+										<div>
+											<button
+												type="button"
+												class="text-left font-medium text-navy-700 hover:underline"
+												title="Lihat detail rekap strong point"
+												onclick={() => bukaDetailPersonel(row.personel_id)}
+											>
+												{row.nama}
+											</button>
+											<p class="text-[11px] text-slate-500">{row.pangkat} · {row.nrp}</p>
+										</div>
+									</div>
 								</td>
 								<td class="td text-center text-slate-600">{row.jumlah_jadwal}</td>
 								<td class="td text-center font-semibold text-emerald-700">{row.hadir}</td>
@@ -2041,25 +2093,34 @@
 							</tr>
 						</thead>
 						<tbody class="divide-y divide-slate-100">
-							{#each matriksRekapPh as baris (baris.personel_id)}
+							{#each matriksRekapPh as baris, indeks (baris.personel_id)}
 								<tr class="hover:bg-slate-50/70">
 									<td
 										class="sticky left-0 z-10 min-w-56 border-r border-slate-200 bg-white px-3 py-2 align-top"
 									>
-										<button
-											type="button"
-											class="text-left font-medium text-navy-700 hover:underline"
-											title="Lihat detail rekap strong point"
-											onclick={() => bukaDetailPersonel(baris.personel_id)}
-										>
-											{baris.nama}
-										</button>
-										<p class="text-[10px] text-slate-500">
-											{baris.pangkat} · {baris.nrp}
-										</p>
-										{#if baris.unit}
-											<p class="text-[10px] text-slate-400">{baris.unit}</p>
-										{/if}
+										<div class="flex items-start gap-2">
+											<span
+												class="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-navy-800 text-[10px] font-semibold text-white"
+											>
+												{indeks + 1}
+											</span>
+											<div>
+												<button
+													type="button"
+													class="text-left font-medium text-navy-700 hover:underline"
+													title="Lihat detail rekap strong point"
+													onclick={() => bukaDetailPersonel(baris.personel_id)}
+												>
+													{baris.nama}
+												</button>
+												<p class="text-[10px] text-slate-500">
+													{baris.pangkat} · {baris.nrp}
+												</p>
+												{#if baris.unit}
+													<p class="text-[10px] text-slate-400">{baris.unit}</p>
+												{/if}
+											</div>
+										</div>
 									</td>
 									{#each tanggalRekapPh as tgl (tgl)}
 										{@const jadwalHari = baris.sel.get(tgl) ?? []}
@@ -2162,7 +2223,7 @@
 				<h2 class="text-sm font-semibold text-slate-700">Penempatan Anggota</h2>
 				<p class="text-xs text-slate-500">
 					Satu anggota hanya memiliki satu titik strong point. Gunakan tombol Ubah untuk memindahkan
-					anggota ke titik lain.
+					anggota ke titik lain, atau Hapus bila anggota tidak lagi ditugaskan pada strong point.
 				</p>
 			</div>
 			<div class="overflow-x-auto">
@@ -2176,7 +2237,7 @@
 						</tr>
 					</thead>
 					<tbody class="divide-y divide-slate-100">
-						{#each penempatan as row (row.personel_id)}
+						{#each penempatanTampil as row (row.personel_id)}
 							<tr class="hover:bg-slate-50/70">
 								<td class="td">
 									<p class="font-medium text-slate-800">{row.nama}</p>
@@ -2191,18 +2252,32 @@
 									{/if}
 								</td>
 								<td class="td no-print">
-									<button
-										class="btn btn-ghost border border-slate-300"
-										onclick={() => bukaEditPenempatan(row)}
-									>
-										{row.strong_point_id ? 'Ubah' : 'Tempatkan'}
-									</button>
+									<div class="flex flex-wrap gap-1">
+										<button
+											class="btn btn-ghost border border-slate-300"
+											onclick={() => bukaEditPenempatan(row)}
+										>
+											{row.strong_point_id ? 'Ubah' : 'Tempatkan'}
+										</button>
+										{#if row.strong_point_id}
+											<button
+												class="btn btn-ghost border border-rose-200 px-2 py-1 text-xs text-rose-600"
+												onclick={() => hapusPenempatan(row)}
+											>
+												Hapus
+											</button>
+										{/if}
+									</div>
 								</td>
 							</tr>
 						{:else}
 							<tr>
 								<td class="td text-center text-slate-500" colspan="4">
-									{memuat ? 'Memuat…' : 'Belum ada anggota pada satker ini.'}
+									{memuat
+										? 'Memuat…'
+										: penempatan.length
+											? 'Tidak ada anggota yang cocok dengan pencarian.'
+											: 'Belum ada anggota pada satker ini.'}
 								</td>
 							</tr>
 						{/each}

@@ -225,9 +225,10 @@
 
 	<PetaDashboard
 		{absensi}
-		titikDinas={titikDinas}
+		{titikDinas}
 		strongPoint={titikStrongPoint}
 		{phHarian}
+		satker={satkerList}
 	/>
 
 	<div class="grid gap-4 xl:grid-cols-2">

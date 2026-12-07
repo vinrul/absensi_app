@@ -123,6 +123,18 @@ nilai di [`penilaian.md`](penilaian.md), dan skenario uji di [`UAT.md`](UAT.md).
 | 3.69 | Kartu ringkasan Rekap Kehadiran | ✅ | Sepuluh kartu total periode (hadir, telat + menit, dinas luar, piket, cuti, izin, sakit, libur nasional, tanpa keterangan, menunggu verifikasi) tampil di atas mode **Matriks** dan **Ringkasan**; angka mengikuti filter satker/personel; klik kartu membuka modal rincian per personel |
 | 3.70 | Dinas Luar wajib check-out | ✅ | `butuh_checkout` mencakup Dinas Luar; `catatan_terbuka` mencari catatan `dinas_luar`; scan kedua menjadi **check-out**, scan ketiga 409 |
 | 3.71 | Lepas dinas piket/operasi lintas hari | ✅ | Check-out piket/operasi pada hari berikutnya menandai tanggal check-out `lepas_dinas=true`; matriks menampilkan **LD**, Rekap Harian memiliki kartu **Lepas Dinas**, dan total hadir bertambah; tanpa check-out hari berikutnya TA |
+| 3.72 | Selfie wajib + deteksi wajah MediaPipe di Android | ✅ | `tasks-vision:0.10.35` + `blaze_face_short_range.tflite`; wajib untuk Dinas Kantor/Dinas Luar/Piket/Operasi/PH, Cuti/Izin/Sakit opsional; EXIF diputar, wajah dipotong, maks. 640 px JPEG ±40–90 KB; foto tanpa wajah ditolak di perangkat |
+| 3.73 | Server menolak absensi presensi tanpa selfie | ✅ | `StatusKehadiran::wajib_foto_selfie()`; `POST /absensi` mengembalikan 422 "Foto selfie wajib dilampirkan..." bila `foto_base64` kosong; unit test 43 lulus |
+| 3.74 | Tabel & endpoint tracking lokasi | ✅ | Migrasi `0021_lokasi_personel.sql`; `POST /lokasi` (personel, maks. 1 titik/5 menit) dan `GET /lokasi/terakhir` (atasan/pimpinan/admin, scope satker, seluruh personel aktif) |
+| 3.75 | Worker lokasi Android 1 jam + izin latar belakang | ✅ | `sync/PelacakLokasi.kt`: WorkManager periodik 1 jam + one-time saat buka/login; jeda 55 menit; balanced accuracy; hanya setelah check-in dan sebelum 17.00 WITA; `ACCESS_BACKGROUND_LOCATION`; kartu status + tombol penjelasan izin di Profil; refresh token diserialkan `Mutex` |
+| 3.76 | Halaman Tracking Personel di dashboard | ✅ | Menu Absensi → Tracking Personel (`/tracking`); peta Leaflet, penanda warna usia lokasi, tabel waktu/akurasi/status, filter satker, auto-refresh 60 detik |
+| 3.77 | Hapus penempatan anggota strong point | ✅ | Tombol **Hapus** pada tab Penempatan Anggota; `DELETE /ph/penempatan/{personel_id}` (admin, cek satker); anggota kembali “Belum ditempatkan” dan tidak lagi diwajibkan strong point pada penjadwalan berikutnya |
+| 3.78 | Pencarian anggota pada Penempatan Anggota | ✅ | Input **Cari Anggota** di samping filter satker; menyaring tabel berdasarkan nama, NRP, dan pangkat; reset saat satker diganti |
+| 3.79 | Bulan jadwal di filter Jadwal Strong Point | ✅ | Filter Satker diikuti input **Bulan Jadwal**; bulan terpilih juga tampil di judul setiap kartu jadwal |
+| 3.80 | Peta lokasi absensi di Detail Rekap | ✅ | Tombol **Lokasi** pada tabel Detail per Orang membuka modal peta masuk/pulang (`PetaLokasi`), koordinat, dan status dalam/luar radius |
+| 3.81 | Filter pangkat pada Rekap Kehadiran | ✅ | Combobox **Pangkat** berlaku untuk mode Matriks Harian & Ringkasan; pagination dan kartu ringkasan mengikuti hasil filter |
+| 3.82 | Filter & urut pangkat di Data Personel | ✅ | Filter **Pangkat** dan pilihan **Pangkat tertinggi–terendah** (default) atau Nama A–Z; diproses server (`pangkat`, `urut`) agar pagination konsisten |
+| 3.83 | Daftar personel pada Rekap Harian | ✅ | Tabel **Daftar Personel** di bawah kartu: status, jam masuk/pulang, telat, serta penanda PH/TC/LD/Luar/Mock/Offline |
 
 ## 4. Modul Strong Point v2 (terpisah dari absensi harian)
 
@@ -193,6 +205,7 @@ nilai di [`penilaian.md`](penilaian.md), dan skenario uji di [`UAT.md`](UAT.md).
 | 6.9 | Contoh rencana draft, diajukan, dan perlu revisi untuk akun Android | ✅ | seed `--reset`: 3 dokumen + tahapan rincian + catatan revisi untuk NRP `85000001` |
 | 6.10 | Contoh rantai dual-role atasan → pimpinan | ✅ | seed: rencana `000100` berstatus `diajukan` ke atasan `000002` |
 | 6.11 | Lampiran contoh PDF & gambar pada pengajuan | ✅ | seed menulis file ke `APP__UPLOAD_DIR`: PDF+PNG untuk `85000001` dan personel lain `85210022`, PDF untuk `000100` dan rencana revisi |
+| 6.12 | Seed personel saja untuk uji emulator | ✅ | `cargo run --bin seed -- --reset --personel-saja`: Polda + Ditreskrimsus, 40 personel + atasan/pimpinan/3 admin, tanpa titik dinas, jadwal PH, absensi, atau data kinerja |
 | 6.12 | Seed admin global tanpa data demo | ✅ | `backend/sql/seed_admin_global.sql`: idempoten, membuat satker Polda bila belum ada, akun `superuser / Superuser#2026` + role `admin_sistem`; diuji pada `kinerja_db` dan login API → 200 `jenis_akun=admin` |
 
 ### Akun demo (seed)
@@ -294,8 +307,8 @@ nilai di [`penilaian.md`](penilaian.md), dan skenario uji di [`UAT.md`](UAT.md).
 
 | # | Item | Status | Catatan |
 |---|---|---|---|
-| 10.1 | AAB release bertanda tangan | ✅ | `android/app/build/outputs/bundle/release/app-release.aab`; package `id.jagradewata.siapbali`, versionCode 1, targetSdk 36 |
-| 10.2 | Aset store listing | ✅ | `store/play/`: ikon 512×512, feature graphic 1024×500, 4 screenshot 1840×2208 |
+| 10.1 | AAB release bertanda tangan | ✅ | `android/app/build/outputs/bundle/release/app-release.aab`; package `id.jagradewata.siapbali`, versionCode 2, targetSdk 36 |
+| 10.2 | Aset store listing | ✅ | `store/play/`: ikon 512×512, feature graphic 1024×500, 4 screenshot 720×1600; ikon/logo netral tanpa atribut instansi |
 | 10.3 | Kebijakan privasi & hapus data | ✅ | `dashboard/static/privacy-policy.html` & `hapus-data.html`; perlu deploy ke VPS |
 | 10.4 | Akun peninjau produksi | ✅ | NRP `99999999` (DITRESKRIMSUS); password disimpan di luar repo; APK release berhasil login ke produksi |
 | 10.5 | Panduan Play Console | ✅ | `docs/play-store.md` (listing, data safety, content rating, checklist) |

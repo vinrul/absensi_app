@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -39,6 +40,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import id.polri.poldabali.kinerja.R
+import id.polri.poldabali.kinerja.sync.PelacakLokasi
 import id.polri.poldabali.kinerja.ui.theme.Warna
 
 @Composable
@@ -46,6 +48,7 @@ fun LoginScreen(
     vm: KinerjaViewModel,
     onBerhasil: () -> Unit
 ) {
+    val konteks = LocalContext.current
     var nrp by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var tampilPassword by remember { mutableStateOf(false) }
@@ -64,7 +67,7 @@ fun LoginScreen(
             verticalArrangement = Arrangement.Center
         ) {
             Image(
-                painter = painterResource(R.drawable.logo_polda_bali),
+                painter = painterResource(R.drawable.logo_siap_bali),
                 contentDescription = "Logo SIAP Bali",
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
@@ -160,7 +163,12 @@ fun LoginScreen(
                         teks = "Masuk",
                         memuat = vm.sedangMemproses,
                         aktif = nrp.isNotBlank() && password.isNotBlank(),
-                        onClick = { vm.login(nrp, password, onBerhasil) }
+                        onClick = {
+                            vm.login(nrp, password) {
+                                PelacakLokasi.segera(konteks)
+                                onBerhasil()
+                            }
+                        }
                     )
                 }
             }

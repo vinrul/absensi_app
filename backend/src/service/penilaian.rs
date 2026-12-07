@@ -85,8 +85,20 @@ pub async fn hitung_periode(
         }
     }
 
-    let (personel_rows, _) =
-        personel::list(&state.pool, satker_ids, unit, None, None, 1000, 0).await?;
+    let (personel_rows, _) = personel::list(
+        &state.pool,
+        &personel::ListFilter {
+            satker_ids,
+            unit,
+            q: None,
+            personel_id: None,
+            pangkat: None,
+            urut_pangkat: false,
+            limit: 1000,
+            offset: 0,
+        },
+    )
+    .await?;
 
     let mut jumlah = 0usize;
     let mut total_nilai = 0.0f64;

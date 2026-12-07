@@ -19,12 +19,13 @@ pub struct SatkerRow {
     pub jam_pulang: NaiveTime,
     pub jam_pulang_sabtu: Option<NaiveTime>,
     pub is_active: bool,
+    pub foto_path: Option<String>,
 }
 
 pub async fn list(pool: &PgPool) -> AppResult<Vec<SatkerRow>> {
     const SQL: &str = r#"
         SELECT id, parent_id, level, nama, kode, alamat, timezone, hari_kerja,
-               jam_masuk, jam_pulang, jam_pulang_sabtu, is_active
+               jam_masuk, jam_pulang, jam_pulang_sabtu, is_active, foto_path
           FROM satker
          WHERE deleted_at IS NULL
          ORDER BY level, nama
@@ -35,7 +36,7 @@ pub async fn list(pool: &PgPool) -> AppResult<Vec<SatkerRow>> {
 pub async fn list_by_ids(pool: &PgPool, ids: &[Uuid]) -> AppResult<Vec<SatkerRow>> {
     const SQL: &str = r#"
         SELECT id, parent_id, level, nama, kode, alamat, timezone, hari_kerja,
-               jam_masuk, jam_pulang, jam_pulang_sabtu, is_active
+               jam_masuk, jam_pulang, jam_pulang_sabtu, is_active, foto_path
           FROM satker
          WHERE deleted_at IS NULL AND id = ANY($1::uuid[])
          ORDER BY level, nama
@@ -49,7 +50,7 @@ pub async fn list_by_ids(pool: &PgPool, ids: &[Uuid]) -> AppResult<Vec<SatkerRow
 pub async fn find_by_kode(pool: &PgPool, kode: &str) -> AppResult<Option<SatkerRow>> {
     const SQL: &str = r#"
         SELECT id, parent_id, level, nama, kode, alamat, timezone, hari_kerja,
-               jam_masuk, jam_pulang, jam_pulang_sabtu, is_active
+               jam_masuk, jam_pulang, jam_pulang_sabtu, is_active, foto_path
           FROM satker
          WHERE kode = $1 AND deleted_at IS NULL
     "#;
@@ -62,7 +63,7 @@ pub async fn find_by_kode(pool: &PgPool, kode: &str) -> AppResult<Option<SatkerR
 pub async fn find(pool: &PgPool, id: Uuid) -> AppResult<Option<SatkerRow>> {
     const SQL: &str = r#"
         SELECT id, parent_id, level, nama, kode, alamat, timezone, hari_kerja,
-               jam_masuk, jam_pulang, jam_pulang_sabtu, is_active
+               jam_masuk, jam_pulang, jam_pulang_sabtu, is_active, foto_path
           FROM satker
          WHERE id = $1 AND deleted_at IS NULL
     "#;
@@ -149,6 +150,21 @@ pub async fn update(
         .bind(jam_pulang)
         .bind(jam_pulang_sabtu)
         .bind(hapus_jam_pulang_sabtu)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+/// Menyimpan atau menghapus ikon satker.
+pub async fn set_foto_path(pool: &PgPool, id: Uuid, foto_path: Option<&str>) -> AppResult<()> {
+    const SQL: &str = r#"
+        UPDATE satker
+           SET foto_path = $2
+         WHERE id = $1 AND deleted_at IS NULL
+    "#;
+    sqlx::query(SQL)
+        .bind(id)
+        .bind(foto_path)
         .execute(pool)
         .await?;
     Ok(())
