@@ -3,7 +3,7 @@
 Panduan ini merangkum kesiapan teknis, aset yang sudah dibuat, langkah di Play Console,
 serta keputusan yang harus diambil sebelum unggahan pertama.
 
-> Status terakhir: 1 Desember 2026. AAB release bertanda tangan `versionCode 2` sudah dibuat; aset store
+> Status terakhir: 9 Desember 2026. AAB release bertanda tangan **versionCode 4 / versionName 1.2.0** sudah dibuat (APK release juga tersedia); aset store
 > listing, kebijakan privasi, dan akun peninjau produksi sudah disiapkan.
 
 ---
@@ -107,6 +107,10 @@ Aplikasi mengirim titik lokasi terakhir maksimal **sekali per jam** memakai
 - Jika reviewer menolak, opsi lanjutan: batasi tracking hanya saat ada check-in terbuka
   (on-duty) agar lebih mudah dijustifikasi.
 - Pengguna dapat mencabut izin kapan saja; aplikasi berhenti mengirim lokasi secara otomatis.
+- **Foreground service lokasi**: pemantauan radius strong point memakai foreground service
+  bertipe `location` selama sesi terbuka. Isi **App content → Foreground service permissions →
+  Location** dan jelaskan bahwa service berhenti saat check-out/akhir sesi. Teks siap pakai ada
+  di `docs/play-store-permissions.md` §2.
 
 ---
 
@@ -365,6 +369,7 @@ Jawaban untuk bagian yang tampil di kuesioner:
 - [ ] Data safety, content rating, ads, target audience, app access terisi.
 - [ ] Internal testing lolos (login, absensi Dinas Luar **dengan selfie wajah terdeteksi**, riwayat).
 - [ ] Deklarasi **background location** + video + Data safety lokasi diperbarui (fitur Tracking).
+- [ ] Deklarasi **Foreground service permissions → Location** diisi (pemantauan radius strong point).
 - [ ] Catatan rilis pertama diisi.
 
 ---

@@ -13,12 +13,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import id.polri.poldabali.kinerja.data.Absensi
 import id.polri.poldabali.kinerja.data.JadwalPhSaya
 import id.polri.poldabali.kinerja.ui.theme.Warna
+import kotlinx.coroutines.delay
 
 @Composable
 fun BerandaScreen(
@@ -33,6 +35,13 @@ fun BerandaScreen(
     val pulang = statusServer?.pulang ?: dariRiwayat.firstOrNull { it.jenis == "pulang" }
     val jadwalHariIni = vm.jadwalPh.filter { it.tanggal == tanggalTampil }
 
+    LaunchedEffect(vm.pesan, vm.galat) {
+        if (vm.pesan != null || vm.galat != null) {
+            delay(10_000)
+            vm.bersihkanPesan()
+        }
+    }
+
     Column(
         Modifier
             .fillMaxWidth()
@@ -40,6 +49,9 @@ fun BerandaScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        vm.pesan?.let { KotakPesan(it, JenisPesan.Sukses) }
+        vm.galat?.let { KotakPesan(it, JenisPesan.Galat) }
+
         Row(verticalAlignment = Alignment.CenterVertically) {
             val foto = vm.fotoProfil
             if (foto != null) {

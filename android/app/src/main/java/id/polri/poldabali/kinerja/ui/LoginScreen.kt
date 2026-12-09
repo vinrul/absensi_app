@@ -66,14 +66,22 @@ fun LoginScreen(
                 .padding(24.dp),
             verticalArrangement = Arrangement.Center
         ) {
-            Image(
-                painter = painterResource(R.drawable.logo_siap_bali),
-                contentDescription = "Logo SIAP Bali",
-                modifier = Modifier
+            Box(
+                Modifier
                     .align(Alignment.CenterHorizontally)
-                    .height(120.dp),
-                contentScale = ContentScale.Fit
-            )
+                    .background(
+                        androidx.compose.ui.graphics.Color.Black,
+                        androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
+                    )
+                    .padding(10.dp)
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.logo_siap_bali_rev),
+                    contentDescription = "Logo SIAP Bali",
+                    modifier = Modifier.height(180.dp),
+                    contentScale = ContentScale.Fit
+                )
+            }
 
             Spacer(Modifier.height(18.dp))
             Text(
@@ -84,7 +92,7 @@ fun LoginScreen(
                 modifier = Modifier.fillMaxWidth()
             )
             Text(
-                "Sistem Informasi Absensi Personel Bali",
+                "Sistem Informasi Absensi Parame Bali",
                 style = MaterialTheme.typography.bodyMedium,
                 color = Warna.NavySoft,
                 textAlign = TextAlign.Center,

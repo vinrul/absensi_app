@@ -183,12 +183,18 @@ fun WizardIzinScreen(onSelesai: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Spacer(Modifier.height(20.dp))
-            Image(
-                painter = painterResource(R.drawable.logo_siap_bali),
-                contentDescription = "Logo SIAP Bali",
-                modifier = Modifier.height(120.dp),
-                contentScale = ContentScale.Fit
-            )
+            Box(
+                Modifier
+                    .background(Color.Black, RoundedCornerShape(24.dp))
+                    .padding(8.dp)
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.logo_siap_bali_rev),
+                    contentDescription = "Logo SIAP Bali",
+                    modifier = Modifier.height(140.dp),
+                    contentScale = ContentScale.Fit
+                )
+            }
             Spacer(Modifier.height(16.dp))
             Text(
                 "Izin Aplikasi",

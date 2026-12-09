@@ -1178,6 +1178,54 @@ pub async fn ada_absensi_ph_hari_ini(
     .await?)
 }
 
+/// Sesi strong point hari ini yang masih terbuka beserta titik dan jam selesainya.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct SesiPhAktifRow {
+    pub jadwal_ph_id: Uuid,
+    pub strong_point_id: Uuid,
+    pub strong_point_nama: String,
+    pub latitude: f64,
+    pub longitude: f64,
+    pub radius_m: i32,
+    pub jam_selesai: NaiveTime,
+}
+
+/// Sesi strong point yang sudah check-in tetapi belum check-out pada tanggal ini.
+pub async fn sesi_ph_aktif(
+    pool: &PgPool,
+    personel_id: Uuid,
+    tanggal: NaiveDate,
+) -> AppResult<Option<SesiPhAktifRow>> {
+    const SQL: &str = r#"
+        SELECT j.id AS jadwal_ph_id,
+               sp.id AS strong_point_id,
+               sp.nama AS strong_point_nama,
+               sp.latitude::float8 AS latitude,
+               sp.longitude::float8 AS longitude,
+               sp.radius_m,
+               j.jam_selesai
+          FROM absensi_ph masuk
+          JOIN jadwal_ph j ON j.id = masuk.jadwal_ph_id
+          JOIN strong_point sp ON sp.id = j.strong_point_id
+         WHERE masuk.personel_id = $1
+           AND j.tanggal = $2
+           AND masuk.jenis = 'masuk'
+           AND NOT EXISTS (
+               SELECT 1 FROM absensi_ph pulang
+                WHERE pulang.personel_id = masuk.personel_id
+                  AND pulang.jadwal_ph_id = masuk.jadwal_ph_id
+                  AND pulang.jenis = 'pulang'
+           )
+         ORDER BY masuk.captured_at DESC
+         LIMIT 1
+    "#;
+    Ok(sqlx::query_as::<_, SesiPhAktifRow>(SQL)
+        .bind(personel_id)
+        .bind(tanggal)
+        .fetch_optional(pool)
+        .await?)
+}
+
 /// Ada sesi strong point hari ini yang sudah check-in tetapi belum check-out.
 pub async fn sesi_ph_terbuka(
     pool: &PgPool,

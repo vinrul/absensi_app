@@ -13,6 +13,7 @@ pub mod personel_foto;
 pub mod ph;
 pub mod rencana;
 pub mod satker;
+pub mod titik_apel;
 pub mod titik_dinas;
 
 use serde::Serialize;

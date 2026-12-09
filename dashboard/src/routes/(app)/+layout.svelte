@@ -55,6 +55,11 @@
 			items: [
 				{ href: '/satker', label: 'Satker & Jam Kerja', roles: adminRole },
 				{ href: '/absensi/titik-dinas', label: 'Titik Dinas', roles: pengelolaRole },
+				{
+					href: '/absensi/titik-apel',
+					label: 'Titik Apel',
+					roles: ['admin_sistem', 'admin_polda', 'admin_polres']
+				},
 				{ href: '/libur', label: 'Hari Libur', roles: semuaRole },
 				{ href: '/personel', label: 'Data Personel', roles: adminRole }
 			]
@@ -157,7 +162,13 @@
 		if (!siap) return;
 		const profilSekarang = profilAkses();
 		const jalur = page.url.pathname;
-		const jalurMaster = ['/satker', '/personel', '/libur', '/absensi/titik-dinas'];
+		const jalurMaster = [
+			'/satker',
+			'/personel',
+			'/libur',
+			'/absensi/titik-dinas',
+			'/absensi/titik-apel'
+		];
 		if (
 			pimpinanSaja &&
 			jalurMaster.some((item) => jalur === item || jalur.startsWith(item + '/'))
@@ -170,7 +181,8 @@
 				'/satker',
 				'/personel',
 				'/libur',
-				'/absensi/titik-dinas'
+				'/absensi/titik-dinas',
+				'/absensi/titik-apel'
 			];
 			if (jalur.startsWith('/absensi/rekap')) {
 				const tab = page.url.searchParams.get('tab') ?? 'rekap';
@@ -271,7 +283,13 @@
 		}
 		// Layout sudah boleh dirender; redirect internal di bawah tetap berjalan.
 		siap = true;
-		const jalurMaster = ['/satker', '/personel', '/libur', '/absensi/titik-dinas'];
+		const jalurMaster = [
+			'/satker',
+			'/personel',
+			'/libur',
+			'/absensi/titik-dinas',
+			'/absensi/titik-apel'
+		];
 		const jalurNonaktif = [
 			'/rencana-kerja',
 			'/hasil-kerja',
@@ -307,7 +325,8 @@
 				'/satker',
 				'/personel',
 				'/libur',
-				'/absensi/titik-dinas'
+				'/absensi/titik-dinas',
+				'/absensi/titik-apel'
 			];
 			const bolehJalur =
 				jalurSekarang === '/profil' ||
@@ -363,7 +382,7 @@
 				<div class="min-w-0">
 					<p class="truncate text-sm font-semibold text-white">SIAP Bali</p>
 					<p class="text-[10px] leading-tight text-navy-300">
-						Sistem Informasi Absensi<br />Personel Bali
+						Sistem Informasi Absensi<br />Parame Bali
 					</p>
 				</div>
 			</div>

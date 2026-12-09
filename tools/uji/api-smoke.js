@@ -866,6 +866,29 @@ try {
 
 	const daftarTitik = await panggil(adminToken, "/titik-dinas");
 	const titikPersonel = daftarTitik.data.find((t) => t.satker_id === detailPersonel.data.satker_id);
+	if (titikPersonel.kode) {
+		const absenQrSalah = await panggil(personel.access_token, "/absensi", {
+			method: "POST",
+			body: {
+				client_uuid: crypto.randomUUID(),
+				jenis: "masuk",
+				status_kehadiran: "dinas_kantor",
+				captured_at: new Date().toISOString(),
+				latitude: titikPersonel.latitude,
+				longitude: titikPersonel.longitude,
+				akurasi_m: 5,
+				is_offline: false,
+				is_mock_suspect: false,
+				kode_titik: "000000000000",
+				device_id: "uji-qr-salah"
+			}
+		});
+		cek(
+			"QR titik dinas yang tidak cocok ditolak",
+			absenQrSalah.status === 422,
+			JSON.stringify(absenQrSalah.data)
+		);
+	}
 	const absenFake = await panggil(personel.access_token, "/absensi", {
 		method: "POST",
 		body: {
@@ -878,6 +901,7 @@ try {
 			akurasi_m: 5,
 			is_offline: false,
 			is_mock_suspect: false,
+			kode_titik: titikPersonel.kode,
 			device_id: "uji-fake-clock"
 		}
 	});
@@ -913,7 +937,8 @@ try {
 			captured_at: new Date().toISOString(),
 			latitude: titikPersonel.latitude,
 			longitude: titikPersonel.longitude,
-			akurasi_m: 5
+			akurasi_m: 5,
+			kode_titik: titikPersonel.kode
 		}
 	});
 	cek(

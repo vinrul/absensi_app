@@ -93,7 +93,9 @@ data class Absensi(
     val isMockSuspect: Boolean = false,
     val perluVerifikasi: Boolean = false,
     val catatanVerifikator: String? = null,
-    val fotoUrl: String? = null
+    val fotoUrl: String? = null,
+    val viaApel: Boolean = false,
+    val titikApelId: String? = null
 )
 
 @Serializable
@@ -108,7 +110,9 @@ data class AbsensiRequest(
     val isMockSuspect: Boolean = false,
     val isOffline: Boolean = false,
     val deviceId: String? = null,
-    val fotoBase64: String? = null
+    val fotoBase64: String? = null,
+    val kodeTitik: String? = null,
+    val kodeApel: String? = null
 )
 
 @Serializable
@@ -138,6 +142,7 @@ data class KonteksAbsensi(
     val bukaKantor: String = "07:00",
     val tutupKantor: String = "15:00",
     val adaJadwalStrong: Boolean = false,
+    val adaJadwalStrongPagi: Boolean = false,
     val strongTerbuka: Boolean = false,
     val jadwalStrong: List<KonteksStrong> = emptyList()
 )
@@ -168,6 +173,7 @@ data class AbsensiResponse(
 
 @Serializable
 data class Geofence(
+    val titikId: String? = null,
     val titikNama: String? = null,
     val jarakM: Double? = null,
     val radiusM: Int? = null,
@@ -183,7 +189,20 @@ data class TitikDinas(
     val longitude: Double,
     val radiusM: Int = 20,
     val jarakM: Double? = null,
-    val isActive: Boolean = true
+    val isActive: Boolean = true,
+    val kode: String? = null
+)
+
+/** Titik apel global yang dapat dipakai semua satker. */
+@Serializable
+data class TitikApel(
+    val id: String,
+    val nama: String,
+    val latitude: Double,
+    val longitude: Double,
+    val radiusM: Int = 20,
+    val isActive: Boolean = true,
+    val kode: String? = null
 )
 
 @Serializable
@@ -204,6 +223,8 @@ data class AbsensiAntrean(
     val akurasiM: Double? = null,
     val isMockSuspect: Boolean = false,
     val fotoBase64: String? = null,
+    val kodeTitik: String? = null,
+    val kodeApel: String? = null,
     val dibuatPada: Long = System.currentTimeMillis()
 )
 

@@ -28,11 +28,21 @@ pub struct TitikDinasDto {
     pub longitude: f64,
     pub radius_m: i32,
     pub is_active: bool,
+    /// Kode QR pendek yang stabil untuk kartu titik dinas.
+    pub kode: String,
+}
+
+/// Kode diambil dari 12 digit terakhir UUID (bagian acak) agar stabil dan
+/// tidak memakai UUID penuh pada QR.
+pub(crate) fn kode_titik(id: Uuid) -> String {
+    let hex = id.simple().to_string().to_uppercase();
+    hex[hex.len().saturating_sub(12)..].to_string()
 }
 
 impl From<TitikDinasRow> for TitikDinasDto {
     fn from(row: TitikDinasRow) -> Self {
         Self {
+            kode: kode_titik(row.id),
             id: row.id,
             satker_id: row.satker_id,
             nama: row.nama,
@@ -243,4 +253,18 @@ pub async fn delete_titik(
     Ok(Json(
         serde_json::json!({ "message": "Titik dinas dihapus" }),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kode_titik_stabil_dan_pendek() {
+        let id = Uuid::now_v7();
+        let kode = kode_titik(id);
+        assert_eq!(kode.len(), 12);
+        assert_eq!(kode, kode_titik(id));
+        assert!(kode.chars().all(|c| c.is_ascii_hexdigit()));
+    }
 }

@@ -190,6 +190,8 @@ Akun demo: lihat tabel di `docs/CHECKLIST.md` §6 (admin global `superuser / Sup
 | C53 | Jam server di header Android | Jam WITA berdetak tiap detik di bawah judul; badge **PALSU** saat fake time; reset fake time kembali ke jam sistem tanpa restart | ✅ | emulator |
 | C54 | Profil → **Tracking Lokasi** → izinkan lokasi sepanjang waktu; buka ulang aplikasi | Status card berubah aktif; worker `PelacakLokasiWorker` sukses setelah check-in dan sebelum 17.00; baris `lokasi_personel` bertambah maksimal sekali per jam | ✅ | emulator + API |
 | C55 | Dashboard → **Absensi → Tracking Personel** | Peta menampilkan penanda lokasi terakhir; tabel memuat tanggal/jam, akurasi, dan status “x menit lalu”; filter satker dan auto-refresh 60 detik berjalan | ✅ | dashboard |
+| C56 | Android → status **Dinas Kantor** → lanjut dari lokasi | Halaman **Scan QR Titik Dinas** tampil (bukan langsung selfie); QR resmi titik terdekat diterima, QR titik lain/format salah ditolak dan dapat dipindai ulang; status lain melewati halaman scan | ⬜ | Belum diuji di perangkat |
+| C57 | Dinas Kantor offline dengan QR | Scan tetap diminta; kode ikut tersimpan di antrean dan dikirim saat sinkron; server menerima antrean offline | ⬜ | Belum diuji di perangkat |
 
 ## D. Atasan Langsung (`000100` / `Atasan#2026`)
 

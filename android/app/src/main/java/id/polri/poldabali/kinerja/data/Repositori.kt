@@ -136,6 +136,12 @@ class Repositori(
         return json.decodeFromString(TitikTerdekatResponse.serializer(), teks)
     }
 
+    /** Mencari titik apel dari kode QR (bisa dipakai semua satker). */
+    suspend fun titikApelKode(kode: String): TitikApel {
+        val teks = api.panggil("GET", "titik-apel/kode/$kode")
+        return json.decodeFromString(TitikApel.serializer(), teks)
+    }
+
     suspend fun antreAbsensi(request: AbsensiRequest) {
         antrean.tambah(
             AbsensiAntrean(
@@ -147,6 +153,8 @@ class Repositori(
                 longitude = request.longitude,
                 akurasiM = request.akurasiM,
                 isMockSuspect = request.isMockSuspect,
+                kodeTitik = request.kodeTitik,
+                kodeApel = request.kodeApel,
                 fotoBase64 = request.fotoBase64
             )
         )
@@ -172,7 +180,9 @@ class Repositori(
                 isMockSuspect = item.isMockSuspect,
                 isOffline = true,
                 deviceId = perangkat,
-                fotoBase64 = item.fotoBase64
+                fotoBase64 = item.fotoBase64,
+                kodeTitik = item.kodeTitik,
+                kodeApel = item.kodeApel
             )
 
             try {

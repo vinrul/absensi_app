@@ -61,7 +61,9 @@ Aturan teknis: setiap query difilter `satker_id = ANY(cakupan)`; cakupan dihitun
 `personel_role.scope_satker_id` (rekursif ke turunan). Personel biasa hanya menerima baris
 miliknya pada daftar absensi/penilaian dan tidak dapat mengakses dashboard pimpinan.
 Radius titik dinas hanya dapat diatur/diubah oleh **Admin Sistem** (superuser/admin global)
-atau **Admin Polda**.
+atau **Admin Polda**. **Titik apel** bersifat global (dipakai semua satker) dan hanya dapat
+dikelola oleh superuser, Admin Polda, dan Admin Polres; admin satker Polda/Polres tidak
+memperoleh akses pengelolaan titik apel.
 
 ## 4. Ruang lingkup
 
@@ -73,6 +75,7 @@ atau **Admin Polda**.
   otomatis dikeluarkan dari perhitungan absensi (tidak mengubah jadwal strong point)
 - 12 peran dengan cakupan satker (admin & pimpinan ber-scope)
 - Titik dinas dengan radius (default 20 m; **perubahan radius hanya admin global/Polda**), peta OSM + mode satelit + pencarian alamat
+- **Titik apel global** untuk semua satker (radius default **20 m**), dikelola hanya oleh superuser, Admin Polda, dan Admin Polres; check-in apel dihitung sebagai **Dinas Kantor** (`via_apel=true`), tanpa check-out di titik apel
 - Absensi masuk/pulang: 8 status kehadiran, validasi radius sisi server, selfie wajib dengan
   deteksi wajah di perangkat untuk status presensi, antrean offline, verifikasi atasan untuk
   data offline/mock; laporan per rentang tanggal
@@ -148,6 +151,16 @@ atau **Admin Polda**.
 - **Piket/Operasi lintas hari:** check-out pada hari berikutnya (mis. shift 25 Nov 20:00 s.d.
   26 Nov 08:00) menandai tanggal check-out sebagai **lepas dinas**. Hari itu dihitung hadir;
   bila check-out tidak dilakukan, hari berikutnya dihitung tidak absen (TA).
+- **Kartu QR titik dinas & titik apel (Dinas Kantor):** halaman **Titik Dinas** dan **Titik Apel**
+  dapat mencetak kartu QR per titik atau massal. QR dinas berisi `SIAPBALI:TITIK:<kode>`;
+  QR apel berisi `SIAPBALI:APEL:<kode>` (kode 12 karakter stabil dari UUID), dicetak 4 kartu
+  per A4. Aplikasi Android memakai urutan **scan QR → ambil lokasi GPS → selfie → kirim** untuk
+  absensi **Dinas Kantor** (check-in dan check-out). QR titik dinas harus cocok dengan titik
+  dinas terdekat; QR titik apel hanya diterima untuk **check-in** dan memakai radius titik apel.
+  Check-out wajib di titik dinas (QR apel ditolak 422). Absensi apel tetap berstatus Dinas
+  Kantor dengan penanda `via_apel`, dan rekap menampilkan **DK-Apel**. Status lain dan strong
+  point tidak memakai QR. Server memvalidasi kode bila dikirim; absensi offline dan klien lama
+  tanpa kode tetap diterima. Validasi lokasi GPS tetap menjadi penentu.
 - Satu absen masuk dan satu absen pulang per personel per hari.
 - **Selfie wajib untuk status presensi** (dinas kantor, dinas luar, piket/shift, operasi/pam, PH).
   Android mendeteksi wajah dengan MediaPipe di perangkat, memotong area wajah, lalu memperkecil
@@ -246,8 +259,8 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
 
 ### FR-07 Dashboard & laporan
 - Sidebar dashboard memakai menu bergrup: **Dashboard**; **Master Data** (Satker & Jam Kerja,
-  Titik Dinas, Hari Libur, Data Personel); **Absensi** (Rekap Kehadiran, Rekap Harian, Detail
-  Rekap, Verifikasi Offline); **Strong Point** (Jadwal, Rekap, Penempatan Anggota, Titik);
+  Titik Dinas, Titik Apel, Hari Libur, Data Personel); **Absensi** (Rekap Kehadiran, Rekap Harian,
+  Detail Rekap, Verifikasi Offline); **Strong Point** (Jadwal, Rekap, Penempatan Anggota, Titik);
   **Akun Admin**. Grup Kinerja/Laporan/Pengaturan serta menu Penilaian, Print Laporan,
   Kesiapan Periode, dan Periode dihapus; route lama dialihkan ke `/dashboard`.
 - Dashboard baru: filter **tanggal** + satker, kartu total personel, hadir, belum absensi,
@@ -331,6 +344,17 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
   sesi pagi belum check-out, check-in sore diprioritaskan dan sesi pagi ditandai tidak check-out.
 - **Android hanya memiliki tab Beranda dan Absensi** dengan urutan wizard status → GPS → foto →
   kirim. Tab Strong dihapus; sesi strong point ditampilkan di Beranda dan diproses lewat Absensi.
+- **Pemantauan radius realtime saat strong point**: setelah check-in, Android menjalankan
+  foreground service bertipe `location` (`PelacakStrongPointService`). Lokasi diperiksa tiap
+  ±30 detik; bila personel keluar radius (toleransi akurasi maks. 25 m), muncul notifikasi lokal
+  **“Anda keluar dari area strong point”** yang diulang maksimal tiap 5 menit sampai kembali.
+  Titik lokasi dikirim ke `POST /lokasi` tiap ±25 detik; server menerimanya lebih sering selama
+  sesi terbuka (dedupe 20 detik, bukan 5 menit), mengembalikan jarak/status radius, dan halaman
+  **Tracking** dashboard menampilkan filter **Hanya strong point aktif**, kolom strong point,
+  jarak, serta status di dalam/luar radius (marker merah). Service berhenti saat check-out atau
+  30 menit setelah jam selesai sesi.
+- **Pesan Android setelah strong point**: check-in menampilkan **“Selamat bertugas”**; check-out
+  menampilkan **“Terima kasih telah melaksanakan tugas hari ini.”**
 - Personel hanya dapat check-in/check-out pada jadwal miliknya dan pada tanggal jadwal.
 - Check-in **dan check-out wajib menyertakan koordinat**; server memvalidasi radius titik.
 - Server mencatat `menit_telat` (check-in setelah jam mulai) dan `menit_pulang_cepat`
@@ -430,6 +454,9 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
   menyaring tanpa scroll); pangkat memuat 22 tingkat Polri atau 17 pangkat ASN/PNS.
 - Unit dan email tidak lagi diminta pada form personel; data lama tetap ditampilkan bila ada.
 - Atasan langsung wajib berada pada satker yang sama dan berstatus aktif.
+- Pilihan satker mengikuti cakupan admin: satker sendiri, satker anak langsung, atau node
+  polres/polda dalam cakupannya bila tidak ada satker anak (mis. Polres Dodik → node Polres
+  Dodik). Backend menolak satker di luar cakupan admin.
 - Peran admin tidak dapat diberikan lewat halaman Data Personel; gunakan halaman Akun Admin.
 - Daftar personel memiliki filter **pangkat** dan pilihan urutan **pangkat tertinggi–terendah**
   (default) atau **nama A–Z**. Filter dan urutan diproses server agar pagination konsisten;

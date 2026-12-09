@@ -87,7 +87,41 @@ visible in-app disclosure explains this before the permission is requested.
 
 ---
 
-## 2. Data safety
+## 2. Foreground service lokasi (pemantauan radius strong point)
+
+Aplikasi menjalankan foreground service bertipe **location** hanya selama personel
+check-in strong point. Service memeriksa lokasi tiap ±30 detik, mengirim titik ke server
+untuk pemantauan atasan, dan menampilkan notifikasi lokal bila personel keluar radius.
+Service berhenti saat check-out atau 30 menit setelah jam selesai sesi.
+
+### 2.1 Teks untuk Play Console
+
+```
+SIAP Bali runs a foreground service with the "location" type only while a personnel is
+checked in to a strong point session. The service checks the device location approximately
+every 30 seconds, sends the point to the server for supervisor monitoring, and shows a
+local notification if the personnel leaves the strong point radius. It stops automatically
+after check-out or 30 minutes after the session's scheduled end time.
+```
+
+### 2.2 Langkah Play Console
+
+- **App content → Foreground service permissions**: pilih tipe **Location**.
+- Jelaskan bahwa service hanya aktif setelah check-in strong point, berhenti saat check-out,
+  dan tidak dipakai untuk iklan atau pelacakan di luar tugas.
+- Video yang sama dengan deklarasi background location (`store/play/tracking-demo.mp4`) dapat
+  dipakai; pastikan rekaman memperlihatkan wizard izin dan halaman Tracking.
+- Video khusus foreground service strong point: **`store/play/strongpoint-demo.mp4`** (±19 detik).
+  Rekaman menampilkan sesi strong point, notifikasi persisten **“Sedang bertugas di Strong Point…”**,
+  lalu notifikasi **“Anda keluar dari area strong point”** setelah lokasi dipindah keluar radius 100 m.
+  Unggah ke YouTube sebagai **Unlisted** dan tempel tautannya di formulir *Foreground service
+  permissions* (pilihan **Other**).
+- Pastikan rilis berikutnya memuat `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_LOCATION`, dan
+  deklarasi `android:foregroundServiceType="location"` pada manifest.
+
+---
+
+## 3. Data safety
 
 | Pertanyaan | Jawaban |
 |---|---|
@@ -100,9 +134,10 @@ visible in-app disclosure explains this before the permission is requested.
 
 ---
 
-## 3. Checklist Play Console
+## 4. Checklist Play Console
 
 - [ ] **App content → Location permissions → Background location**: pilih *Yes*.
+- [ ] **App content → Foreground service permissions**: pilih tipe **Location** (§2).
 - [ ] Isi deskripsi fitur (§1.1) dan unggah tautan video YouTube Unlisted.
 - [ ] **Data safety**: lokasi latar belakang, foto, dan data terkait sudah diisi.
 - [ ] Kebijakan privasi memuat tracking lokasi berkala (sudah diperbarui).
@@ -112,7 +147,7 @@ visible in-app disclosure explains this before the permission is requested.
 
 ---
 
-## 4. Catatan review
+## 5. Catatan review
 
 - Tracking hanya berjalan saat ada check-in terbuka; akun tanpa check-in tidak
   mengirim lokasi.

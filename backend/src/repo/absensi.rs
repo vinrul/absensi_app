@@ -10,6 +10,7 @@ pub struct AbsensiRow {
     pub id: Uuid,
     pub grup_id: Uuid,
     pub jadwal_ph_id: Option<Uuid>,
+    pub titik_apel_id: Option<Uuid>,
     pub client_uuid: Uuid,
     pub personel_id: Uuid,
     pub satker_id: Uuid,
@@ -58,6 +59,7 @@ pub struct NewAbsensi<'a> {
     pub id: Uuid,
     pub grup_id: Uuid,
     pub jadwal_ph_id: Option<Uuid>,
+    pub titik_apel_id: Option<Uuid>,
     pub client_uuid: Uuid,
     pub personel_id: Uuid,
     pub satker_id: Uuid,
@@ -84,13 +86,14 @@ pub async fn insert(pool: &PgPool, data: &NewAbsensi<'_>) -> AppResult<u16> {
         INSERT INTO absensi (
             id, grup_id, jadwal_ph_id, client_uuid, personel_id, satker_id, tanggal, jenis,
             status_kehadiran, captured_at, jam, latitude, longitude, akurasi_m, jarak_m,
-            dalam_radius, is_mock_suspect, is_offline, foto_path, device_id, perlu_verifikasi
+            dalam_radius, is_mock_suspect, is_offline, foto_path, device_id, perlu_verifikasi,
+            titik_apel_id
         )
         VALUES (
             $1, $2, $3, $4, $5, $6, $7, $8, $9,
             $10, $11, $12::float8::numeric, $13::float8::numeric,
             $14::float8::numeric, $15::float8::numeric, $16,
-            $17, $18, $19, $20, $21
+            $17, $18, $19, $20, $21, $22
         )
         ON CONFLICT (client_uuid) DO NOTHING
     "#;
@@ -117,6 +120,7 @@ pub async fn insert(pool: &PgPool, data: &NewAbsensi<'_>) -> AppResult<u16> {
         .bind(data.foto_path)
         .bind(data.device_id)
         .bind(data.perlu_verifikasi)
+        .bind(data.titik_apel_id)
         .execute(pool)
         .await?;
 
@@ -128,7 +132,7 @@ pub async fn find_by_client_uuid(
     client_uuid: Uuid,
 ) -> AppResult<Option<AbsensiRow>> {
     const SQL: &str = r#"
-        SELECT id, grup_id, jadwal_ph_id, client_uuid, personel_id, satker_id, tanggal, jenis,
+        SELECT id, grup_id, jadwal_ph_id, titik_apel_id, client_uuid, personel_id, satker_id, tanggal, jenis,
                status_kehadiran, captured_at, jam,
                latitude::float8  AS latitude,
                longitude::float8 AS longitude,
@@ -147,7 +151,7 @@ pub async fn find_by_client_uuid(
 
 pub async fn find(pool: &PgPool, id: Uuid) -> AppResult<Option<AbsensiRow>> {
     const SQL: &str = r#"
-        SELECT a.id, a.grup_id, a.jadwal_ph_id, a.client_uuid, a.personel_id, a.satker_id, a.tanggal,
+        SELECT a.id, a.grup_id, a.jadwal_ph_id, a.titik_apel_id, a.client_uuid, a.personel_id, a.satker_id, a.tanggal,
                a.jenis, a.status_kehadiran, a.captured_at, a.jam,
                a.latitude::float8  AS latitude,
                a.longitude::float8 AS longitude,
@@ -262,7 +266,7 @@ pub async fn list_personel(
     sampai: NaiveDate,
 ) -> AppResult<Vec<AbsensiRow>> {
     const SQL: &str = r#"
-        SELECT a.id, a.grup_id, a.jadwal_ph_id, a.client_uuid, a.personel_id, a.satker_id, a.tanggal,
+        SELECT a.id, a.grup_id, a.jadwal_ph_id, a.titik_apel_id, a.client_uuid, a.personel_id, a.satker_id, a.tanggal,
                a.jenis, a.status_kehadiran, a.captured_at, a.jam,
                a.latitude::float8  AS latitude,
                a.longitude::float8 AS longitude,
@@ -379,6 +383,8 @@ pub struct AbsensiHarianRow {
     pub perlu_verifikasi_ids: Vec<Uuid>,
     /// Ada jadwal strong point pada tanggal ini (bukan penanda check-in).
     pub ph_hadir: bool,
+    pub via_apel: bool,
+    pub titik_apel_nama: Option<String>,
     pub verified_at: Option<DateTime<Utc>>,
     pub catatan_verifikator: Option<String>,
     pub menit_telat: i64,
@@ -464,6 +470,10 @@ const HARIAN_SELECT: &str = r#"
                '{}'::uuid[]
            ) AS perlu_verifikasi_ids,
            bool_or(phd.tanggal IS NOT NULL) AS ph_hadir,
+           bool_or(a.titik_apel_id IS NOT NULL) AS via_apel,
+           max(ta.nama) FILTER (
+               WHERE a.jenis = 'masuk' AND a.titik_apel_id IS NOT NULL
+           ) AS titik_apel_nama,
            max(a.verified_at) AS verified_at,
            max(a.catatan_verifikator) AS catatan_verifikator,
            coalesce(max(
@@ -506,6 +516,7 @@ const HARIAN_SELECT: &str = r#"
       JOIN personel p ON p.id = a.personel_id
       JOIN satker s ON s.id = a.satker_id
       LEFT JOIN jadwal_ph jph ON jph.id = a.jadwal_ph_id
+      LEFT JOIN titik_apel ta ON ta.id = a.titik_apel_id
       LEFT JOIN (
           SELECT DISTINCT aph.personel_id, jph.tanggal
             FROM absensi_ph aph
@@ -610,6 +621,8 @@ pub struct RekapRow {
     pub unit: Option<String>,
     pub satker_id: Uuid,
     pub hadir: i64,
+    /// Check-in Dinas Kantor melalui titik apel.
+    pub apel: i64,
     pub dinas_luar: i64,
     pub piket: i64,
     pub operasi: i64,
@@ -631,6 +644,9 @@ const REKAP_SQL: &str = r#"
            count(a.id) FILTER (
                WHERE a.status_kehadiran IN ('dinas_kantor', 'dinas_luar', 'piket', 'operasi', 'ph')
            ) AS hadir,
+           count(a.id) FILTER (
+               WHERE a.status_kehadiran = 'dinas_kantor' AND a.titik_apel_id IS NOT NULL
+           ) AS apel,
            count(a.id) FILTER (WHERE a.status_kehadiran = 'dinas_luar') AS dinas_luar,
            count(a.id) FILTER (WHERE a.status_kehadiran = 'piket') AS piket,
            count(a.id) FILTER (WHERE a.status_kehadiran = 'operasi') AS operasi,

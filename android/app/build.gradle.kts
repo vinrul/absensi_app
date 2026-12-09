@@ -34,8 +34,17 @@ android {
         applicationId = "id.jagradewata.siapbali"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.1.0"
+        versionCode = 4
+        versionName = "1.2.0"
+
+        // Default debug memakai emulator. Untuk HP fisik, build dengan
+        // -PalamatDebug=http://<ip-pc>:8080/api/v1/ atau http://127.0.0.1:8080/api/v1/
+        // bila memakai adb reverse (USB).
+        val alamatDebug = (project.findProperty("alamatDebug") as? String)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: "http://10.0.2.2:8080/api/v1/"
+        buildConfigField("String", "ALAMAT_DEBUG", "\"$alamatDebug\"")
     }
 
     signingConfigs {
@@ -113,4 +122,9 @@ dependencies {
     implementation(libs.play.services.location)
     implementation(libs.osmdroid.android)
     implementation(libs.mediapipe.tasks.vision)
+    implementation(libs.zxing.embedded)
+    implementation(libs.androidx.camera.core)
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
 }

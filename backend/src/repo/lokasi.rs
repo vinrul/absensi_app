@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -30,6 +30,13 @@ pub struct LokasiTerakhirRow {
     pub captured_at: Option<DateTime<Utc>>,
     pub diterima_at: Option<DateTime<Utc>>,
     pub is_mock_suspect: bool,
+    pub jadwal_ph_id: Option<Uuid>,
+    pub strong_point_id: Option<Uuid>,
+    pub strong_point_nama: Option<String>,
+    pub sesi: Option<String>,
+    pub strong_point_latitude: Option<f64>,
+    pub strong_point_longitude: Option<f64>,
+    pub radius_m: Option<i32>,
 }
 
 pub async fn insert(pool: &PgPool, data: &LokasiBaru) -> AppResult<()> {
@@ -55,10 +62,16 @@ pub async fn insert(pool: &PgPool, data: &LokasiBaru) -> AppResult<()> {
 }
 
 /// Lokasi terakhir per personel aktif dalam cakupan satker.
+///
+/// Bila personel sedang strong point (check-in tanpa check-out dan sesi belum
+/// selesai), titik strong point dan status radius ikut dikembalikan agar
+/// dashboard dapat menampilkan pemantauan realtime.
 pub async fn terakhir(
     pool: &PgPool,
     satker_ids: &[Uuid],
     personel_id: Option<Uuid>,
+    tanggal: NaiveDate,
+    jam: NaiveTime,
 ) -> AppResult<Vec<LokasiTerakhirRow>> {
     const SQL: &str = r#"
         SELECT p.id AS personel_id,
@@ -73,7 +86,14 @@ pub async fn terakhir(
                l.akurasi_m::float8 AS akurasi_m,
                l.captured_at,
                l.diterima_at,
-               coalesce(l.is_mock_suspect, false) AS is_mock_suspect
+               coalesce(l.is_mock_suspect, false) AS is_mock_suspect,
+               ph.jadwal_ph_id,
+               ph.strong_point_id,
+               ph.strong_point_nama,
+               ph.sesi,
+               ph.strong_point_latitude,
+               ph.strong_point_longitude,
+               ph.radius_m
           FROM personel p
           JOIN satker s ON s.id = p.satker_id
           LEFT JOIN LATERAL (
@@ -84,6 +104,30 @@ pub async fn terakhir(
                ORDER BY captured_at DESC
                LIMIT 1
           ) l ON TRUE
+          LEFT JOIN LATERAL (
+              SELECT j.id AS jadwal_ph_id,
+                     sp.id AS strong_point_id,
+                     sp.nama AS strong_point_nama,
+                     j.sesi,
+                     sp.latitude::float8 AS strong_point_latitude,
+                     sp.longitude::float8 AS strong_point_longitude,
+                     sp.radius_m
+                FROM absensi_ph masuk
+                JOIN jadwal_ph j ON j.id = masuk.jadwal_ph_id
+                JOIN strong_point sp ON sp.id = j.strong_point_id
+               WHERE masuk.personel_id = p.id
+                 AND masuk.jenis = 'masuk'
+                 AND j.tanggal = $3
+                 AND j.jam_selesai >= $4::time
+                 AND NOT EXISTS (
+                     SELECT 1 FROM absensi_ph pulang
+                      WHERE pulang.personel_id = masuk.personel_id
+                        AND pulang.jadwal_ph_id = masuk.jadwal_ph_id
+                        AND pulang.jenis = 'pulang'
+                 )
+               ORDER BY masuk.captured_at DESC
+               LIMIT 1
+          ) ph ON TRUE
          WHERE p.deleted_at IS NULL
            AND p.is_active
            AND p.jenis_akun = 'personel'
@@ -94,6 +138,8 @@ pub async fn terakhir(
     Ok(sqlx::query_as::<_, LokasiTerakhirRow>(SQL)
         .bind(satker_ids)
         .bind(personel_id)
+        .bind(tanggal)
+        .bind(jam)
         .fetch_all(pool)
         .await?)
 }

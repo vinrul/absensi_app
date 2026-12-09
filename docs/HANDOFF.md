@@ -3,8 +3,13 @@
 Dokumen ini merangkum kondisi proyek, keputusan teknis, konvensi, dan pekerjaan yang tersisa.
 Baca ini dulu sebelum mengubah kode.
 
-Terakhir diverifikasi: 9 Desember 2026 (43 unit test backend; `bun run check`/`build`
-dashboard; APK debug; `openapi.json` 106 path; peta dashboard diuji Chrome headless).
+Terakhir diverifikasi: 9 Desember 2026 (45 unit test backend; `bun run check`/`build`
+dashboard; foreground service pemantau radius strong point diuji di emulator Pixel 6a API 34:
+notifikasi “keluar dari area” muncul, lokasi terkirim tiap ±30 detik, dan `/lokasi/terakhir`
+mengembalikan `strong_point_nama`, `jarak_m`, serta `dalam_radius`; **fitur Titik Apel + scan QR
+dulu** diuji lewat API: check-in apel tercatat `via_apel=true`, check-out QR apel ditolak 422,
+check-out titik dinas berhasil, rekap harian/matriks memuat `via_apel` + `titik_apel_nama`, dan
+PDF memakai label **DK-Apel**).
 
 Checklist pekerjaan & sisa backlog: [`CHECKLIST.md`](CHECKLIST.md).
 
@@ -19,8 +24,9 @@ Checklist pekerjaan & sisa backlog: [`CHECKLIST.md`](CHECKLIST.md).
 | Skema DB + seed demo (1 Polda, 9 Polres, 21 Satker, 145 personel + 5 admin) | `cargo run --bin seed -- --reset`; absensi development sampai hari ini; lampiran contoh PDF/PNG dan ikon satker contoh (Polda, Ditreskrimsus, Polres Badung) ikut ditulis ke `APP__UPLOAD_DIR` |
 | Seed demo VPS khusus Ditreskrimsus + panduan deploy native | `cargo run --bin seed -- --reset --vps`: Polda + Ditreskrimsus, absensi/rekap PH 1–19 (tidak melewati hari ini), jadwal PH 1–akhir bulan (Regu 1 1–15, Regu 2 16–akhir), status rencana/hasil/output lengkap; systemd + nginx mTLS di `docs/deploy-vps.md` |
 | Seed personel saja (tanpa absensi/jadwal) | `cargo run --bin seed -- --reset --personel-saja`: Polda + Ditreskrimsus, 40 personel + atasan/pimpinan/admin, tanpa titik dinas, jadwal strong point, absensi, atau data kinerja |
-| Selfie absensi + deteksi wajah MediaPipe | `tasks-vision:0.10.35` + model `blaze_face_short_range`; wajib untuk status presensi, opsional Cuti/Izin/Sakit; foto dipotong 640 px JPEG ±40–90 KB; server 422 tanpa `foto_base64`; 43 unit test backend lulus; AAB release ±32 MB |
-| Tracking lokasi 1 jam + halaman `/tracking` | WorkManager periodik 1 jam + kirim segera setelah login; `POST /lokasi` (personel) dan `GET /lokasi/terakhir` (pimpinan/atasan, admin global/Polda, scope satker); admin satker Polda/Polres dan admin satker Polres tidak dapat membuka peta tracking; peta Leaflet + tabel lokasi terakhir + auto-refresh 60 detik; izin lokasi latar belakang + kartu status di Profil; deklarasi izin `docs/play-store-permissions.md`; video demo `store/play/tracking-demo.mp4` (32 detik: wizard izin → pengaturan “Allow all the time” → dashboard Tracking) |
+| Selfie absensi + deteksi wajah MediaPipe | `tasks-vision:0.10.35` + model `blaze_face_short_range`; **kamera depan in-app (CameraX 1.4.2)** langsung terbuka saat selfie, deteksi wajah live pada pratinjau, tombol foto aktif hanya saat wajah terdeteksi; wajib untuk status presensi, opsional Cuti/Izin/Sakit; foto dipotong 640 px JPEG ±40–90 KB; server 422 tanpa `foto_base64`; 45 unit test backend lulus; AAB release ±32 MB |
+| Tracking lokasi 1 jam + halaman `/tracking` | WorkManager periodik 1 jam + kirim segera setelah login; `POST /lokasi` (personel) dan `GET /lokasi/terakhir` (pimpinan/atasan, admin global/Polda, scope satker); admin satker Polda/Polres dan admin satker Polres tidak dapat membuka peta tracking; peta Leaflet + tabel lokasi terakhir + auto-refresh 30 detik; izin lokasi latar belakang + kartu status di Profil; deklarasi izin `docs/play-store-permissions.md`; video demo `store/play/tracking-demo.mp4` (32 detik: wizard izin → pengaturan “Allow all the time” → dashboard Tracking) |
+| **Pemantauan radius strong point realtime** | `sync/PelacakStrongPoint.kt`: foreground service tipe `location` mulai otomatis setelah check-in (atau saat aplikasi dibuka bila sesi masih terbuka), lokasi diperiksa tiap ±30 detik, notifikasi lokal “Anda keluar dari area strong point” (toleransi akurasi maks. 25 m, ulang tiap 5 menit) dan berhenti saat check-out/30 menit setelah jam selesai; titik dikirim ke `POST /lokasi` tiap ±25 detik. Server menerima titik strong point dengan dedupe 20 detik (bukan 5 menit), mengembalikan `strong_point` + `jarak_m` + `dalam_radius`, dan `/lokasi/terakhir` memuat `jadwal_ph_id`, `strong_point_*`, `sesi`, `jarak_m`, `dalam_radius`. Dashboard Tracking: filter **Hanya strong point aktif**, kartu Strong Point Aktif/Di Luar Radius, kolom strong point, marker merah di luar radius, auto-refresh 30 detik. Pesan Android: check-in **“Selamat bertugas”**, check-out **“Terima kasih telah melaksanakan tugas hari ini.”** |
 | Struktur 3 level (polda → polres → satker) + 12 peran ber-scope | `service/akses.rs`, migrasi `0003`/`0005` |
 | **Matriks akses dashboard baru** | `admin_sistem`/`admin_polda` penuh; `admin_satker_polda`, `admin_polres`, `admin_satker_polres` dapat mengelola master data, jadwal, penempatan, dan titik strong point **dalam cakupan satkernya**, tetapi tanpa dashboard/peta/tracking; role `pimpinan` hanya dashboard (kartu ringkasan + peta) dan tracking; pimpinan ber-scope/atasan memakai perilaku lama. Guard ada di `+layout.svelte` (termasuk navigasi client-side), halaman rekap menyembunyikan sub-tab peta, dan backend menolak `/dashboard/kehadiran` + `/lokasi/terakhir` untuk admin satker/Polres |
 | Akun admin terpisah secara logis (`jenis_akun=admin`, username, tanpa NRP) | migrasi `0007`, halaman **Akun Admin** |
@@ -42,6 +48,7 @@ Checklist pekerjaan & sisa backlog: [`CHECKLIST.md`](CHECKLIST.md).
 | Jam server palsu development (`fake`) | `/dev/waktu` + `cargo run --bin fake --`; hanya aktif dengan `APP__ALLOW_FAKE_TIME=true` |
 | **Jam server realtime** | `GET /api/v1/waktu` tanpa akses DB; dashboard, web personel, dan Android menghitung offset lalu berdetak lokal tiap detik; resync 5 menit (15 detik saat jam palsu) dan saat tab/aplikasi aktif kembali |
 | Absensi Android satu alur + peta OSM | status kehadiran → validasi GPS/peta → foto → kirim/offline; riwayat disusun **satu baris per tanggal**; `PetaAbsensi.kt` |
+| **Scan QR dulu + Titik Apel** | Khusus Dinas Kantor, urutan Android menjadi **scan QR → lokasi GPS → selfie → kirim** (check-in dan check-out). QR titik dinas `SIAPBALI:TITIK:<kode>`; QR apel `SIAPBALI:APEL:<kode>`. Titik apel bersifat **global semua satker** dan check-in apel tetap berstatus Dinas Kantor (`via_apel=true`). Apel hanya check-in; check-out wajib di titik dinas dan QR apel ditolak. Pengelolaan titik apel hanya superuser, admin Polda, dan admin Polres; halaman **Titik Apel** menyediakan CRUD + cetak kartu QR. Rekap tabel/PDF menampilkan **DK-Apel** (PH tetap badge terpisah, tidak menimpa). |
 | Wizard izin pertama kali sebelum login | `WizardIzinScreen.kt` + DataStore `wizard_izin_selesai` |
 | Absensi PH check-in/out wajib lokasi + rekap PH | e2e: GPS kosong 422, di luar radius 422; check-in/check-out ganda 409; rekap menandai tidak strong point / hanya check-in serta total telat & pulang cepat |
 | Aplikasi Android dua tab + riwayat harian | bottom nav **Beranda / Absensi** (tab Strong dihapus); wizard status → lokasi → selfie → kirim; riwayat bulan berjalan memakai **filter tanggal mulai/selesai** (default tanggal 1 s.d. akhir bulan) dan menggabungkan absensi masuk/pulang, status, serta sesi strong point (jadwal + realisasi) dalam satu baris per tanggal |
@@ -61,6 +68,7 @@ Checklist pekerjaan & sisa backlog: [`CHECKLIST.md`](CHECKLIST.md).
 | **Rekap Harian ringkas** | Tab **Rekap Harian** dengan filter tanggal (default hari ini) + satker; sub-tab **Ringkasan** berisi kartu **Tidak Absen**, **Jadwal PH** (rincian **Sudah PH**/**Belum PH**), DK, DL, Piket, Operasi, Cuti, Izin, dan Sakit; sub-tab **Peta** menampilkan marker check-in berwarna status, titik dinas + radius, strong point + radius, basemap Jalan/Satelit, dan legenda. Klik kartu membuka daftar personel + tombol Detail; memakai matriks satu hari dan endpoint titik yang ada, tanpa endpoint baru |
 | Profil Saya di dashboard | `/profil` (admin & pimpinan): unggah foto JPG/PNG maks. 5 MB (`POST /auth/foto`), avatar bersama `Avatar.svelte` di sidebar + header, ganti password (`POST /auth/change-password`) dengan tombol mata; sukses memicu logout dan redirect `/login` |
 | **Foto wajah personel (multi-upload)** | Data Personel → tombol **Foto** membuka modal unggah banyak foto wajah (JPG/PNG, maks. 5 MB/foto, 10 berkas/unggahan, total 20/personel), thumbnail + hapus per foto; tabel **Foto Wajah** menampilkan satu foto perwakilan terbaru atau label **Belum** sehingga status unggah terlihat langsung; `PersonelDto.foto_wajah_url`; tabel `personel_foto_wajah` (migrasi `0025`), endpoint `GET/POST /personel/{id}/foto-wajah` dan `DELETE /personel/{id}/foto-wajah/{foto_id}`; semua admin dalam cakupan personel; disiapkan untuk **face classification** tahap berikutnya (belum dipakai absensi) |
+| **Kartu QR titik dinas** | Halaman **Titik Dinas** memiliki tombol **Cetak Kartu** (massal per satker, pilihan sertakan nonaktif) dan tombol **QR** per baris. QR berisi `SIAPBALI:TITIK:<kode>`; kode 12 karakter stabil diturunkan dari UUID (`TitikDinasDto.kode`) dan ditampilkan sebagai `SB-TD-xxxx-xxxx-xxxx`. Kartu dicetak 4 per A4 (QR 56 mm, error correction H, logo, nama titik, satker, instruksi). **Hanya titik dinas**. Android memakai **ZXing embedded** untuk scan QR **hanya pada status Dinas Kantor** (check-in/check-out); QR harus cocok dengan titik dinas terdekat, sedangkan status lain dan strong point tidak memakai QR. Server memvalidasi kode bila dikirim; absensi offline dan klien lama tanpa kode tetap diterima. |
 | Aplikasi web personel & atasan | Folder `personel/` (SvelteKit SPA, Tailwind, Bun, port 5174): Beranda, Absensi GPS + peta OSM + antrean offline, Strong Point (daftar sesi hari ini + wizard), riwayat; halaman kinerja masih ada di disk tetapi tidak dijangkau navigasi; login memakai kanal `personel_web` |
 | Deteksi lokasi tiruan (fake GPS) | Android memeriksa `Location.isMock`/`isFromMockProvider` + peringatan Developer Options/mock app; server `APP__MOCK_LOCATION_POLICY=flag|reject` (default `flag`, produksi `reject`); antrean mencatat penolakan; panduan `docs/fake-gps.md` |
 | Strong Point: rekap + Export PDF | Rekap per rentang tanggal (default awal bulan s.d. hari ini, maks. 31 hari) dengan sub-tab **Ringkasan** (per personel) dan **Matriks Harian** (baris personel berjadwal, kolom tanggal; sel memuat sesi/jam/titik, melakukan, telat, pulang cepat, TC, TA); tab **Rekap Harian** (satu tanggal + satker) berisi kartu ringkasan (personel, sesi, titik, hadir, belum, TC, telat, pulang cepat; klik kartu → daftar personel) dan daftar **Personel Strong Point Hari Ini** (satu baris per personel per sesi: sesi/jam, titik/regu, check-in/out, telat, pulang cepat, badge Lengkap/TC/TA; klik nama → detail per personel; telat/pulang cepat >60 menit tampil sebagai jam:menit, mis. 90 → **1:30**) serta **Peta** (titik strong point + radius, marker check-in lengkap/TC, Jalan/Satelit); klik nama personel membuka **detail per personel** (`?tab=rekap&personel_id=`, kartu ringkasan + rincian per jadwal + tombol **Export PDF Detail** via `/ph/rekap/personel/{id}/ekspor`); tombol **Export PDF Matriks** memakai `/ph/rekap/harian/ekspor` (A4 landscape, dibagi per minggu, hanya personel yang berjadwal di minggu tsb); PDF `/ph/jadwal/ekspor` berupa tabel Tanggal/Sesi/Jam/Titik/Regu/Anggota dan `/ph/rekap/ekspor` (uji API + Chrome headless) |
@@ -116,6 +124,17 @@ bun run check; bun run build                # build statis ke personel/build
 # Android
 cd android; .\gradlew.bat :app:assembleDebug
 adb install -r app\build\outputs\apk\debug\app-debug.apk
+
+# Android debug untuk HP fisik (USB + adb reverse; API lokal tetap 127.0.0.1):
+cd android; .\gradlew.bat :app:assembleDebug "-PalamatDebug=http://127.0.0.1:8080/api/v1/"
+adb install -r app\build\outputs\apk\debug\app-debug.apk
+adb reverse tcp:8080 tcp:8080
+# Wi-Fi tanpa USB: set APP__HOST=0.0.0.0 di backend/.env + izinkan port 8080 di firewall,
+# lalu build dengan -PalamatDebug=http://<ip-pc>:8080/api/v1/.
+
+# Uji Dinas Kantor + QR dengan jam palsu (backend harus APP__ALLOW_FAKE_TIME=true):
+cd ..\backend; .\target\debug\fake.exe 16-12-2026 07:30
+\.\target\debug\fake.exe reset   # kembali ke jam sistem
 
 # Android release bertanda tangan (APK + AAB; butuh android/keystore.properties)
 cd android; .\build-release.bat
@@ -416,6 +435,16 @@ mengirim `client=personel_web` dan menyegarkan sesi lewat cookie httpOnly.
     berkas disajikan `/api/v1/files/{key}` dengan cek pemilik/cakupan.
     Fitur ini disiapkan untuk face classification; **jangan** menganggap foto ini sebagai
     verifikasi identitas sampai model pencocokan wajah diterapkan.
+40. **QR titik dinas + titik apel, scan dulu untuk Dinas Kantor.** Kode 12 karakter
+diturunkan dari bagian acak UUID (`kode_titik`), sehingga stabil tanpa kolom tambahan. Cetak
+kartu ada di dashboard (Titik Dinas dan Titik Apel). Android memakai **ZXing embedded** dan
+menempatkan halaman Scan QR **sebelum** Lokasi/Selfie hanya saat status `dinas_kantor`
+(check-in maupun check-out). QR dinas harus cocok dengan titik dinas terdekat; QR apel dicari
+lewat `GET /titik-apel/kode/{kode}` dan hanya diterima saat check-in. Titik apel global
+(`titik_apel`) memakai radius sendiri (default **20 m**), check-out tetap di titik dinas, dan
+absensi apel tetap berstatus `dinas_kantor` dengan penanda `via_apel`. Server memvalidasi kode
+bila dikirim; mode offline dan klien lama tanpa kode tetap diterima agar antrean/rollout tidak
+macet. Strong point tidak memakai QR.
 
 ---
 
@@ -442,7 +471,7 @@ mengirim `client=personel_web` dan menyegarkan sesi lewat cookie httpOnly.
 - Item sidebar **Absensi Saya** dan **Persetujuan** tidak dimasukkan ke struktur menu baru; halaman
   dan API-nya tetap aktif bila diakses langsung.
 - **Sidebar bergrup** dengan submenu yang dapat dilipat (`(app)/+layout.svelte`):
-  **Dashboard**; **Master Data** (Satker & Jam Kerja, Titik Dinas, Hari Libur, Data Personel);
+  **Master Data** (Satker & Jam Kerja, Titik Dinas, Titik Apel, Hari Libur, Data Personel);
   **Absensi** (Rekap Kehadiran, Rekap Harian, Detail Rekap, Verifikasi Offline); **Strong Point**
   (Jadwal Strong Point, Rekap Strong Point); **Kinerja** (Rencana Kerja, Hasil Kerja, Output);
   **Laporan** (Penilaian, Print Laporan); **Pengaturan** (Akun Admin, Kesiapan Periode, Periode).
@@ -710,6 +739,10 @@ API sendiri di port 8091; pastikan tidak ada `kinerja-api.exe` lain yang mengunc
   diperbaiki memakai versionCode 2.
 - `network_security_config.xml` dipisah per build: `src/main` = `cleartextTrafficPermitted=false`
   (release/HTTPS) dan `src/debug` = `true` (emulator HTTP). Jangan membalik keduanya.
+- **QR Android hanya untuk Dinas Kantor.** Halaman Scan disisipkan sebelum selfie hanya saat
+  status `dinas_kantor`; jangan menambahkan scan ke PH/strong point atau status lain. Kode QR
+  harus cocok dengan titik dinas terdekat (dari `/absensi/titik-terdekat`). Server memvalidasi
+  kode bila dikirim; mode offline/klien lama tanpa kode tetap diterima.
 - **Peta blank di VPS:** layout fullscreen sudah diuji di Chrome headless; bila peta kosong di
   server, periksa (1) `dashboard/build` yang terdeploy benar-benar build terbaru, (2) browser
   klien dapat membuka `https://tile.openstreetmap.org/{z}/{x}/{y}.png` (proxy/CSP/firewall), dan
@@ -733,6 +766,10 @@ API sendiri di port 8091; pastikan tidak ada `kinerja-api.exe` lain yang mengunc
   constraint `personel_identitas_check` akan menolak.
 - Personel tanpa `atasan_id` tidak bisa mengajukan rencana — form tambah personel wajib
   memilih atasan satu satka.
+- Jangan membatasi pilihan satker di form personel ke `level === 'satker'` saja. Admin Polres
+  yang cakupannya tidak punya satker anak (mis. Polres Dodik) tetap harus bisa menambah
+  personel pada node polres itu sendiri; backend `boleh_kelola_personel` mengizinkan
+  `target.id == scope`.
 - `seed` sekarang menjalankan migrasi sebelum menulis data; jangan hapus langkah itu —
   nilai enum baru (mis. `status_output='draft'`) gagal disisipkan bila skema DB uji tertinggal.
 - Alur output Android sengaja membuat baris `draft` lebih dulu, mengunggah berkas, baru
@@ -801,6 +838,9 @@ API sendiri di port 8091; pastikan tidak ada `kinerja-api.exe` lain yang mengunc
 4. **Ganti password default** seluruh akun seed/demo; hapus data demo bila perlu
    (`--reset` membuat ulang).
 5. **Uji perangkat nyata** (minimal 1 Android 8 dan 1 Android 13) untuk GPS + kamera.
+6. **Uji foreground service strong point di perangkat nyata** (Doze, penghemat baterai OEM,
+   izin notifikasi/lokasi) dan isi deklarasi **Foreground service permissions → Location** di
+   Play Console sebelum rilis berikutnya.
 
 **P2 — peningkatan kualitas**
 6. Audit log menyimpan `before`/`after` untuk entitas kritikal (personel, periode, bobot).
@@ -821,6 +861,8 @@ API sendiri di port 8091; pastikan tidak ada `kinerja-api.exe` lain yang mengunc
     antarabsensi.
 16. Deteksi lokasi tiruan di web personel tidak tersedia di browser; pertimbangkan kebijakan
     foto wajib + verifikasi atasan.
+17. **Retensi `lokasi_personel`**: pemantauan strong point menambah ±2 titik/menit/personel.
+    Jadwalkan arsip/hapus (mis. data > 90 hari) atau agregasi agar tabel tidak tumbuh tanpa batas.
 
 **P3 — teknis**
 18. Pindahkan antrean offline Android ke Room (butuh KSP) agar query lebih kaya.

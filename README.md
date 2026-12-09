@@ -324,6 +324,10 @@ Catatan penting:
   hari kerja, dan jam pulang Sabtu untuk hari kerja setengah hari (mis. 10:00/12:00).
 - **Titik dinas dengan peta interaktif**: tambah/edit titik langsung di peta OpenStreetMap
   (klik atau geser penanda), lingkaran radius, dan input koordinat manual tetap tersedia.
+- **Kartu QR titik dinas**: cetak kartu per titik atau massal per satker dari halaman Titik
+  Dinas. QR berisi kode titik yang stabil. Aplikasi Android mewajibkan scan QR **hanya untuk
+  absensi Dinas Kantor** (check-in/check-out); QR harus cocok dengan titik terdekat. Strong point
+  dan status lain tidak memakai QR, dan validasi lokasi tetap menjadi penentu.
 - **Absensi**: GPS radius 20 m (validasi server), 8 status kehadiran (termasuk PH/Perintah Hadir
   pada absensi harian), selfie wajib dengan deteksi wajah MediaPipe di perangkat, deteksi mock
   location, antrean offline + sinkronisasi otomatis.

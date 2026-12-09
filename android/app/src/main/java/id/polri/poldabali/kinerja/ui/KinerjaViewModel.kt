@@ -27,13 +27,16 @@ import id.polri.poldabali.kinerja.data.PenilaianDetailResponse
 import id.polri.poldabali.kinerja.data.Periode
 import id.polri.poldabali.kinerja.data.Rencana
 import id.polri.poldabali.kinerja.data.RencanaRequest
+import id.polri.poldabali.kinerja.data.TitikApel
 import id.polri.poldabali.kinerja.data.UbahHasilRequest
 import id.polri.poldabali.kinerja.data.UbahOutputRequest
 import id.polri.poldabali.kinerja.data.UbahProfilRequest
 import id.polri.poldabali.kinerja.data.UbahRencanaRequest
 import id.polri.poldabali.kinerja.data.VerifikasiHasilRequest
 import id.polri.poldabali.kinerja.data.VerifikasiOutputRequest
+import id.polri.poldabali.kinerja.sync.PelacakStrongPoint
 import id.polri.poldabali.kinerja.sync.Pengingat
+import id.polri.poldabali.kinerja.sync.SesiPelacakan
 import id.polri.poldabali.kinerja.sync.Sinkronisasi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -280,6 +283,9 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
         }
     }
 
+    /** Dipakai layar scan untuk menampilkan nama titik apel sebelum absensi dikirim. */
+    suspend fun cariTitikApel(kode: String): TitikApel = repo.titikApelKode(kode)
+
     // ---------------------------------------------------------- autentikasi
 
     fun login(nrp: String, password: String, selesai: () -> Unit) {
@@ -298,6 +304,7 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
 
     fun keluar(selesai: () -> Unit) {
         viewModelScope.launch {
+            PelacakStrongPoint.hentikan(getApplication())
             repo.keluar()
             bersihkanDataSesi()
             selesai()
@@ -414,6 +421,7 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
             try {
                 konteksAbsensi = repo.konteksAbsensi()
                 absensiHariIniOffline = false
+                sesuaikanPelacakanStrongPoint()
             } catch (error: ApiException) {
                 konteksAbsensi = null
                 if (error.status == 401) {
@@ -439,6 +447,7 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
             .onSuccess { absensiHariIniOffline = false }
             .onFailure { absensiHariIniOffline = true }
         runCatching { konteksAbsensi = repo.konteksAbsensi() }
+            .onSuccess { sesuaikanPelacakanStrongPoint() }
         muatRiwayatRentangLangsung()
 
         // Ringkasan di Beranda butuh jumlah dokumen & nilai terbaru.
@@ -507,6 +516,8 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
         akurasi: Double?,
         mock: Boolean,
         fotoBase64: String?,
+        kodeTitik: String? = null,
+        kodeApel: String? = null,
         offline: Boolean,
         selesai: (String) -> Unit
     ) {
@@ -522,7 +533,9 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
                 isMockSuspect = mock,
                 isOffline = offline,
                 deviceId = repo.perangkat,
-                fotoBase64 = fotoBase64
+                fotoBase64 = fotoBase64,
+                kodeTitik = kodeTitik,
+                kodeApel = kodeApel
             )
 
             if (offline) {
@@ -536,13 +549,13 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
                 runCatching { absensiHariIni = repo.absensiHariIni() }
                     .onSuccess { absensiHariIniOffline = false }
                 runCatching { konteksAbsensi = repo.konteksAbsensi() }
-                val aksi = if (hasilKirim.aksi == "checkout") "Check-out" else "Check-in"
-                val info = buildString {
-                    append("$aksi tercatat pukul ${hasilKirim.data.jam}")
-                    val jarak = hasilKirim.geofence.jarakM
-                    if (jarak != null) append(String.format(java.util.Locale.US, " (%.0f m dari titik dinas)", jarak))
-                }
-                selesai(info)
+                selesai(
+                    if (hasilKirim.aksi == "checkout") {
+                        "Terima kasih telah melaksanakan tugas hari ini."
+                    } else {
+                        "Selamat bertugas"
+                    }
+                )
             }
         }
     }
@@ -1009,6 +1022,70 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
         jalankan { muatPhLangsung() }
     }
 
+    /** Mulai pemantauan radius bila server menyatakan sesi strong point terbuka. */
+    private fun sesuaikanPelacakanStrongPoint() {
+        val konteks = konteksAbsensi ?: return
+        val terbuka = konteks.jadwalStrong.firstOrNull { it.sudahMasuk && !it.sudahPulang } ?: return
+        val sudahCheckoutLokal = antreanPh.any {
+            it.jadwalPhId == terbuka.jadwalPhId && it.jenis == "pulang"
+        }
+        if (sudahCheckoutLokal) {
+            PelacakStrongPoint.hentikan(getApplication())
+            return
+        }
+        PelacakStrongPoint.mulai(
+            getApplication(),
+            SesiPelacakan(
+                jadwalPhId = terbuka.jadwalPhId,
+                nama = terbuka.strongPointNama,
+                latitude = terbuka.latitude,
+                longitude = terbuka.longitude,
+                radiusM = terbuka.radiusM,
+                jamSelesai = terbuka.jamSelesai,
+                tanggal = konteks.tanggal,
+                sesi = terbuka.sesi
+            )
+        )
+    }
+
+    /** Sesi strong point untuk memulai pemantauan setelah check-in berhasil. */
+    private fun sesiPelacakan(jadwalId: String): SesiPelacakan? {
+        jadwalPh.firstOrNull { it.id == jadwalId }?.let { item ->
+            return SesiPelacakan(
+                jadwalPhId = item.id,
+                nama = item.strongPointNama,
+                latitude = item.latitude,
+                longitude = item.longitude,
+                radiusM = item.radiusM,
+                jamSelesai = item.jamSelesai,
+                tanggal = item.tanggal,
+                sesi = item.sesi
+            )
+        }
+        val konteks = konteksAbsensi ?: return null
+        val item = konteks.jadwalStrong.firstOrNull { it.jadwalPhId == jadwalId } ?: return null
+        return SesiPelacakan(
+            jadwalPhId = item.jadwalPhId,
+            nama = item.strongPointNama,
+            latitude = item.latitude,
+            longitude = item.longitude,
+            radiusM = item.radiusM,
+            jamSelesai = item.jamSelesai,
+            tanggal = konteks.tanggal,
+            sesi = item.sesi
+        )
+    }
+
+    private fun perbaruiPelacakanSetelahPh(jadwalId: String, jenis: String) {
+        if (jenis == "pulang") {
+            PelacakStrongPoint.hentikan(getApplication())
+            return
+        }
+        sesiPelacakan(jadwalId)?.let { sesi ->
+            PelacakStrongPoint.mulai(getApplication(), sesi)
+        }
+    }
+
     fun kirimAbsensiPh(
         clientUuid: String,
         jadwalId: String,
@@ -1043,18 +1120,25 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
                     repo.antreAbsensiPh(request)
                     antreanPh = repo.daftarAntreanPh()
                     Sinkronisasi.segera(getApplication())
-                    selesai(true, "Strong point disimpan di perangkat dan akan dikirim otomatis")
+                    perbaruiPelacakanSetelahPh(jadwalId, jenis)
+                    selesai(
+                        true,
+                        if (jenis == "pulang") {
+                            "Terima kasih telah melaksanakan tugas hari ini."
+                        } else {
+                            "Selamat bertugas"
+                        }
+                    )
                 } else {
                     val hasil = repo.kirimAbsensiPh(request)
                     runCatching { muatPhLangsung() }
-                    val jarak = hasil.jarakM
+                    perbaruiPelacakanSetelahPh(jadwalId, jenis)
                     selesai(
                         true,
-                        buildString {
-                            append("Strong point ${hasil.jenis} tercatat pukul ${hasil.jam}")
-                            if (jarak != null) {
-                                append(String.format(java.util.Locale.US, " (%.0f m dari strong point)", jarak))
-                            }
+                        if (hasil.jenis == "pulang") {
+                            "Terima kasih telah melaksanakan tugas hari ini."
+                        } else {
+                            "Selamat bertugas"
                         }
                     )
                 }

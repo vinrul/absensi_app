@@ -1489,6 +1489,7 @@ pub async fn create_absensi_ph(
             id: Uuid::new_v5(&Uuid::NAMESPACE_OID, format!("absensi-ph-{id}").as_bytes()),
             grup_id: jadwal.id,
             jadwal_ph_id: Some(jadwal.id),
+            titik_apel_id: None,
             client_uuid: Uuid::new_v5(
                 &Uuid::NAMESPACE_OID,
                 format!("absensi-ph-client-{id}").as_bytes(),

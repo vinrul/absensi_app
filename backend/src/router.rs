@@ -26,6 +26,7 @@ pub fn build(state: AppState) -> Router {
         .nest("/admin", routes::admin::routes())
         .nest("/personel", routes::personel::routes())
         .nest("/titik-dinas", routes::titik_dinas::routes())
+        .nest("/titik-apel", routes::titik_apel::routes())
         .nest("/ph", routes::ph::routes())
         .nest("/absensi", routes::absensi::routes())
         .nest("/lokasi", routes::lokasi::routes())

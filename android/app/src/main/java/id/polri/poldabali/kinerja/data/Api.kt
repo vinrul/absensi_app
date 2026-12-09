@@ -234,9 +234,9 @@ class Api(private val sesi: PenyimpananSesi) {
     }
 
     companion object {
-        /** Debug memakai emulator (10.0.2.2); release memakai server produksi. */
+        /** Debug memakai alamat build (default emulator 10.0.2.2); release produksi. */
         val ALAMAT_BAWAAN: String = if (BuildConfig.DEBUG) {
-            "http://10.0.2.2:8080/api/v1/"
+            BuildConfig.ALAMAT_DEBUG
         } else {
             "https://absensi.jagradewata.id/api/v1/"
         }

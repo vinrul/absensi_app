@@ -56,17 +56,20 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import id.polri.poldabali.kinerja.data.Absensi
 import id.polri.poldabali.kinerja.data.AbsensiPh
+import id.polri.poldabali.kinerja.data.ApiException
 import id.polri.poldabali.kinerja.data.JadwalPhSaya
 import id.polri.poldabali.kinerja.data.KonteksAbsensi
 import id.polri.poldabali.kinerja.data.KonteksStrong
 import id.polri.poldabali.kinerja.data.TitikDinas
 import id.polri.poldabali.kinerja.lokasi.Lokasi
 import id.polri.poldabali.kinerja.ui.theme.Warna
-import id.polri.poldabali.kinerja.util.Foto
 import id.polri.poldabali.kinerja.util.HasilSelfie
 import id.polri.poldabali.kinerja.util.Selfie
 import kotlinx.coroutines.launch
@@ -79,8 +82,28 @@ import java.util.UUID
 private const val HALAMAN_BERANDA = 0
 private const val HALAMAN_STATUS = 1
 private const val HALAMAN_LOKASI = 2
-private const val HALAMAN_FOTO = 3
-private const val HALAMAN_RIWAYAT = 4
+private const val HALAMAN_SCAN = 3
+private const val HALAMAN_FOTO = 4
+private const val HALAMAN_RIWAYAT = 5
+
+private const val PREFIX_QR_TITIK = "SIAPBALI:TITIK:"
+private const val PREFIX_QR_APEL = "SIAPBALI:APEL:"
+
+private data class QrAbsensi(val kode: String, val apel: Boolean)
+
+private fun qrAbsensiDari(isi: String?): QrAbsensi? {
+    val teks = isi?.trim()?.uppercase(Locale.US) ?: return null
+    val prefix = when {
+        teks.startsWith(PREFIX_QR_TITIK) -> PREFIX_QR_TITIK
+        teks.startsWith(PREFIX_QR_APEL) -> PREFIX_QR_APEL
+        else -> return null
+    }
+    val kode = teks.removePrefix(prefix)
+    if (kode.length != 12 || !kode.all { huruf -> huruf in '0'..'9' || huruf in 'A'..'F' }) {
+        return null
+    }
+    return QrAbsensi(kode = kode, apel = prefix == PREFIX_QR_APEL)
+}
 
 private data class OpsiStatus(
     val nilai: String,
@@ -140,11 +163,19 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
     var aplikasiMock by remember { mutableStateOf<String?>(null) }
     var mengambilLokasi by remember { mutableStateOf(false) }
 
-    var berkasFoto by remember { mutableStateOf<File?>(null) }
+    var kameraSelfieTerbuka by remember { mutableStateOf(false) }
     var fotoBase64 by remember { mutableStateOf<String?>(null) }
     var memprosesFoto by remember { mutableStateOf(false) }
     var galatFoto by remember { mutableStateOf<String?>(null) }
     var ukuranFotoKb by remember { mutableStateOf<Int?>(null) }
+
+    var kodeQr by remember { mutableStateOf<String?>(null) }
+    var galatQr by remember { mutableStateOf<String?>(null) }
+    var jenisQr by remember { mutableStateOf<String?>(null) }
+    var titikApelQrState by remember { mutableStateOf<TitikDinas?>(null) }
+    val titikApelQr = titikApelQrState
+    var apelKodeOffline by remember { mutableStateOf(false) }
+    var mencariApel by remember { mutableStateOf(false) }
 
     val bulanAwal = remember {
         val acuan = runCatching {
@@ -158,21 +189,64 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
     val hariIni = vm.absensiHariIni
     val muatKonteks = vm.memuatKonteksAbsensi
     val sesiTerpilih = vm.konteksAbsensi?.jadwalStrong?.firstOrNull { it.jadwalPhId == jadwalId }
-    val titikPeta = titikUntukPeta(vm, status, sesiTerpilih)
+    val titikPeta = titikUntukPeta(vm, status, sesiTerpilih, titikApelQr)
     val jarakStrong = if (lat != null && lng != null && sesiTerpilih != null) {
         jarakMeter(lat!!, lng!!, sesiTerpilih.latitude, sesiTerpilih.longitude)
     } else {
         null
     }
+    val jarakApel = if (lat != null && lng != null && titikApelQr != null) {
+        jarakMeter(lat!!, lng!!, titikApelQr.latitude, titikApelQr.longitude)
+    } else {
+        null
+    }
     val dalamRadiusKantor = vm.titikTerdekat?.terdekat?.dalamRadius == true
     val dalamRadiusStrong = jarakStrong != null && jarakStrong <= (sesiTerpilih?.radiusM ?: 0)
-    val dalamRadius = if (status == "ph") dalamRadiusStrong else dalamRadiusKantor
+    val dalamRadiusApel = jarakApel != null && jarakApel <= (titikApelQr?.radiusM ?: 0)
+    val dalamRadius = when {
+        status == "ph" -> dalamRadiusStrong
+        titikApelQr != null -> dalamRadiusApel
+        else -> dalamRadiusKantor
+    }
     val butuhRadius = status == "dinas_kantor" || status == "piket" || status == "ph"
     val butuhLokasi = status == null || status !in listOf("cuti", "izin", "sakit")
     val wajibSelfie = status != null && status !in listOf("cuti", "izin", "sakit")
-    val jarakTampil = if (status == "ph") jarakStrong else vm.titikTerdekat?.terdekat?.jarakM
-    val radiusTampil = if (status == "ph") sesiTerpilih?.radiusM else vm.titikTerdekat?.terdekat?.radiusM
-    val namaTitik = if (status == "ph") sesiTerpilih?.strongPointNama else titikPeta?.nama
+    val jarakTampil = when {
+        status == "ph" -> jarakStrong
+        titikApelQr != null -> jarakApel
+        else -> vm.titikTerdekat?.terdekat?.jarakM
+    }
+    val radiusTampil = when {
+        status == "ph" -> sesiTerpilih?.radiusM
+        titikApelQr != null -> titikApelQr.radiusM
+        else -> vm.titikTerdekat?.terdekat?.radiusM
+    }
+    val namaTitik = when {
+        status == "ph" -> sesiTerpilih?.strongPointNama
+        titikApelQr != null -> titikApelQr.nama
+        else -> titikPeta?.nama
+    }
+    val daftarTitikQr = vm.titikTerdekat?.titik.orEmpty()
+    val daftarKodeQr = daftarTitikQr.filter { !it.kode.isNullOrBlank() }
+    val idTitikTerdekat = vm.titikTerdekat?.terdekat?.titikId
+    val titikQrCocok = if (jenisQr == "titik") {
+        kodeQr?.let { kode ->
+            val kandidat = if (idTitikTerdekat != null) {
+                daftarKodeQr.filter { it.id == idTitikTerdekat }
+            } else {
+                daftarKodeQr
+            }
+            kandidat.firstOrNull { it.kode?.equals(kode, ignoreCase = true) == true }
+        }
+    } else {
+        null
+    }
+    val perluScan = status == "dinas_kantor"
+    val qrValid = when {
+        kodeQr == null -> false
+        jenisQr == "apel" -> titikApelQr != null || apelKodeOffline
+        else -> daftarKodeQr.isEmpty() || titikQrCocok != null
+    }
 
     fun punya(izin: String) =
         ContextCompat.checkSelfPermission(konteksApp, izin) == PackageManager.PERMISSION_GRANTED
@@ -221,47 +295,120 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
         }
     }
 
-    val ambilFoto = rememberLauncherForActivityResult(
-        ActivityResultContracts.TakePicture()
-    ) { sukses ->
-        val berkas = berkasFoto
-        if (sukses && berkas != null) {
-            memprosesFoto = true
-            galatFoto = null
-            skop.launch {
-                when (val hasil = Selfie.proses(konteksApp, berkas)) {
-                    is HasilSelfie.Berhasil -> {
-                        fotoBase64 = hasil.base64
-                        ukuranFotoKb = hasil.ukuranKb
-                    }
+    val opsiScan = remember {
+        ScanOptions().apply {
+            setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+            setPrompt("Pindai QR titik dinas atau titik apel")
+            setBeepEnabled(false)
+            setOrientationLocked(false)
+        }
+    }
 
-                    is HasilSelfie.Gagal -> {
-                        fotoBase64 = null
-                        ukuranFotoKb = null
-                        galatFoto = hasil.pesan
-                        vm.pesanGalat(hasil.pesan)
-                    }
+    val scanLauncher = rememberLauncherForActivityResult(ScanContract()) { hasil ->
+        val qr = qrAbsensiDari(hasil.contents)
+        if (qr == null) {
+            kodeQr = null
+            jenisQr = null
+            titikApelQrState = null
+            apelKodeOffline = false
+            galatQr = "QR tidak dikenali. Pindai QR resmi titik dinas atau titik apel SIAP Bali."
+            return@rememberLauncherForActivityResult
+        }
+        if (qr.apel && checkout) {
+            kodeQr = null
+            jenisQr = null
+            titikApelQrState = null
+            apelKodeOffline = false
+            galatQr = "QR titik apel hanya untuk check-in. Check-out dilakukan di titik dinas."
+            return@rememberLauncherForActivityResult
+        }
+        kodeQr = qr.kode
+        jenisQr = if (qr.apel) "apel" else "titik"
+        titikApelQrState = null
+        apelKodeOffline = false
+        galatQr = null
+        if (!qr.apel) {
+            vm.pesanSukses("QR titik dinas terbaca. Validasi titik dicek saat lokasi diambil.")
+            return@rememberLauncherForActivityResult
+        }
+        skop.launch {
+            mencariApel = true
+            try {
+                val titik = vm.cariTitikApel(qr.kode)
+                titikApelQrState = TitikDinas(
+                    id = titik.id,
+                    nama = titik.nama,
+                    latitude = titik.latitude,
+                    longitude = titik.longitude,
+                    radiusM = titik.radiusM,
+                    isActive = titik.isActive,
+                    kode = titik.kode
+                )
+                vm.pesanSukses("QR titik apel ${titik.nama} terbaca.")
+            } catch (galat: ApiException) {
+                if (galat.status == 0) {
+                    apelKodeOffline = true
+                    vm.pesanSukses("QR titik apel terbaca. Titik akan divalidasi server saat terhubung.")
+                } else {
+                    kodeQr = null
+                    jenisQr = null
+                    titikApelQrState = null
+                    galatQr = galat.message ?: "QR titik apel tidak dapat diverifikasi."
                 }
-                memprosesFoto = false
+            } catch (galat: Exception) {
+                kodeQr = null
+                jenisQr = null
+                titikApelQrState = null
+                galatQr = galat.message ?: "QR titik apel tidak dapat diverifikasi."
+            } finally {
+                mencariApel = false
             }
         }
     }
 
-    fun bukaKamera() {
-        val berkas = Foto.berkasSementara(File(konteksApp.cacheDir, "absensi"))
-        berkasFoto = berkas
-        val uri = FileProvider.getUriForFile(
-            konteksApp,
-            "${konteksApp.packageName}.fileprovider",
-            berkas
-        )
-        ambilFoto.launch(uri)
+    val mintaKameraScan = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { diberikan ->
+        if (diberikan) {
+            scanLauncher.launch(opsiScan)
+        } else {
+            vm.pesanGalat("Izin kamera diperlukan untuk memindai QR titik dinas")
+        }
+    }
+
+    fun bukaScan() {
+        if (punya(Manifest.permission.CAMERA)) {
+            scanLauncher.launch(opsiScan)
+        } else {
+            mintaKameraScan.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    fun prosesSelfie(berkas: File) {
+        memprosesFoto = true
+        galatFoto = null
+        skop.launch {
+            when (val hasil = Selfie.proses(konteksApp, berkas)) {
+                is HasilSelfie.Berhasil -> {
+                    fotoBase64 = hasil.base64
+                    ukuranFotoKb = hasil.ukuranKb
+                }
+
+                is HasilSelfie.Gagal -> {
+                    fotoBase64 = null
+                    ukuranFotoKb = null
+                    galatFoto = hasil.pesan
+                    vm.pesanGalat(hasil.pesan)
+                }
+            }
+            memprosesFoto = false
+        }
     }
 
     val mintaKamera = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { diberikan ->
-        if (diberikan) bukaKamera()
+        if (diberikan) kameraSelfieTerbuka = true
         else vm.pesanGalat("Izin kamera diperlukan untuk mengambil selfie absensi")
     }
 
@@ -273,10 +420,16 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
         jadwalId = null
         checkout = false
         fotoBase64 = null
-        berkasFoto = null
+        kameraSelfieTerbuka = false
         memprosesFoto = false
         galatFoto = null
         ukuranFotoKb = null
+        kodeQr = null
+        galatQr = null
+        jenisQr = null
+        titikApelQrState = null
+        apelKodeOffline = false
+        mencariApel = false
         halaman = HALAMAN_BERANDA
     }
 
@@ -288,6 +441,8 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
 
     fun mulai() {
         vm.bersihkanPesan()
+        kodeQr = null
+        galatQr = null
         vm.muatKonteksAbsensi()
         val k = vm.konteksAbsensi
         if (k == null) {
@@ -303,8 +458,14 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
             jenis = "pulang"
             status = k.statusTerkunci
             jadwalId = null
-            halaman = HALAMAN_LOKASI
-            if (lat == null) mintaAtauAmbilLokasi()
+            kodeQr = null
+            galatQr = null
+            jenisQr = null
+            titikApelQrState = null
+            apelKodeOffline = false
+            mencariApel = false
+            halaman = if (k.statusTerkunci == "dinas_kantor") HALAMAN_SCAN else HALAMAN_LOKASI
+            if (halaman == HALAMAN_LOKASI && lat == null) mintaAtauAmbilLokasi()
             return
         }
 
@@ -346,6 +507,12 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
         status = nilai
         checkout = false
         jenis = "masuk"
+        kodeQr = null
+        galatQr = null
+        jenisQr = null
+        titikApelQrState = null
+        apelKodeOffline = false
+        mencariApel = false
         jadwalId = if (nilai == "ph") {
             vm.konteksAbsensi?.jadwalStrong?.firstOrNull { it.bisaMasuk }?.jadwalPhId
         } else {
@@ -355,8 +522,8 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
             vm.pesanGalat("Tidak ada sesi strong point yang bisa check-in sekarang.")
             return
         }
-        halaman = HALAMAN_LOKASI
-        if (lat == null) mintaAtauAmbilLokasi()
+        halaman = if (nilai == "dinas_kantor") HALAMAN_SCAN else HALAMAN_LOKASI
+        if (halaman == HALAMAN_LOKASI && lat == null) mintaAtauAmbilLokasi()
     }
 
     LaunchedEffect(Unit) {
@@ -596,10 +763,10 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
             HALAMAN_LOKASI -> {
                 BarisKembali("Validasi Lokasi (GPS)") {
                     vm.bersihkanPesan()
-                    halaman = if (checkout || vm.konteksAbsensi?.aksi == "checkout") {
-                        HALAMAN_BERANDA
-                    } else {
-                        HALAMAN_STATUS
+                    halaman = when {
+                        perluScan -> HALAMAN_SCAN
+                        checkout || vm.konteksAbsensi?.aksi == "checkout" -> HALAMAN_BERANDA
+                        else -> HALAMAN_STATUS
                     }
                 }
 
@@ -632,6 +799,10 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
                         }
                     }
 
+                    galatQr?.let {
+                        Spacer(Modifier.height(8.dp))
+                        KotakPesan(it, JenisPesan.Galat)
+                    }
                     Spacer(Modifier.height(8.dp))
                     TombolKedua(
                         teks = if (lat == null) "Ambil Lokasi" else "Perbarui Lokasi",
@@ -708,6 +879,12 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
                             if (status == "ph" && sesiTerpilih != null) {
                                 BarisInfo("Sesi", labelSesi(sesiTerpilih))
                             }
+                            if (perluScan) {
+                                BarisInfo("QR Titik", kodeQr ?: "Belum dipindai")
+                                if (titikApelQr != null) {
+                                    BarisInfo("Titik Apel", titikApelQr.nama)
+                                }
+                            }
                             BarisInfo(
                                 "Koordinat Anda",
                                 if (lat != null && lng != null) {
@@ -744,6 +921,13 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
                             JenisPesan.Info
                         )
                     }
+                    if (perluScan && kodeQr != null && jenisQr == "titik" && !qrValid && daftarKodeQr.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        KotakPesan(
+                            "QR yang dipindai bukan untuk titik dinas terdekat. Kembali lalu pindai QR yang terpasang di titik ini.",
+                            JenisPesan.Galat
+                        )
+                    }
                 } else {
                     KotakPesan(
                         "Ambil lokasi terlebih dahulu untuk melanjutkan absensi.",
@@ -754,11 +938,86 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
                 val bolehLanjut = !mengambilLokasi &&
                         (lat != null || !butuhLokasi) &&
                         (!butuhRadius || dalamRadius || vm.absensiHariIniOffline) &&
+                        (!perluScan || qrValid) &&
                         !(status == "ph" && jadwalId == null)
                 TombolUtama(
                     teks = "Lanjut ke Selfie",
                     aktif = bolehLanjut,
-                    onClick = { halaman = HALAMAN_FOTO }
+                    onClick = {
+                        halaman = HALAMAN_FOTO
+                    }
+                )
+            }
+
+            HALAMAN_SCAN -> {
+                BarisKembali(if (checkout) "Scan QR Check-out" else "Scan QR Check-in") {
+                    vm.bersihkanPesan()
+                    halaman = if (checkout) HALAMAN_BERANDA else HALAMAN_STATUS
+                }
+
+                Kartu {
+                    JudulBagian(
+                        if (checkout) "Scan QR Titik Dinas" else "Scan QR Titik Dinas / Apel",
+                        "Scan hanya untuk status Dinas Kantor"
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        if (checkout) {
+                            "Pindai QR yang terpasang di titik dinas. Check-out tidak dapat memakai QR titik apel."
+                        } else {
+                            "Pindai QR titik dinas, atau QR titik apel bila Anda melaksanakan apel. Lokasi GPS diambil setelah QR terbaca."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Warna.TeksLembut
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    BarisInfo("Kode QR", kodeQr ?: "Belum dipindai")
+                    if (titikApelQr != null) {
+                        BarisInfo("Titik Apel", titikApelQr.nama)
+                        BarisInfo("Radius Apel", "${titikApelQr.radiusM} meter")
+                    } else if (apelKodeOffline) {
+                        BarisInfo("Titik Apel", "Terverifikasi saat terhubung")
+                    }
+                    if (titikQrCocok != null) {
+                        BarisInfo("Titik QR", titikQrCocok.nama)
+                    }
+                    if (kodeQr != null && jenisQr == "titik" && daftarKodeQr.isEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        KotakPesan(
+                            "Daftar kode titik belum tersedia. QR akan divalidasi server saat absensi terkirim.",
+                            JenisPesan.Info
+                        )
+                    }
+                    galatQr?.let {
+                        Spacer(Modifier.height(8.dp))
+                        KotakPesan(it, JenisPesan.Galat)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    TombolKedua(
+                        teks = if (kodeQr == null) "Buka Kamera Scan" else "Scan Ulang",
+                        aktif = !mencariApel,
+                        onClick = { bukaScan() }
+                    )
+                    if (mencariApel) {
+                        Spacer(Modifier.height(8.dp))
+                        KotakPesan("Memeriksa QR titik apel…", JenisPesan.Info)
+                    }
+                    if (kodeQr == null && !mencariApel) {
+                        Spacer(Modifier.height(8.dp))
+                        KotakPesan(
+                            "Scan QR terlebih dahulu untuk melanjutkan.",
+                            JenisPesan.Info
+                        )
+                    }
+                }
+
+                TombolUtama(
+                    teks = "Lanjut ke Lokasi",
+                    aktif = kodeQr != null && !mencariApel,
+                    onClick = {
+                        halaman = HALAMAN_LOKASI
+                        if (lat == null) mintaAtauAmbilLokasi()
+                    }
                 )
             }
 
@@ -781,6 +1040,12 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
                         BarisInfo("Titik", sesiTerpilih.strongPointNama)
                     } else if (namaTitik != null) {
                         BarisInfo("Titik", namaTitik)
+                    }
+                    if (perluScan) {
+                        BarisInfo("QR Titik", kodeQr ?: "Belum dipindai")
+                        if (titikApelQr != null) {
+                            BarisInfo("Titik Apel", titikApelQr.nama)
+                        }
                     }
                     BarisInfo(
                         "Lokasi",
@@ -824,7 +1089,7 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
                         },
                         aktif = !memprosesFoto,
                         onClick = {
-                            if (punya(Manifest.permission.CAMERA)) bukaKamera()
+                            if (punya(Manifest.permission.CAMERA)) kameraSelfieTerbuka = true
                             else mintaKamera.launch(Manifest.permission.CAMERA)
                         }
                     )
@@ -832,9 +1097,9 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
                     KotakPesan(
                         if (wajibSelfie) {
                             "Selfie wajib untuk Dinas Kantor, Dinas Luar, Piket, Operasi, dan PH. " +
-                                    "Gunakan kamera depan dan pastikan wajah terlihat jelas."
+                                    "Kamera depan terbuka otomatis; tombol foto aktif setelah wajah terdeteksi."
                         } else {
-                            "Selfie opsional. Gunakan kamera depan dan pastikan wajah terlihat jelas."
+                            "Selfie opsional. Kamera depan terbuka otomatis; tombol foto aktif setelah wajah terdeteksi."
                         },
                         JenisPesan.Info
                     )
@@ -868,6 +1133,7 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
                         (checkout || status != "ph" || jadwalId != null) &&
                         (lat != null || !butuhLokasi) &&
                         (!butuhRadius || dalamRadius || vm.absensiHariIniOffline) &&
+                        (!perluScan || qrValid) &&
                         (!wajibSelfie || fotoBase64 != null) &&
                         !memprosesFoto &&
                         !vm.sedangMemproses
@@ -913,6 +1179,8 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
                                 akurasi = akurasi,
                                 mock = mock,
                                 fotoBase64 = fotoBase64,
+                                kodeTitik = if (jenisQr == "apel") null else kodeQr,
+                                kodeApel = if (jenisQr == "apel") kodeQr else null,
                                 offline = offline
                             ) { info ->
                                 vm.pesanSukses(info)
@@ -1126,6 +1394,24 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
             }
         }
     }
+
+    if (kameraSelfieTerbuka) {
+        Dialog(
+            onDismissRequest = { if (!memprosesFoto) kameraSelfieTerbuka = false },
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false
+            )
+        ) {
+            KameraSelfieScreen(
+                onBatal = { kameraSelfieTerbuka = false },
+                onHasil = { berkas ->
+                    kameraSelfieTerbuka = false
+                    prosesSelfie(berkas)
+                }
+            )
+        }
+    }
 }
 
 private fun rentangIndo(dari: String, sampai: String): String =
@@ -1158,7 +1444,11 @@ private fun riwayatHarian(
             .groupBy { it.statusKehadiran }
             .map { (kode, daftar) ->
                 StatusRiwayat(
-                    label = labelStatusKehadiran(kode),
+                    label = if (daftar.any { it.viaApel }) {
+                        "Dinas Kantor (Apel)"
+                    } else {
+                        labelStatusKehadiran(kode)
+                    },
                     masuk = daftar.filter { it.jenis == "masuk" }.map { it.jam }.distinct().sorted(),
                     pulang = daftar.filter { it.jenis == "pulang" }.map { it.jam }.distinct().sorted()
                 )
@@ -1198,7 +1488,8 @@ private fun ringkasanKonteks(konteks: KonteksAbsensi?, memuat: Boolean): String 
         "Sesi strong point berikutnya siap check-in"
 
     konteks.strongTerbuka -> "Sesi strong point belum check-out"
-    konteks.adaJadwalStrong -> "Hari ini ada jadwal strong point"
+    konteks.adaJadwalStrongPagi -> "Hari ini ada jadwal strong point pagi"
+    konteks.adaJadwalStrong -> "Ada jadwal strong point sore; Dinas Kantor/Apel tetap bisa pagi"
     else -> "Siap check-in"
 }
 
@@ -1206,7 +1497,7 @@ private fun opsiAktif(nilai: String, konteks: KonteksAbsensi?): Boolean {
     if (konteks == null) return nilai != "ph"
     if (konteks.aksi == "selesai") return false
     return when (nilai) {
-        "dinas_kantor" -> !konteks.adaJadwalStrong && dalamJamKantor(konteks)
+        "dinas_kantor" -> !konteks.adaJadwalStrongPagi && dalamJamKantor(konteks)
         "ph" -> konteks.jadwalStrong.any { it.bisaMasuk }
         else -> true
     }
@@ -1217,7 +1508,7 @@ private fun alasanTidakAktif(nilai: String, konteks: KonteksAbsensi?): String? {
     if (konteks.aksi == "selesai") return "Absensi hari ini sudah lengkap"
     return when (nilai) {
         "dinas_kantor" -> when {
-            konteks.adaJadwalStrong -> "Hari ini wajib strong point"
+            konteks.adaJadwalStrongPagi -> "Hari ini wajib strong point pagi"
             !dalamJamKantor(konteks) -> "Di luar jam ${konteks.bukaKantor}–${konteks.tutupKantor}"
             else -> null
         }
@@ -1233,8 +1524,10 @@ private fun dalamJamKantor(konteks: KonteksAbsensi): Boolean =
 private fun titikUntukPeta(
     vm: KinerjaViewModel,
     status: String?,
-    sesi: KonteksStrong?
+    sesi: KonteksStrong?,
+    apel: TitikDinas?
 ): TitikDinas? {
+    if (status == "dinas_kantor" && apel != null) return apel
     if (status == "ph" && sesi != null) {
         return TitikDinas(
             id = sesi.jadwalPhId,

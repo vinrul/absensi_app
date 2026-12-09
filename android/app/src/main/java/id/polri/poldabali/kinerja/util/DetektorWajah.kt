@@ -18,6 +18,14 @@ import com.google.mediapipe.tasks.vision.facedetector.FaceDetector
 object DetektorWajah {
 
     private const val NAMA_MODEL = "blaze_face_short_range.tflite"
+    private const val SKOR_MINIMAL = 0.6f
+
+    /** Ringkasan satu deteksi wajah dari MediaPipe. */
+    data class Wajah(
+        val kotak: RectF,
+        val skor: Float,
+        val jumlahKeypoint: Int
+    )
 
     @Volatile
     private var detektor: FaceDetector? = null
@@ -39,17 +47,30 @@ object DetektorWajah {
     }
 
     /**
-     * Mengembalikan kotak wajah terbesar pada foto, atau `null` bila tidak ada
-     * wajah yang terdeteksi. Pemanggilan diserialkan karena MediaPipe IMAGE
-     * mode tidak dirancang untuk dipanggil bersamaan.
+     * Mengembalikan wajah terbesar beserta skor dan jumlah keypoint. Keypoint
+     * membantu menolak pola tekstur yang menyerupai wajah (mis. plafon/ubin).
+     * Pemanggilan diserialkan karena MediaPipe IMAGE mode tidak dirancang untuk
+     * dipanggil bersamaan.
      */
     @Synchronized
-    fun kotakTerbesar(konteks: Context, bitmap: Bitmap): RectF? {
+    fun wajahTerbesar(konteks: Context, bitmap: Bitmap): Wajah? {
         val gambar = BitmapImageBuilder(bitmap).build()
         return ambil(konteks)
             .detect(gambar)
             .detections()
-            .map { it.boundingBox() }
-            .maxByOrNull { it.width() * it.height() }
+            .map { deteksi ->
+                Wajah(
+                    kotak = deteksi.boundingBox(),
+                    skor = deteksi.categories().maxOfOrNull { it.score() } ?: 0f,
+                    jumlahKeypoint = deteksi.keypoints().map { it.size }.orElse(0)
+                )
+            }
+            .maxByOrNull { it.kotak.width() * it.kotak.height() }
     }
+
+    /** Kotak wajah terbesar yang lolos ambang skor, atau `null`. */
+    fun kotakTerbesar(konteks: Context, bitmap: Bitmap): RectF? =
+        wajahTerbesar(konteks, bitmap)
+            ?.takeIf { it.skor >= SKOR_MINIMAL }
+            ?.kotak
 }

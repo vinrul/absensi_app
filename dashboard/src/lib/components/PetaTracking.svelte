@@ -57,7 +57,11 @@
 		});
 	}
 
-	function warnaMarker(nilai: string | null) {
+	function warnaMarker(row: LokasiTerakhir) {
+		if (row.strong_point_id) {
+			return row.dalam_radius === false ? '#dc2626' : '#0f766e';
+		}
+		const nilai = row.captured_at;
 		if (!nilai) return '#94a3b8';
 		const menit = (Date.now() - new Date(nilai).getTime()) / 60_000;
 		if (menit <= 120) return '#059669';
@@ -77,6 +81,21 @@
 		if (row.is_mock_suspect) {
 			bagian.push('<span style="color:#b45309;font-weight:600">Lokasi tiruan terdeteksi</span>');
 		}
+		if (row.strong_point_id) {
+			bagian.push(
+				`<span style="color:#0f766e;font-weight:600">Strong point: ${esc(row.strong_point_nama ?? '-')}</span>`
+			);
+			if (row.jarak_m !== null) {
+				bagian.push(
+					`Jarak: ${Math.round(row.jarak_m)} m (radius ${row.radius_m ?? '-'} m)`
+				);
+			}
+			bagian.push(
+				row.dalam_radius === false
+					? '<span style="color:#b91c1c;font-weight:600">Di luar radius</span>'
+					: '<span style="color:#047857;font-weight:600">Di dalam radius</span>'
+			);
+		}
 		return `<div style="min-width:210px;font-size:12px;line-height:1.55">${bagian.join('<br>')}</div>`;
 	}
 
@@ -85,19 +104,55 @@
 		grup.clearLayers();
 
 		const batas: [number, number][] = [];
+		const titikStrong = new Map<
+			string,
+			{ lat: number; lng: number; radius: number; nama: string }
+		>();
 		for (const row of berkoordinat) {
 			const posisi: [number, number] = [row.latitude!, row.longitude!];
 			batas.push(posisi);
+			if (
+				row.strong_point_id &&
+				row.strong_point_latitude !== null &&
+				row.strong_point_longitude !== null
+			) {
+				titikStrong.set(row.strong_point_id, {
+					lat: row.strong_point_latitude,
+					lng: row.strong_point_longitude,
+					radius: row.radius_m ?? 20,
+					nama: row.strong_point_nama ?? 'Strong point'
+				});
+			}
 			L.circleMarker(posisi, {
 				radius: 9,
 				color: '#ffffff',
 				weight: 2,
-				fillColor: warnaMarker(row.captured_at),
+				fillColor: warnaMarker(row),
 				fillOpacity: 0.95
 			})
-				.bindTooltip(`${esc(row.nama)} · ${esc(waktuLengkap(row.captured_at))}`)
+				.bindTooltip(
+					`${esc(row.nama)}${
+						row.strong_point_id
+							? ` · ${row.dalam_radius === false ? 'di luar radius' : 'strong point'}`
+							: ''
+					} · ${esc(waktuLengkap(row.captured_at))}`
+				)
 				.bindPopup(popup(row))
 				.addTo(grup);
+		}
+
+		for (const titik of titikStrong.values()) {
+			L.circle([titik.lat, titik.lng], {
+				radius: titik.radius,
+				color: '#0f766e',
+				weight: 1,
+				dashArray: '4 4',
+				fillColor: '#0f766e',
+				fillOpacity: 0.06
+			})
+				.bindTooltip(`${esc(titik.nama)} · radius ${titik.radius} m`)
+				.addTo(grup);
+			batas.push([titik.lat, titik.lng]);
 		}
 
 		if (batas.length > 0) {
@@ -154,10 +209,12 @@
 	<div
 		class="pointer-events-none absolute bottom-3 left-3 z-[400] rounded-lg bg-white/95 px-3 py-2 text-[11px] text-ink-600 shadow ring-1 ring-black/5"
 	>
-		<div class="flex items-center gap-2">
+		<div class="flex flex-wrap items-center gap-2">
 			<span class="inline-block size-2.5 rounded-full bg-emerald-600"></span> ≤ 2 jam
 			<span class="ml-2 inline-block size-2.5 rounded-full bg-amber-600"></span> ≤ 24 jam
 			<span class="ml-2 inline-block size-2.5 rounded-full bg-slate-400"></span> lebih lama
+			<span class="ml-2 inline-block size-2.5 rounded-full bg-teal-700"></span> dalam radius
+			<span class="ml-2 inline-block size-2.5 rounded-full bg-red-600"></span> di luar radius
 		</div>
 	</div>
 

@@ -20,5 +20,6 @@ pub mod personel;
 pub mod ph;
 pub mod rencana;
 pub mod satker;
+pub mod titik_apel;
 pub mod titik_dinas;
 pub mod waktu;

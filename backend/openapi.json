@@ -192,7 +192,9 @@
           "is_mock_suspect": { "type": "boolean" },
           "is_offline": { "type": "boolean" },
           "device_id": { "type": "string", "nullable": true },
-          "foto_base64": { "type": "string", "nullable": true, "description": "JPEG/PNG base64 hasil selfie terkompresi (maks 5 MB). Wajib untuk status dinas_kantor, dinas_luar, piket, operasi, dan ph." }
+          "foto_base64": { "type": "string", "nullable": true, "description": "JPEG/PNG base64 hasil selfie terkompresi (maks 5 MB). Wajib untuk status dinas_kantor, dinas_luar, piket, operasi, dan ph." },
+          "kode_titik": { "type": "string", "nullable": true, "description": "Kode QR titik dinas (12 hex). Dipakai untuk status dinas_kantor; server menolak kode yang tidak cocok dengan titik terdekat." },
+          "kode_apel": { "type": "string", "nullable": true, "description": "Kode QR titik apel (12 hex) khusus check-in dinas_kantor. Check-out wajib di titik dinas." }
         },
         "required": ["client_uuid", "jenis", "status_kehadiran", "captured_at"]
       },
@@ -222,7 +224,16 @@
           "akurasi_m": { "type": "number", "nullable": true },
           "captured_at": { "type": "string", "format": "date-time", "nullable": true },
           "diterima_at": { "type": "string", "format": "date-time", "nullable": true },
-          "is_mock_suspect": { "type": "boolean" }
+          "is_mock_suspect": { "type": "boolean" },
+          "jadwal_ph_id": { "type": "string", "format": "uuid", "nullable": true },
+          "strong_point_id": { "type": "string", "format": "uuid", "nullable": true },
+          "strong_point_nama": { "type": "string", "nullable": true },
+          "sesi": { "type": "string", "nullable": true },
+          "strong_point_latitude": { "type": "number", "nullable": true },
+          "strong_point_longitude": { "type": "number", "nullable": true },
+          "radius_m": { "type": "integer", "nullable": true },
+          "jarak_m": { "type": "number", "nullable": true, "description": "Jarak lokasi terakhir ke titik strong point (meter)" },
+          "dalam_radius": { "type": "boolean", "nullable": true, "description": "Status radius strong point saat ini" }
         }
       },
       "RencanaRequest": {
@@ -325,6 +336,8 @@
           "ph_hadir": { "type": "boolean" },
           "jadwal_strong": { "type": "boolean" },
           "ph_absen": { "type": "boolean" },
+          "via_apel": { "type": "boolean" },
+          "titik_apel_nama": { "type": "string", "nullable": true },
           "sesi_strong": {
             "type": "array",
             "items": { "$ref": "#/components/schemas/AbsensiMatriksSesiStrong" }
@@ -932,12 +945,45 @@
       }
     },
     "/titik-dinas": {
-      "get": { "tags": ["master"], "summary": "Daftar titik dinas", "parameters": [{ "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" } }], "responses": { "200": { "description": "Daftar titik" } } },
+      "get": { "tags": ["master"], "summary": "Daftar titik dinas (termasuk kode QR)", "parameters": [{ "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" } }], "responses": { "200": { "description": "Daftar titik; setiap item memuat `kode` 12 karakter untuk kartu QR" } } },
       "post": { "tags": ["master"], "summary": "Tambah titik dinas (admin/atasan dalam cakupan; radius hanya admin global/Polda)", "responses": { "200": { "description": "Titik dibuat" }, "403": { "description": "Role tidak berhak atau radius bukan bawaan 20 m" } } }
     },
     "/titik-dinas/{id}": {
       "patch": { "tags": ["master"], "summary": "Ubah titik dinas; perubahan radius hanya admin global/Polda", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }], "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "properties": { "nama": { "type": "string" }, "jenis": { "type": "string", "enum": ["kantor", "luar"] }, "latitude": { "type": "number" }, "longitude": { "type": "number" }, "radius_m": { "type": "integer", "minimum": 10, "maximum": 5000, "description": "Hanya admin_sistem/admin_polda yang boleh mengubah radius; default 20" }, "is_active": { "type": "boolean" } } } } } }, "responses": { "200": { "description": "Diperbarui" }, "403": { "description": "Perubahan radius di luar admin global/Polda" } } },
       "delete": { "tags": ["master"], "summary": "Hapus titik dinas", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }], "responses": { "200": { "description": "Dihapus" } } }
+    },
+    "/titik-apel": {
+      "get": { "tags": ["master"], "summary": "Daftar titik apel global (superuser, admin Polda, admin Polres)", "responses": { "200": { "description": "Daftar titik apel; setiap item memuat `kode` 12 karakter untuk kartu QR" }, "403": { "description": "Role tidak berhak" } } },
+      "post": {
+        "tags": ["master"],
+        "summary": "Tambah titik apel global (superuser, admin Polda, admin Polres)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "nama": { "type": "string" },
+                  "latitude": { "type": "number" },
+                  "longitude": { "type": "number" },
+                  "radius_m": { "type": "integer", "minimum": 10, "maximum": 5000, "description": "Default 20" },
+                  "is_active": { "type": "boolean" }
+                },
+                "required": ["nama", "latitude", "longitude"]
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Titik apel dibuat" }, "403": { "description": "Role tidak berhak" } }
+      }
+    },
+    "/titik-apel/{id}": {
+      "patch": { "tags": ["master"], "summary": "Ubah titik apel global", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }], "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "properties": { "nama": { "type": "string" }, "latitude": { "type": "number" }, "longitude": { "type": "number" }, "radius_m": { "type": "integer", "minimum": 10, "maximum": 5000 }, "is_active": { "type": "boolean" } } } } } }, "responses": { "200": { "description": "Diperbarui" }, "403": { "description": "Role tidak berhak" }, "404": { "description": "Tidak ditemukan" } } },
+      "delete": { "tags": ["master"], "summary": "Hapus titik apel global (soft delete)", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }], "responses": { "200": { "description": "Dihapus" }, "403": { "description": "Role tidak berhak" }, "404": { "description": "Tidak ditemukan" } } }
+    },
+    "/titik-apel/kode/{kode}": {
+      "get": { "tags": ["absensi"], "summary": "Cari titik apel dari kode QR (semua pengguna terautentikasi)", "parameters": [{ "name": "kode", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Titik apel aktif" }, "404": { "description": "Tidak ditemukan" } } }
     },
     "/ph/strong-point": {
       "get": { "tags": ["ph"], "summary": "Daftar strong point dalam cakupan satker", "responses": { "200": { "description": "Daftar strong point" } } },
@@ -1306,7 +1352,7 @@
       "post": {
         "tags": ["absensi"],
         "summary": "Catat absensi check-in/check-out",
-          "description": "Idempoten terhadap client_uuid. Server menentukan check-in atau check-out: bila ada catatan terbuka hari ini, permintaan menjadi check-out tanpa perlu status baru; piket/operasi lintas hari dapat check-out sampai 24 jam + 1 jam. Dinas Kantor memakai jendela jam masuk − 30 menit s.d. jam pulang, strong point memakai jadwalnya, dan Dinas Kantor ditolak bila hari itu ada jadwal strong point. Menolak (422) bila di luar radius titik dinas untuk status yang membutuhkan radius. Bila server memakai `APP__MOCK_LOCATION_POLICY=reject`, permintaan dengan `is_mock_suspect=true` ditolak 422; policy `flag` menyimpan data dengan `perlu_verifikasi=true`.",
+          "description": "Idempoten terhadap client_uuid. Server menentukan check-in atau check-out: bila ada catatan terbuka hari ini, permintaan menjadi check-out tanpa perlu status baru; piket/operasi lintas hari dapat check-out sampai 24 jam + 1 jam. Dinas Kantor memakai jendela jam masuk − 30 menit s.d. jam pulang, strong point memakai jadwalnya, dan Dinas Kantor ditolak bila hari itu ada jadwal strong point pagi (PH sore tetap memperbolehkan Dinas Kantor/Apel pada pagi hari). `kode_apel` menandai check-in via titik apel global (radius titik apel); check-out wajib di titik dinas dan QR apel ditolak. Absensi via apel tetap berstatus `dinas_kantor` dengan `via_apel=true`. Menolak (422) bila di luar radius titik dinas untuk status yang membutuhkan radius. Bila server memakai `APP__MOCK_LOCATION_POLICY=reject`, permintaan dengan `is_mock_suspect=true` ditolak 422; policy `flag` menyimpan data dengan `perlu_verifikasi=true`.",
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AbsensiRequest" } } } },
         "responses": {
           "200": { "description": "Tercatat; field `aksi` bernilai `checkin`, `checkout`, atau `ulang`" },
@@ -2019,9 +2065,10 @@
     "/lokasi": {
       "post": {
         "tags": ["absensi"],
-        "summary": "Kirim titik lokasi berkala dari Android (maksimal 1 titik per jam)",
+        "summary": "Kirim titik lokasi dari Android (1/jam, atau tiap ±30 detik saat strong point)",
+        "description": "Tracking biasa dibatasi satu titik per jam. Selama sesi strong point terbuka, aplikasi Android mengirim titik tiap ±30 detik agar dashboard dapat memantau posisi dan radius secara realtime. Server menolak tracking kantor setelah pukul 17:00 WITA, tetapi sesi strong point tetap diterima sampai 30 menit setelah jam selesai.",
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LokasiRequest" } } } },
-        "responses": { "200": { "description": "Lokasi tersimpan atau sudah tercatat" }, "403": { "description": "Hanya akun personel" } }
+        "responses": { "200": { "description": "Lokasi tersimpan atau sudah tercatat. Bila sesi strong point terbuka, respons memuat `strong_point` berisi jarak dan status radius." }, "403": { "description": "Hanya akun personel" } }
       }
     },
     "/lokasi/terakhir": {

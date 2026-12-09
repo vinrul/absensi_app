@@ -8,12 +8,13 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::auth::extractor::AuthUser;
-use crate::domain::enums::AppRole;
+use crate::domain::enums::{AppRole, TitikDinasJenis};
 use crate::error::{AppError, AppResult};
 use crate::repo::absensi;
 use crate::repo::lokasi::{self, LokasiBaru, LokasiTerakhirRow};
 use crate::repo::personel;
 use crate::repo::ph;
+use crate::service::geofence;
 use crate::service::waktu;
 use crate::state::AppState;
 
@@ -32,7 +33,11 @@ pub struct LokasiRequest {
     pub is_mock_suspect: Option<bool>,
 }
 
-/// Titik lokasi berkala dari aplikasi Android (maksimal satu titik per jam).
+/// Titik lokasi dari aplikasi Android.
+///
+/// Tracking berkala biasa dibatasi satu titik per jam. Saat personel strong
+/// point, aplikasi mengirim titik tiap ±30 detik agar dashboard dapat memantau
+/// posisi dan status radius secara realtime.
 pub async fn simpan(
     State(state): State<AppState>,
     user: AuthUser,
@@ -60,32 +65,56 @@ pub async fn simpan(
         })
         .unwrap_or(sekarang);
 
-    // Tracking hanya saat bertugas sampai pukul 17:00 WITA.
     let lokal = waktu::ke_wita(sekarang);
-    if lokal.time() >= NaiveTime::from_hms_opt(17, 0, 0).expect("jam valid") {
+    let hari_ini = lokal.date_naive();
+    let sesi_ph = ph::sesi_ph_aktif(&state.pool, personel.id, hari_ini).await?;
+
+    // Tracking kantor hanya aktif sampai pukul 17:00 WITA. Sesi strong point
+    // sore dapat berjalan lebih lama, jadi batasnya memakai jam selesai sesi.
+    if sesi_ph.is_none() && lokal.time() >= NaiveTime::from_hms_opt(17, 0, 0).expect("jam valid") {
         return Err(AppError::Unprocessable(
             "Tracking lokasi hanya aktif sampai pukul 17:00 WITA".into(),
         ));
     }
-    let hari_ini = lokal.date_naive();
+    if let Some(sesi) = &sesi_ph {
+        let batas = sesi.jam_selesai + Duration::minutes(30);
+        // Bila batas melewati tengah malam, +30 menit membungkus ke jam kecil;
+        // dalam kasus itu biarkan sesi berjalan sampai pergantian hari.
+        if batas >= sesi.jam_selesai && lokal.time() > batas {
+            return Err(AppError::Unprocessable(
+                "Sesi strong point sudah berakhir; pemantauan lokasi dihentikan".into(),
+            ));
+        }
+    }
+
     let batas_cari = hari_ini - Duration::days(2);
     let absensi_terbuka = absensi::catatan_terbuka(&state.pool, personel.id, batas_cari).await?;
-    let strong_terbuka = ph::sesi_ph_terbuka(&state.pool, personel.id, hari_ini).await?;
-    if absensi_terbuka.is_none() && !strong_terbuka {
+    if absensi_terbuka.is_none() && sesi_ph.is_none() {
         return Err(AppError::Unprocessable(
             "Tracking lokasi hanya aktif setelah Anda check-in dan berhenti pukul 17:00 WITA"
                 .into(),
         ));
     }
 
-    // Cegah duplikasi bila worker/klien mengirim ulang dalam waktu dekat.
-    let baru_saja: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM lokasi_personel
-          WHERE personel_id = $1 AND diterima_at > now() - interval '5 minutes'",
-    )
-    .bind(personel.id)
-    .fetch_one(&state.pool)
-    .await?;
+    // Cegah duplikasi. Saat strong point, jeda dipersingkat agar posisi realtime
+    // tetap masuk; di luar strong point tetap satu titik per lima menit.
+    let baru_saja: i64 = if sesi_ph.is_some() {
+        sqlx::query_scalar(
+            "SELECT count(*) FROM lokasi_personel
+              WHERE personel_id = $1 AND diterima_at > now() - interval '20 seconds'",
+        )
+        .bind(personel.id)
+        .fetch_one(&state.pool)
+        .await?
+    } else {
+        sqlx::query_scalar(
+            "SELECT count(*) FROM lokasi_personel
+              WHERE personel_id = $1 AND diterima_at > now() - interval '5 minutes'",
+        )
+        .bind(personel.id)
+        .fetch_one(&state.pool)
+        .await?
+    };
     if baru_saja > 0 {
         return Ok(Json(json!({ "message": "Lokasi terbaru sudah tercatat" })));
     }
@@ -109,7 +138,32 @@ pub async fn simpan(
     )
     .await?;
 
-    Ok(Json(json!({ "message": "Lokasi tersimpan" })))
+    let mut payload = json!({ "message": "Lokasi tersimpan" });
+    if let Some(sesi) = &sesi_ph {
+        let hasil = geofence::evaluasi(
+            &[geofence::Titik {
+                id: sesi.strong_point_id,
+                nama: sesi.strong_point_nama.clone(),
+                latitude: sesi.latitude,
+                longitude: sesi.longitude,
+                radius_m: sesi.radius_m,
+                jenis: TitikDinasJenis::Kantor,
+            }],
+            req.latitude,
+            req.longitude,
+            akurasi.unwrap_or(0.0),
+        );
+        payload["strong_point"] = json!({
+            "jadwal_ph_id": sesi.jadwal_ph_id,
+            "strong_point_id": sesi.strong_point_id,
+            "strong_point_nama": sesi.strong_point_nama,
+            "radius_m": sesi.radius_m,
+            "jarak_m": hasil.jarak_m,
+            "dalam_radius": hasil.dalam_radius,
+        });
+    }
+
+    Ok(Json(payload))
 }
 
 #[derive(Debug, Deserialize)]
@@ -133,10 +187,38 @@ pub struct LokasiTerakhirDto {
     pub captured_at: Option<DateTime<Utc>>,
     pub diterima_at: Option<DateTime<Utc>>,
     pub is_mock_suspect: bool,
+    /// Sesi strong point yang sedang terbuka (bila ada).
+    pub jadwal_ph_id: Option<Uuid>,
+    pub strong_point_id: Option<Uuid>,
+    pub strong_point_nama: Option<String>,
+    pub sesi: Option<String>,
+    pub strong_point_latitude: Option<f64>,
+    pub strong_point_longitude: Option<f64>,
+    pub radius_m: Option<i32>,
+    pub jarak_m: Option<f64>,
+    pub dalam_radius: Option<bool>,
 }
 
 impl From<LokasiTerakhirRow> for LokasiTerakhirDto {
     fn from(row: LokasiTerakhirRow) -> Self {
+        let (jarak_m, dalam_radius) = match (
+            row.latitude,
+            row.longitude,
+            row.strong_point_latitude,
+            row.strong_point_longitude,
+            row.radius_m,
+        ) {
+            (Some(lat), Some(lng), Some(titik_lat), Some(titik_lng), Some(radius)) => {
+                let jarak = geofence::haversine_m(lat, lng, titik_lat, titik_lng);
+                let toleransi = row.akurasi_m.unwrap_or(0.0).clamp(0.0, 100.0);
+                (
+                    Some((jarak * 100.0).round() / 100.0),
+                    Some((jarak - toleransi) <= f64::from(radius)),
+                )
+            }
+            _ => (None, None),
+        };
+
         Self {
             personel_id: row.personel_id,
             nama: row.nama,
@@ -151,6 +233,15 @@ impl From<LokasiTerakhirRow> for LokasiTerakhirDto {
             captured_at: row.captured_at,
             diterima_at: row.diterima_at,
             is_mock_suspect: row.is_mock_suspect,
+            jadwal_ph_id: row.jadwal_ph_id,
+            strong_point_id: row.strong_point_id,
+            strong_point_nama: row.strong_point_nama,
+            sesi: row.sesi,
+            strong_point_latitude: row.strong_point_latitude,
+            strong_point_longitude: row.strong_point_longitude,
+            radius_m: row.radius_m,
+            jarak_m,
+            dalam_radius,
         }
     }
 }
@@ -181,6 +272,14 @@ pub async fn terakhir(
         scope = vec![satker_id];
     }
 
-    let rows = lokasi::terakhir(&state.pool, &scope, query.personel_id).await?;
+    let lokal = waktu::ke_wita(waktu::sekarang_utc());
+    let rows = lokasi::terakhir(
+        &state.pool,
+        &scope,
+        query.personel_id,
+        lokal.date_naive(),
+        lokal.time(),
+    )
+    .await?;
     Ok(Json(rows.into_iter().map(Into::into).collect()))
 }

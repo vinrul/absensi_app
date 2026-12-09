@@ -48,8 +48,8 @@ object Selfie {
                     )
                 val tegak = putarSesuaiExif(dasar, berkas)
                 try {
-                    val kotak = try {
-                        DetektorWajah.kotakTerbesar(konteks, tegak)
+                    val wajah = try {
+                        DetektorWajah.wajahTerbesar(konteks, tegak)
                     } catch (batal: kotlinx.coroutines.CancellationException) {
                         throw batal
                     } catch (galat: Throwable) {
@@ -57,9 +57,16 @@ object Selfie {
                         return@withContext HasilSelfie.Gagal(
                             "Pemeriksaan wajah gagal. Coba ambil foto ulang."
                         )
-                    } ?: return@withContext HasilSelfie.Gagal(
-                        "Wajah tidak terdeteksi. Pastikan wajah terlihat jelas, tidak tertutup, dan pencahayaan cukup."
-                    )
+                    }
+                    val kotak = wajah
+                        ?.takeIf {
+                            it.skor >= 0.6f &&
+                                    (it.jumlahKeypoint >= 4 || it.skor >= 0.8f)
+                        }
+                        ?.kotak
+                        ?: return@withContext HasilSelfie.Gagal(
+                            "Wajah tidak terdeteksi. Pastikan wajah terlihat jelas, tidak tertutup, dan pencahayaan cukup."
+                        )
 
                     if (kotak.width() < tegak.width * 0.12f ||
                         kotak.height() < tegak.height * 0.12f

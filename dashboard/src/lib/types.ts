@@ -123,6 +123,9 @@ export interface Absensi {
 	tanggal: string;
 	jenis: 'masuk' | 'pulang';
 	status_kehadiran: StatusKehadiran;
+	/** Check-in Dinas Kantor dilakukan melalui titik apel. */
+	via_apel?: boolean;
+	titik_apel_id?: string | null;
 	jam: string;
 	jarak_m?: number | null;
 	dalam_radius?: boolean;
@@ -157,6 +160,9 @@ export interface AbsensiHarian {
 	perlu_verifikasi: boolean;
 	perlu_verifikasi_ids: string[];
 	ph_hadir: boolean;
+	/** Check-in Dinas Kantor dilakukan melalui titik apel. */
+	via_apel: boolean;
+	titik_apel_nama: string | null;
 	verified_at: string | null;
 	catatan_verifikator: string | null;
 	menit_telat: number;
@@ -196,6 +202,9 @@ export interface AbsensiMatriksHari {
 	ph_hadir: boolean;
 	jadwal_strong: boolean;
 	ph_absen: boolean;
+	/** Check-in Dinas Kantor dilakukan melalui titik apel. */
+	via_apel: boolean;
+	titik_apel_nama: string | null;
 	sesi_strong: AbsensiMatriksSesiStrong[];
 	luar_radius: boolean;
 	is_offline: boolean;
@@ -246,6 +255,8 @@ export interface RekapAbsensi {
 	jabatan: string;
 	unit: string | null;
 	hadir: number;
+	/** Check-in Dinas Kantor melalui titik apel. */
+	apel: number;
 	dinas_luar: number;
 	piket: number;
 	telat: number;
@@ -281,6 +292,20 @@ export interface TitikDinas {
 	longitude: number;
 	radius_m: number;
 	is_active: boolean;
+	/** Kode QR pendek yang stabil untuk kartu titik dinas. */
+	kode: string;
+}
+
+/** Titik apel global yang dapat dipakai semua satker. */
+export interface TitikApel {
+	id: string;
+	nama: string;
+	latitude: number;
+	longitude: number;
+	radius_m: number;
+	is_active: boolean;
+	/** Kode QR pendek yang stabil untuk kartu titik apel. */
+	kode: string;
 }
 
 export type StatusRencana = 'draft' | 'diajukan' | 'disetujui' | 'perlu_revisi' | 'ditolak';
@@ -702,4 +727,13 @@ export interface LokasiTerakhir {
 	captured_at: string | null;
 	diterima_at: string | null;
 	is_mock_suspect: boolean;
+	jadwal_ph_id: string | null;
+	strong_point_id: string | null;
+	strong_point_nama: string | null;
+	sesi: string | null;
+	strong_point_latitude: number | null;
+	strong_point_longitude: number | null;
+	radius_m: number | null;
+	jarak_m: number | null;
+	dalam_radius: boolean | null;
 }

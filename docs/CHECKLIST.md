@@ -56,7 +56,7 @@ nilai di [`penilaian.md`](penilaian.md), dan skenario uji di [`UAT.md`](UAT.md).
 | 3.4 | Jam masuk & jam pulang per satker | ✅ | format `HH:MM`, divalidasi server |
 | 3.5 | Hari kerja per satker | ✅ | checkbox 1–7 (Senin–Minggu) |
 | 3.6 | Menu & halaman **Data Personel** | ✅ | `(app)/personel/+page.svelte`, hanya akun personel |
-| 3.7 | Tambah personel (NRP, nama, pangkat, jabatan, satker, atasan) | ✅ | pangkat/satker/atasan memakai **Combobox ber-pencarian** (22 tingkat Polri + 17 pangkat ASN, ketik untuk mencari tanpa scroll); unit & email tidak lagi diminta |
+| 3.7 | Tambah personel (NRP, nama, pangkat, jabatan, satker, atasan) | ✅ | pangkat/satker/atasan memakai **Combobox ber-pencarian** (22 tingkat Polri + 17 pangkat ASN, ketik untuk mencari tanpa scroll); unit & email tidak lagi diminta; pilihan satker mengikuti cakupan admin, termasuk node polres sendiri bila tidak ada satker anak |
 | 3.8 | Ubah personel & nonaktifkan | ✅ | |
 | 3.9 | Atur peran + cakupan satker dari UI | ✅ | `GET|POST /personel/{id}/roles` |
 | 3.10 | Reset password personel | ✅ | `POST /personel/{id}/reset-password` |
@@ -123,7 +123,7 @@ nilai di [`penilaian.md`](penilaian.md), dan skenario uji di [`UAT.md`](UAT.md).
 | 3.69 | Kartu ringkasan Rekap Kehadiran | ✅ | Sepuluh kartu total periode (hadir, telat + menit, dinas luar, piket, cuti, izin, sakit, libur nasional, tanpa keterangan, menunggu verifikasi) tampil di atas mode **Matriks** dan **Ringkasan**; angka mengikuti filter satker/personel; klik kartu membuka modal rincian per personel |
 | 3.70 | Dinas Luar wajib check-out | ✅ | `butuh_checkout` mencakup Dinas Luar; `catatan_terbuka` mencari catatan `dinas_luar`; scan kedua menjadi **check-out**, scan ketiga 409 |
 | 3.71 | Lepas dinas piket/operasi lintas hari | ✅ | Check-out piket/operasi pada hari berikutnya menandai tanggal check-out `lepas_dinas=true`; matriks menampilkan **LD**, Rekap Harian memiliki kartu **Lepas Dinas**, dan total hadir bertambah; tanpa check-out hari berikutnya TA |
-| 3.72 | Selfie wajib + deteksi wajah MediaPipe di Android | ✅ | `tasks-vision:0.10.35` + `blaze_face_short_range.tflite`; wajib untuk Dinas Kantor/Dinas Luar/Piket/Operasi/PH, Cuti/Izin/Sakit opsional; EXIF diputar, wajah dipotong, maks. 640 px JPEG ±40–90 KB; foto tanpa wajah ditolak di perangkat |
+| 3.72 | Selfie wajib + deteksi wajah MediaPipe di Android | ✅ | `tasks-vision:0.10.35` + `blaze_face_short_range.tflite`; wajib untuk Dinas Kantor/Dinas Luar/Piket/Operasi/PH, Cuti/Izin/Sakit opsional; **kamera depan in-app (CameraX 1.4.2)** langsung terbuka, deteksi wajah live pada pratinjau, tombol foto aktif hanya saat wajah terdeteksi; EXIF diputar, wajah dipotong, maks. 640 px JPEG ±40–90 KB; foto tanpa wajah ditolak di perangkat |
 | 3.73 | Server menolak absensi presensi tanpa selfie | ✅ | `StatusKehadiran::wajib_foto_selfie()`; `POST /absensi` mengembalikan 422 "Foto selfie wajib dilampirkan..." bila `foto_base64` kosong; unit test 43 lulus |
 | 3.74 | Tabel & endpoint tracking lokasi | ✅ | Migrasi `0021_lokasi_personel.sql`; `POST /lokasi` (personel, maks. 1 titik/5 menit) dan `GET /lokasi/terakhir` (atasan/pimpinan/admin, scope satker, seluruh personel aktif) |
 | 3.75 | Worker lokasi Android 1 jam + izin latar belakang | ✅ | `sync/PelacakLokasi.kt`: WorkManager periodik 1 jam + one-time saat buka/login; jeda 55 menit; balanced accuracy; hanya setelah check-in dan sebelum 17.00 WITA; `ACCESS_BACKGROUND_LOCATION`; kartu status + tombol penjelasan izin di Profil; refresh token diserialkan `Mutex` |
@@ -133,7 +133,8 @@ nilai di [`penilaian.md`](penilaian.md), dan skenario uji di [`UAT.md`](UAT.md).
 | 3.79 | Bulan jadwal di filter Jadwal Strong Point | ✅ | Filter Satker diikuti input **Bulan Jadwal**; bulan terpilih juga tampil di judul setiap kartu jadwal |
 | 3.80 | Peta lokasi absensi di Detail Rekap | ✅ | Tombol **Lokasi** pada tabel Detail per Orang membuka modal peta masuk/pulang (`PetaLokasi`), koordinat, dan status dalam/luar radius |
 | 3.81 | Filter pangkat pada Rekap Kehadiran | ✅ | Combobox **Pangkat** berlaku untuk mode Matriks Harian & Ringkasan; pagination dan kartu ringkasan mengikuti hasil filter |
-| 3.82 | Filter & urut pangkat di Data Personel | ✅ | Filter **Pangkat** dan pilihan **Pangkat tertinggi–terendah** (default) atau Nama A–Z; diproses server (`pangkat`, `urut`) agar pagination konsisten |
+| 3.83 | Titik apel global + QR | ✅ | Migrasi `0026_titik_apel.sql`: tabel `titik_apel` + `absensi.titik_apel_id`; halaman **Master Data → Titik Apel** (CRUD + cetak kartu QR `SIAPBALI:APEL:<kode>`, radius default **20 m**); hanya superuser, Admin Polda, dan Admin Polres; check-in apel tetap berstatus **Dinas Kantor** dengan penanda `via_apel` |
+| 3.84 | Scan QR dulu untuk Dinas Kantor | ✅ | Android: status `dinas_kantor` → **Scan QR → Lokasi GPS → Selfie → Kirim** (check-in & check-out); QR apel hanya diterima saat check-in, check-out wajib di titik dinas; PH pagi memblokir DK/Apel, PH sore tidak |
 | 3.84 | Foto wajah personel (multi-upload) | ✅ | **Data Personel → Foto** membuka modal unggah banyak foto JPG/PNG (maks. 5 MB/foto, 10/unggahan, total 20/personel); thumbnail + hapus per foto; tabel `personel_foto_wajah`, endpoint `GET/POST /personel/{id}/foto-wajah` dan `DELETE .../{foto_id}`; disiapkan untuk face classification tahap berikutnya |
 
 ## 4. Modul Strong Point v2 (terpisah dari absensi harian)
@@ -181,6 +182,7 @@ nilai di [`penilaian.md`](penilaian.md), dan skenario uji di [`UAT.md`](UAT.md).
 | 4.39 | Radius titik dinas & strong point | ✅ | Default **20 m**; hanya `admin_sistem` (superuser/admin global) dan `admin_polda` yang dapat mengatur/mengubah radius menjadi lebih/kurang; input radius dinonaktifkan untuk role lain dan backend menolak perubahan radius (create oleh role lain hanya boleh radius bawaan 20 m) |
 | 4.40 | Titik strong point per satker | ✅ | Admin ber-scope dapat membuat titik milik satkernya; satker tanpa titik sendiri otomatis memakai titik induk Polda/Polres (`induk_titik_ids`), sedangkan satker yang sudah punya titik sendiri memakai titik itu bersama titik induk |
 | 4.41 | Foto wajah personel multi-unggah | ✅ | **Data Personel → Foto**: unggah banyak foto JPG/PNG (maks. 5 MB/foto, 10/unggahan, 20/personel), thumbnail + hapus; kolom **Foto Wajah** pada tabel menampilkan satu foto perwakilan (terbaru) atau label **Belum**; semua admin dalam cakupan personel; tabel `personel_foto_wajah` (migrasi `0025`), endpoint `GET/POST /personel/{id}/foto-wajah` + `DELETE .../{foto_id}`; disiapkan untuk face classification |
+| 4.42 | Cetak & scan QR titik dinas | ✅ | Halaman **Titik Dinas** memiliki tombol **Cetak Kartu** (massal per satker) dan **QR** per baris; QR berisi `SIAPBALI:TITIK:<kode>`, kode 12 karakter stabil dari UUID (`TitikDinasDto.kode`), 4 kartu per A4, QR 56 mm error correction H; **hanya titik dinas**. Android memakai ZXing embedded untuk scan QR **hanya pada status Dinas Kantor** (check-in/check-out), mencocokkan QR dengan titik dinas terdekat; status lain dan strong point tidak memakai QR. Server memvalidasi kode bila dikirim; absensi offline/klien lama tanpa kode tetap diterima |
 
 ## 5. Pengingat jadwal tanpa FCM
 
@@ -249,7 +251,7 @@ nilai di [`penilaian.md`](penilaian.md), dan skenario uji di [`UAT.md`](UAT.md).
 
 | # | Item | Status | Catatan |
 |---|---|---|---|
-| 8.1 | `openapi.json` memuat seluruh endpoint baru | ✅ | 106 path; termasuk `/absensi/konteks`, `/absensi/matriks`, `/absensi/matriks/ekspor`, `/ph/penempatan` (+`PUT`/`DELETE` per titik), `/ph/jadwal/salin`, `/ph/jadwal/status`, `/dashboard/kehadiran`, `/personel/{id}/foto-wajah`, filter `dari`/`sampai` |
+| 8.1 | `openapi.json` memuat seluruh endpoint baru | ✅ | Termasuk `/titik-apel`, `/titik-apel/{id}`, `/titik-apel/kode/{kode}`, `/absensi/konteks`, `/absensi/matriks`, `/absensi/matriks/ekspor`, `/ph/penempatan` (+`PUT`/`DELETE` per titik), `/ph/jadwal/salin`, `/ph/jadwal/status`, `/dashboard/kehadiran`, `/personel/{id}/foto-wajah`, filter `dari`/`sampai` |
 | 8.2 | `docs/HANDOFF.md` diperbarui | ✅ | struktur, peran, PH, akun, DB uji |
 | 8.3 | `docs/PRD.md` diperbarui | ✅ | peran ber-scope, FR PH, notifikasi lokal |
 | 8.4 | `docs/penilaian.md` diperbarui | ✅ | hari PH dikecualikan |
@@ -304,6 +306,7 @@ nilai di [`penilaian.md`](penilaian.md), dan skenario uji di [`UAT.md`](UAT.md).
 | 9.40 | Peta absensi di Dashboard | ✅ | Chrome headless: 24 Nov tidak ada aktivitas → 88 elemen interaktif (22 titik dinas + 22 titik strong point beserta radius), teks "0 absensi berkoordinat · 0 check-in strong point · 22 titik dinas · 22 titik strong point"; 3 Nov → 210 elemen (58 absensi + 64 check-in strong point + 44 titik + 44 radius), tile OSM termuat 20/20; mematikan keempat lapisan menyisakan 0 marker |
 | 9.41 | Emulator Pixel Fold API 36 | ✅ | Boot ~40 detik dengan `-gpu host -cores 4 -memory 4096`; APK debug terpasang, wizard izin menampilkan "Selamat datang di SIAP Bali", login tampil; launch tanpa dialog izin 1,8 detik |
 | 9.42 | Daftar Personel Strong Point Hari Ini | ✅ | Chrome headless 25 Nov: 3 personel × 2 sesi = 6 baris (Pagi 07:00–09:00, Sore 16:00–18:00); kolom personel, sesi/jam, titik/regu, check-in/out, telat, pulang cepat, badge TA; klik nama I Ketut Wijaya membuka `?tab=rekap&personel_id=...` |
+| 9.43 | Uji API titik apel + scan dulu | ✅ | Check-in apel (radius 20 m) → `via_apel=true`; checkout memakai QR apel → 422; checkout titik dinas → 200; rekap harian/matriks memuat `via_apel` + `titik_apel_nama`; 45 unit test backend lulus (termasuk label PDF **DK-Apel**) |
 | 9.43 | Format telat jam:menit | ✅ | Uji lokal dengan `menit_telat=90`: daftar menampilkan **1:30**, kartu total telat menampilkan **6:45**; nilai ≤60 menit tetap `45 mnt`; data uji dikembalikan setelah verifikasi |
 | 9.44 | Dinas Luar check-in & check-out | ✅ | API produksi lokal: check-in `dinas_luar` → 200 `checkin`, scan kedua → 200 `checkout`, scan ketiga → 409; deskripsi Android menjadi "Wajib check-in dan check-out" |
 | 9.45 | Lepas dinas piket lintas hari | ✅ | Simulasi 25 Nov 20:00 check-in piket, 26 Nov 08:00 check-out: matriks 26 Nov `lepas_dinas=true`, `tidak_absen=false`, `tc=false`; Rekap Harian menampilkan kartu **Lepas Dinas = 1** dan nama I Gede Wijaya; rekap hadir 2 hari (25 piket + 26 lepas dinas) |
@@ -312,13 +315,14 @@ nilai di [`penilaian.md`](penilaian.md), dan skenario uji di [`UAT.md`](UAT.md).
 
 | # | Item | Status | Catatan |
 |---|---|---|---|
-| 10.1 | AAB release bertanda tangan | ✅ | `android/app/build/outputs/bundle/release/app-release.aab`; package `id.jagradewata.siapbali`, versionCode 2, targetSdk 36 |
+| 10.1 | AAB release bertanda tangan | ✅ | `android/app/build/outputs/bundle/release/app-release.aab`; package `id.jagradewata.siapbali`, **versionCode 4 / versionName 1.2.0**, targetSdk 36; APK release di `android/app/build/outputs/apk/release/app-release.apk`; keduanya ditandatangani sertifikat upload (SHA-256 `46:04:75…`) |
 | 10.2 | Aset store listing | ✅ | `store/play/`: ikon 512×512, feature graphic 1024×500, 4 screenshot 720×1600; ikon/logo netral tanpa atribut instansi |
 | 10.3 | Kebijakan privasi & hapus data | ✅ | `dashboard/static/privacy-policy.html` & `hapus-data.html`; perlu deploy ke VPS |
 | 10.4 | Akun peninjau produksi | ✅ | NRP `99999999` (DITRESKRIMSUS); password disimpan di luar repo; APK release berhasil login ke produksi |
 | 10.5 | Panduan Play Console | ✅ | `docs/play-store.md` (listing, data safety, content rating, checklist) |
 | 10.6 | Deploy halaman privasi ke VPS | ⬜ | Jalankan `bun run build` + rsync; verifikasi URL |
 | 10.7 | Unggah AAB & kirim review | ⬜ | Manual di Play Console; putuskan nama paket & surat kewenangan lebih dulu |
+| 10.8 | Deklarasi foreground service lokasi | ⬜ | Play Console → **App content → Foreground service permissions → Location**; teks di `docs/play-store-permissions.md` §2; wajib untuk rilis yang memuat pemantauan radius strong point |
 
 ## 11. Yang belum dikerjakan (backlog)
 

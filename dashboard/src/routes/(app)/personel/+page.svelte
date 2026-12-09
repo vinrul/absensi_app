@@ -104,6 +104,7 @@
 	let formTerbuka = $state(false);
 	let form = $state<FormPersonel>(kosong());
 	let selectedRoles = $state<Role[]>(['personel']);
+	let janjiPilihan: Promise<void> | null = null;
 	let resetTarget = $state<Personel | null>(null);
 	let resetPassword = $state('');
 
@@ -133,7 +134,9 @@
 		)?.scope_satker_id ?? ''
 	);
 
-	const satkerOptions = $derived(satkerList.filter((s) => s.level === 'satker' && s.is_active));
+	const satkerOptions = $derived(
+		satkerList.filter((s) => s.is_active && bolehKelolaSatker(s))
+	);
 	const satkerTerpilih = $derived(satkerList.find((s) => s.id === form.satker_id) ?? null);
 	const atasanOptions = $derived(
 		semuaPersonel.filter(
@@ -212,13 +215,33 @@
 
 	function polresDari(satker: Satker | null): string | null {
 		if (!satker) return null;
+		if (satker.level === 'polres') return satker.id;
 		const induk = satkerList.find((s) => s.id === satker.parent_id);
 		return induk?.level === 'polres' ? induk.id : null;
+	}
+
+	/**
+	 * Meniru aturan backend `boleh_kelola_personel`: admin ber-scope boleh
+	 * menempatkan personel pada satker scope-nya sendiri atau satker anak
+	 * langsung. Admin global boleh memilih satker mana pun.
+	 */
+	function bolehKelolaSatker(satker: Satker): boolean {
+		if (globalAdmin) return true;
+		return Boolean(
+			(scopeSatker && satker.id === scopeSatker) ||
+			(scopePolres &&
+				(satker.id === scopePolres ||
+					(satker.level === 'satker' && satker.parent_id === scopePolres))) ||
+			(scopePolda &&
+				(satker.id === scopePolda ||
+					(satker.level === 'satker' && satker.parent_id === scopePolda)))
+		);
 	}
 
 	function scopeUntuk(role: Role): string | null {
 		const satker = satkerTerpilih;
 		if (!satker) return null;
+		const induk = satkerList.find((s) => s.id === satker.parent_id);
 		switch (role) {
 			case 'admin_sistem':
 			case 'pimpinan':
@@ -233,14 +256,10 @@
 				return polresDari(satker);
 			case 'admin_satker_polda':
 			case 'pimpinan_satker_polda':
-				return satker.parent_id && satkerList.find((s) => s.id === satker.parent_id)?.level === 'polda'
-					? satker.id
-					: null;
+				return satker.level === 'satker' && induk?.level === 'polda' ? satker.id : null;
 			case 'admin_satker_polres':
 			case 'pimpinan_satker_polres':
-				return satker.parent_id && satkerList.find((s) => s.id === satker.parent_id)?.level === 'polres'
-					? satker.id
-					: null;
+				return satker.level === 'satker' && induk?.level === 'polres' ? satker.id : null;
 			default:
 				return null;
 		}
@@ -258,15 +277,19 @@
 			return Boolean(scopePolres && polresDari(satkerTerpilih) === scopePolres);
 		}
 		if (role === 'admin_satker_polda' || role === 'pimpinan_satker_polda') {
+			const cakupan = scopeUntuk(role);
 			return Boolean(
-				(scopePolda && poldaDari(satkerTerpilih) === scopePolda) ||
-				(scopeSatker && scopeUntuk(role) === scopeSatker)
+				cakupan &&
+				((scopePolda && poldaDari(satkerTerpilih) === scopePolda) ||
+					(scopeSatker && cakupan === scopeSatker))
 			);
 		}
 		if (role === 'admin_satker_polres' || role === 'pimpinan_satker_polres') {
+			const cakupan = scopeUntuk(role);
 			return Boolean(
-				(scopePolres && polresDari(satkerTerpilih) === scopePolres) ||
-				(scopeSatker && scopeUntuk(role) === scopeSatker)
+				cakupan &&
+				((scopePolres && polresDari(satkerTerpilih) === scopePolres) ||
+					(scopeSatker && cakupan === scopeSatker))
 			);
 		}
 		return false;
@@ -277,6 +300,15 @@
 			(role) => !ROLE_ADMIN.includes(role) && roleBoleh(role)
 		)
 	);
+
+	// Buang role yang tidak lagi valid saat satker berubah agar tidak ikut tersimpan.
+	$effect(() => {
+		if (!satkerTerpilih) return;
+		const tersedia = rolePilihan;
+		if (selectedRoles.some((role) => !tersedia.includes(role))) {
+			selectedRoles = selectedRoles.filter((role) => tersedia.includes(role));
+		}
+	});
 
 
 
@@ -320,31 +352,58 @@
 	}
 
 	async function muatPilihan() {
-		const [s, p] = await Promise.all([
-			api<Satker[]>('/satker'),
-			api<ListResponse<Personel>>('/personel?per_page=200')
-		]);
-		satkerList = s;
-		semuaPersonel = p.data;
-		if (!form.satker_id) form.satker_id = satkerAwal();
+		if (janjiPilihan) return janjiPilihan;
+		const janji = (async () => {
+			const [hasilSatker, hasilPersonel] = await Promise.allSettled([
+				api<Satker[]>('/satker'),
+				api<ListResponse<Personel>>('/personel?per_page=200')
+			]);
+			if (hasilSatker.status === 'rejected') {
+				throw hasilSatker.reason instanceof Error
+					? hasilSatker.reason
+					: new Error('Gagal memuat daftar satker');
+			}
+			satkerList = hasilSatker.value;
+			if (hasilPersonel.status === 'fulfilled') semuaPersonel = hasilPersonel.value.data;
+			if (!form.satker_id) form.satker_id = satkerAwal();
+		})();
+		janjiPilihan = janji;
+		try {
+			await janji;
+		} finally {
+			janjiPilihan = null;
+		}
 	}
 
 	function satkerAwal(): string {
-		if (scopeSatker) return scopeSatker;
-		if (scopePolda) {
-			return satkerOptions.find((s) => s.parent_id === scopePolda)?.id ?? satkerOptions[0]?.id ?? '';
+		if (scopeSatker && satkerOptions.some((s) => s.id === scopeSatker)) return scopeSatker;
+		for (const scope of [scopePolres, scopePolda]) {
+			if (!scope) continue;
+			const anak = satkerOptions.find(
+				(s) => s.level === 'satker' && s.parent_id === scope
+			);
+			if (anak) return anak.id;
+			if (satkerOptions.some((s) => s.id === scope)) return scope;
 		}
-		if (scopePolres) {
-			return satkerOptions.find((s) => s.parent_id === scopePolres)?.id ?? satkerOptions[0]?.id ?? '';
-		}
-		return satkerOptions[0]?.id ?? '';
+		return (
+			satkerOptions.find((s) => s.level === 'satker')?.id ??
+			satkerOptions[0]?.id ??
+			''
+		);
 	}
 
-	function bukaTambah() {
+	async function bukaTambah() {
 		form = kosong();
-		form.satker_id = satkerAwal();
 		selectedRoles = ['personel'];
 		formTerbuka = true;
+		if (!satkerList.length) {
+			try {
+				await muatPilihan();
+			} catch (err) {
+				error = err instanceof ApiError ? err.message : 'Gagal memuat pilihan satker';
+			}
+		}
+		if (!form.satker_id) form.satker_id = satkerAwal();
 	}
 
 	function bukaEdit(row: Personel) {
@@ -597,8 +656,14 @@
 	});
 
 	onMount(async () => {
-		await muatPilihan();
+		let galatPilihan: string | null = null;
+		try {
+			await muatPilihan();
+		} catch (err) {
+			galatPilihan = err instanceof ApiError ? err.message : 'Gagal memuat pilihan satker';
+		}
 		await muat(1);
+		if (galatPilihan) error = galatPilihan;
 	});
 </script>
 
@@ -778,17 +843,29 @@
 		{/if}
 		<div class="sm:col-span-2">
 			<span class="label">Role & Cakupan</span>
-			<div class="grid gap-2 rounded-lg border border-slate-200 p-3 sm:grid-cols-2">
-				{#each rolePilihan as role}
-					<label class="flex items-start gap-2 text-xs text-slate-700">
-						<input type="checkbox" checked={selectedRoles.includes(role)} onchange={() => selectedRoles = selectedRoles.includes(role) ? selectedRoles.filter((r) => r !== role) : [...selectedRoles, role]} />
-						<span>
-							{ROLE_LABEL[role]}
-							{#if labelScope(role)}<span class="block text-[11px] text-slate-500">{labelScope(role)}</span>{/if}
-						</span>
-					</label>
-				{/each}
-			</div>
+			{#if !satkerTerpilih}
+				<p class="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700 ring-1 ring-amber-200">
+					{satkerOptions.length === 0
+						? 'Belum ada satker aktif dalam cakupan Anda. Hubungi Admin Polda untuk melengkapi data satker.'
+						: 'Pilih satker terlebih dahulu untuk menampilkan pilihan role.'}
+				</p>
+			{:else}
+				<div class="grid gap-2 rounded-lg border border-slate-200 p-3 sm:grid-cols-2">
+					{#each rolePilihan as role}
+						<label class="flex items-start gap-2 text-xs text-slate-700">
+							<input type="checkbox" checked={selectedRoles.includes(role)} onchange={() => selectedRoles = selectedRoles.includes(role) ? selectedRoles.filter((r) => r !== role) : [...selectedRoles, role]} />
+							<span>
+								{ROLE_LABEL[role]}
+								{#if labelScope(role)}<span class="block text-[11px] text-slate-500">{labelScope(role)}</span>{/if}
+							</span>
+						</label>
+					{/each}
+				</div>
+			{/if}
+			<p class="mt-2 text-[11px] text-slate-500">
+				Peran admin (Admin Polda/Polres/Satker) tidak dapat diberikan dari halaman ini;
+				hubungi Admin Polda bila diperlukan.
+			</p>
 		</div>
 	</div>
 	<div class="mt-4 flex items-center justify-between gap-2">
@@ -797,7 +874,7 @@
 		</label>
 		<div class="flex gap-2">
 			<button class="btn btn-ghost" onclick={() => (formTerbuka = false)}>Batal</button>
-			<button class="btn btn-primary" onclick={simpan}>Simpan</button>
+			<button class="btn btn-primary" disabled={!satkerTerpilih} onclick={simpan}>Simpan</button>
 		</div>
 	</div>
 </Modal>

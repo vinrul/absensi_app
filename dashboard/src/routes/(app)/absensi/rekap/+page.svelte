@@ -249,6 +249,8 @@
 
 	    function statusEfektif(hari: AbsensiMatriksHari): StatusKehadiran | null {
 	        const status = hari.status ?? hari.status_masuk ?? hari.status_pulang;
+	        // Apel adalah Dinas Kantor; status PH tidak boleh menutupi DK-Apel.
+	        if (hari.via_apel && status === 'dinas_kantor') return 'dinas_kantor';
 	        if (hari.ph_absen && (status === null || status === 'dinas_kantor')) return 'ph';
 	        return status;
 	    }
@@ -322,6 +324,11 @@
 	        if (hari.tidak_absen) bagian.push('Tidak absen');
 	        if (hari.lepas_dinas) bagian.push('lepas dinas');
 	        if (status) bagian.push(LABEL_STATUS_KEHADIRAN[status]);
+	        if (hari.via_apel) {
+	            bagian.push(
+	                hari.titik_apel_nama ? `via apel: ${hari.titik_apel_nama}` : 'via apel'
+	            );
+	        }
 	        if (hari.jadwal_strong && status !== 'ph') bagian.push('ada jadwal strong point');
 	        if (hari.tc) bagian.push('check-in tanpa check-out');
 	        if (hari.masuk_jam === null && hari.pulang_jam) bagian.push('check-out tanpa check-in');
@@ -1455,7 +1462,10 @@
 												{#if hari?.tidak_absen}
 													<Badge tone="red">Tidak Absen</Badge>
 												{:else if status}
-													<Badge tone={nadaStatus(status)}>{LABEL_STATUS_KEHADIRAN[status]}</Badge>
+													<div class="flex flex-wrap gap-1">
+														<Badge tone={nadaStatus(status)}>{LABEL_STATUS_KEHADIRAN[status]}</Badge>
+														{#if hari?.via_apel}<Badge tone="blue">Apel</Badge>{/if}
+													</div>
 												{:else}
 													<span class="text-xs text-slate-400">—</span>
 												{/if}
@@ -1517,6 +1527,7 @@
 				</div>
 				<div class="flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-slate-500">
 					<span><b class="text-slate-700">DK</b> Dinas Kantor</span>
+					<span><b class="text-indigo-700">AP</b> via apel</span>
 					<span><b class="text-slate-700">DL</b> Dinas Luar</span>
 					<span><b class="text-slate-700">PH</b> Strong Point</span>
 					<span><b class="text-slate-700">Ops</b> Operasi/Pam</span>
@@ -1596,6 +1607,16 @@
 															)}"
 														>
 															{labelMatriks(status)}
+														</span>
+													{/if}
+													{#if hari.via_apel}
+														<span
+															class="inline-flex rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200"
+															title={hari.titik_apel_nama
+																? `Dinas Kantor via apel: ${hari.titik_apel_nama}`
+																: 'Dinas Kantor via apel'}
+														>
+															AP
 														</span>
 													{/if}
 													{#if hari.jadwal_strong && status !== 'ph'}
@@ -1737,6 +1758,7 @@
 							<th class="th">Personel</th>
 							<th class="th">Unit</th>
 							<th class="th text-center">Hadir</th>
+							<th class="th text-center">Apel</th>
 							<th class="th text-center">Telat</th>
 							<th class="th text-center">Menit</th>
 							<th class="th text-center">DL</th>
@@ -1762,6 +1784,7 @@
 								</td>
 								<td class="td text-slate-600">{row.unit ?? '-'}</td>
 								<td class="td text-center font-semibold text-emerald-700">{row.hadir}</td>
+								<td class="td text-center font-semibold text-indigo-700">{row.apel}</td>
 								<td
 									class="td text-center {row.telat > 0 ? 'text-amber-700' : 'text-slate-400'}"
 								>
@@ -1805,7 +1828,7 @@
 							</tr>
 						{:else}
 							<tr>
-								<td class="td text-center text-slate-500" colspan="15">
+								<td class="td text-center text-slate-500" colspan="16">
 									{memuat ? 'Memuat…' : 'Belum ada data.'}
 								</td>
 							</tr>
@@ -1996,7 +2019,13 @@
 									</td>
 									<td class="td">
 										{#if status}
-											<Badge tone={nadaStatus(status)}>{LABEL_STATUS_KEHADIRAN[status]}</Badge>
+											<div class="flex flex-wrap gap-1">
+												<Badge tone={nadaStatus(status)}>{LABEL_STATUS_KEHADIRAN[status]}</Badge>
+												{#if row.via_apel}<Badge tone="blue">Apel</Badge>{/if}
+											</div>
+											{#if row.via_apel && row.titik_apel_nama}
+												<p class="mt-1 text-[10px] text-slate-500">{row.titik_apel_nama}</p>
+											{/if}
 										{:else}
 											<span class="text-xs text-slate-400">—</span>
 										{/if}
