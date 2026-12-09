@@ -324,7 +324,7 @@ Catatan penting:
   hari kerja, dan jam pulang Sabtu untuk hari kerja setengah hari (mis. 10:00/12:00).
 - **Titik dinas dengan peta interaktif**: tambah/edit titik langsung di peta OpenStreetMap
   (klik atau geser penanda), lingkaran radius, dan input koordinat manual tetap tersedia.
-- **Absensi**: GPS radius 100 m (validasi server), 8 status kehadiran (termasuk PH/Perintah Hadir
+- **Absensi**: GPS radius 20 m (validasi server), 8 status kehadiran (termasuk PH/Perintah Hadir
   pada absensi harian), selfie wajib dengan deteksi wajah MediaPipe di perangkat, deteksi mock
   location, antrean offline + sinkronisasi otomatis.
 - **Alur absensi Android**: satu tab **Absensi** dengan wizard **pilih status → ambil GPS/radius →
@@ -343,9 +343,15 @@ Catatan penting:
   peringatan bila Developer Options atau aplikasi mock dipilih, lalu mengirim `is_mock_suspect`.
   Server memakai `APP__MOCK_LOCATION_POLICY=flag` (development: simpan + `perlu_verifikasi`) atau
   `reject` (produksi: HTTP 422). Detail dan cara uji ada di [`docs/fake-gps.md`](docs/fake-gps.md).
-- **Strong Point v2**: titik strong point hanya dimiliki **Polda/Polres** (satker memakai titik
-  induk), **penempatan tetap satu anggota = satu titik**, dan jadwal disusun **per bulan** dengan
-  sesi pagi/sore serta jam per sesi. Tab Jadwal memakai filter **bulan** (tanggal 1–akhir bulan).
+- **Strong Point v2**: titik strong point dapat dimiliki **Polda/Polres/satker** (satker tanpa titik
+  sendiri memakai titik induk), **penempatan anggota boleh beberapa titik per anggota**, dan jadwal
+  disusun **per bulan** dengan sesi pagi/sore serta jam per sesi. Tab Jadwal memakai filter **bulan**
+  (tanggal 1–akhir bulan).
+- **Akses dashboard berjenjang**: `admin_sistem`/`admin_polda` penuh; admin satker Polda,
+  admin Polres, dan admin satker Polres dapat mengelola master data, jadwal, penempatan, dan titik
+  strong point dalam cakupan satkernya, tetapi tanpa dashboard/peta/tracking; role `pimpinan` hanya
+  kartu ringkasan + peta. Radius titik dinas dan strong point hanya dapat diubah admin global atau
+  admin Polda (default 20 m).
   Titik pada jadwal ditentukan **otomatis dari penempatan anggota**; form jadwal tidak memilih
   titik. Modal penempatan langsung memilih **satker → titik → checkbox anggota** (tanpa level).
   `POST /ph/jadwal/salin` menyalin jadwal bulan sebelumnya (dipetakan per hari + urutan minggu).
@@ -407,6 +413,11 @@ Catatan penting:
   (JPG/PNG maks. 5 MB) dan ganti password; setiap kolom password punya ikon mata
   tampil/sembunyikan. Avatar tampil di sidebar dan header, dan ganti password mencabut seluruh
   sesi sehingga pengguna kembali ke halaman login.
+- **Foto wajah personel (multi-upload)**: Data Personel → tombol **Foto** untuk mengunggah
+  banyak foto wajah JPG/PNG (maks. 5 MB/foto, 10/unggahan, total 20/personel), melihat
+  thumbnail, dan menghapus per foto. Tabel personel menampilkan satu foto perwakilan atau label
+  **Belum** pada kolom **Foto Wajah**. Disimpan di `personel_foto_wajah` dan disiapkan untuk
+  pencocokan wajah (face classification) tahap berikutnya.
 - **Aplikasi web personel & atasan** (`personel/`): SPA mobile-first dengan bottom navigation
   **Beranda, Absensi, Strong**. Mencakup absensi GPS + peta OSM, status kehadiran, dokumentasi
   foto, antrean offline di browser, daftar sesi strong point hari ini + wizard (marker hijau,

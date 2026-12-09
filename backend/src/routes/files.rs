@@ -7,7 +7,7 @@ use axum::routing::get;
 
 use crate::auth::extractor::AuthUser;
 use crate::error::{AppError, AppResult};
-use crate::repo::{absensi, ph};
+use crate::repo::{absensi, personel_foto, ph};
 use crate::state::AppState;
 
 pub fn routes() -> Router<AppState> {
@@ -22,9 +22,12 @@ async fn baca(
 ) -> AppResult<Response> {
     let pemilik = match absensi::pemilik_foto(&state.pool, &key).await? {
         Some(pemilik) => pemilik,
-        None => ph::pemilik_foto_ph(&state.pool, &key)
-            .await?
-            .ok_or_else(|| AppError::NotFound("Foto tidak ditemukan".into()))?,
+        None => match ph::pemilik_foto_ph(&state.pool, &key).await? {
+            Some(pemilik) => pemilik,
+            None => personel_foto::pemilik_foto(&state.pool, &key)
+                .await?
+                .ok_or_else(|| AppError::NotFound("Foto tidak ditemukan".into()))?,
+        },
     };
     let (personel_id, satker_id) = pemilik;
     let pengelola = user.is_admin_any() || user.is_pimpinan_any() || user.is_atasan();

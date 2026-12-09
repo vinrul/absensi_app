@@ -217,9 +217,7 @@ pub async fn list_strong_points(
                sp.latitude::float8 AS latitude,
                sp.longitude::float8 AS longitude, sp.radius_m, sp.is_active
           FROM strong_point sp
-          JOIN satker s ON s.id = sp.satker_id
          WHERE sp.satker_id = ANY($1::uuid[]) AND sp.deleted_at IS NULL
-           AND s.level IN ('polda', 'polres')
          ORDER BY sp.nama
     "#;
     Ok(sqlx::query_as::<_, StrongPointRow>(SQL)
@@ -243,7 +241,8 @@ pub async fn find_strong_point(pool: &PgPool, id: Uuid) -> AppResult<Option<Stro
 
 /// Unit induk (Polda/Polres) yang menjadi pemilik titik strong point bagi
 /// satker-satker yang diberikan. Satker di bawah Polres memakai titik Polres,
-/// bukan titik Polda.
+/// bukan titik Polda. Bila satker memiliki titik sendiri, titik itu ikut
+/// dipakai (cakupan satker tidak lagi hanya mewarisi titik induk).
 pub async fn induk_titik_ids(pool: &PgPool, satker_ids: &[Uuid]) -> AppResult<Vec<Uuid>> {
     const SQL: &str = r#"
         WITH RECURSIVE naik AS (
@@ -254,11 +253,22 @@ pub async fn induk_titik_ids(pool: &PgPool, satker_ids: &[Uuid]) -> AppResult<Ve
             SELECT n.asal_id, s.id, s.parent_id, s.level, n.kedalaman + 1
               FROM satker s
               JOIN naik n ON s.id = n.parent_id
+        ),
+        induk AS (
+            SELECT DISTINCT ON (asal_id) asal_id, id
+              FROM naik
+             WHERE level IN ('polda', 'polres')
+             ORDER BY asal_id, kedalaman
+        ),
+        sendiri AS (
+            SELECT DISTINCT naik.asal_id, naik.id
+              FROM naik
+              JOIN strong_point sp ON sp.satker_id = naik.id AND sp.deleted_at IS NULL
+             WHERE naik.level = 'satker'
         )
-        SELECT DISTINCT ON (asal_id) id AS induk_id
-          FROM naik
-         WHERE level IN ('polda', 'polres')
-         ORDER BY asal_id, kedalaman
+        SELECT id FROM induk
+        UNION
+        SELECT id FROM sendiri
     "#;
     Ok(sqlx::query_scalar::<_, Uuid>(SQL)
         .bind(satker_ids)
@@ -358,7 +368,7 @@ pub async fn list_penempatan_ph(
          WHERE p.satker_id = ANY($1::uuid[])
            AND p.deleted_at IS NULL AND p.is_active
            AND p.jenis_akun = 'personel'
-         ORDER BY p.nama
+         ORDER BY p.nama, sp.nama
     "#;
     Ok(sqlx::query_as::<_, PenempatanPhRow>(SQL)
         .bind(satker_ids)
@@ -366,8 +376,8 @@ pub async fn list_penempatan_ph(
         .await?)
 }
 
-/// Satu anggota hanya memiliki satu titik strong point. Penyimpanan bersifat
-/// upsert sehingga perubahan titik tidak meninggalkan baris lama.
+/// Menambahkan penempatan anggota pada satu titik. Satu anggota dapat
+/// ditempatkan pada beberapa titik; pasangan yang sama tidak diduplikasi.
 pub async fn simpan_penempatan(
     pool: &PgPool,
     data: &PenempatanBaru,
@@ -376,9 +386,8 @@ pub async fn simpan_penempatan(
     sqlx::query(
         "INSERT INTO penempatan_ph (id, personel_id, strong_point_id, created_by)
          VALUES ($1, $2, $3, $4)
-         ON CONFLICT (personel_id) DO UPDATE
-             SET strong_point_id = EXCLUDED.strong_point_id,
-                 created_by = EXCLUDED.created_by",
+         ON CONFLICT (personel_id, strong_point_id) DO UPDATE
+             SET created_by = EXCLUDED.created_by",
     )
     .bind(Uuid::now_v7())
     .bind(data.personel_id)
@@ -389,6 +398,34 @@ pub async fn simpan_penempatan(
     Ok(())
 }
 
+/// Mengganti seluruh titik penempatan seorang anggota secara atomik.
+pub async fn ganti_penempatan(
+    pool: &PgPool,
+    personel_id: Uuid,
+    strong_point_ids: &[Uuid],
+    created_by: Uuid,
+) -> AppResult<()> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("DELETE FROM penempatan_ph WHERE personel_id = $1")
+        .bind(personel_id)
+        .execute(&mut *tx)
+        .await?;
+    for strong_point_id in strong_point_ids {
+        sqlx::query(
+            "INSERT INTO penempatan_ph (id, personel_id, strong_point_id, created_by)
+             VALUES ($1, $2, $3, $4)",
+        )
+        .bind(Uuid::now_v7())
+        .bind(personel_id)
+        .bind(strong_point_id)
+        .bind(created_by)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
 /// Menghapus penempatan anggota. Anggota kembali berstatus "Belum ditempatkan"
 /// dan tidak lagi diwajibkan mengikuti strong point pada penjadwalan berikutnya.
 pub async fn hapus_penempatan(pool: &PgPool, personel_id: Uuid) -> AppResult<u64> {
@@ -396,6 +433,21 @@ pub async fn hapus_penempatan(pool: &PgPool, personel_id: Uuid) -> AppResult<u64
         .bind(personel_id)
         .execute(pool)
         .await?;
+    Ok(hasil.rows_affected())
+}
+
+/// Menghapus satu titik penempatan anggota tanpa mengubah titik lainnya.
+pub async fn hapus_penempatan_titik(
+    pool: &PgPool,
+    personel_id: Uuid,
+    strong_point_id: Uuid,
+) -> AppResult<u64> {
+    let hasil =
+        sqlx::query("DELETE FROM penempatan_ph WHERE personel_id = $1 AND strong_point_id = $2")
+            .bind(personel_id)
+            .bind(strong_point_id)
+            .execute(pool)
+            .await?;
     Ok(hasil.rows_affected())
 }
 

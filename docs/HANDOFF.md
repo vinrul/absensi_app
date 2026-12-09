@@ -3,12 +3,8 @@
 Dokumen ini merangkum kondisi proyek, keputusan teknis, konvensi, dan pekerjaan yang tersisa.
 Baca ini dulu sebelum mengubah kode.
 
-Terakhir diverifikasi: 24 November 2026 (40 unit test backend; 89 cek API pada DB uji;
-seed `--reset` development menghasilkan 145 personel, 86 jadwal PH, penempatan tetap, dan
-fallback jadwal bulan sebelumnya; absensi development kini sampai **hari ini** agar peta
-dan dashboard hari berjalan langsung berisi; seed menulis ikon contoh untuk Polda Bali,
-Ditreskrimsus, dan Polres Badung; dashboard & web personel `bun run check`/`build`; APK debug;
-`openapi.json` 103 path; peta dashboard diuji Chrome headless).
+Terakhir diverifikasi: 9 Desember 2026 (43 unit test backend; `bun run check`/`build`
+dashboard; APK debug; `openapi.json` 106 path; peta dashboard diuji Chrome headless).
 
 Checklist pekerjaan & sisa backlog: [`CHECKLIST.md`](CHECKLIST.md).
 
@@ -24,12 +20,13 @@ Checklist pekerjaan & sisa backlog: [`CHECKLIST.md`](CHECKLIST.md).
 | Seed demo VPS khusus Ditreskrimsus + panduan deploy native | `cargo run --bin seed -- --reset --vps`: Polda + Ditreskrimsus, absensi/rekap PH 1–19 (tidak melewati hari ini), jadwal PH 1–akhir bulan (Regu 1 1–15, Regu 2 16–akhir), status rencana/hasil/output lengkap; systemd + nginx mTLS di `docs/deploy-vps.md` |
 | Seed personel saja (tanpa absensi/jadwal) | `cargo run --bin seed -- --reset --personel-saja`: Polda + Ditreskrimsus, 40 personel + atasan/pimpinan/admin, tanpa titik dinas, jadwal strong point, absensi, atau data kinerja |
 | Selfie absensi + deteksi wajah MediaPipe | `tasks-vision:0.10.35` + model `blaze_face_short_range`; wajib untuk status presensi, opsional Cuti/Izin/Sakit; foto dipotong 640 px JPEG ±40–90 KB; server 422 tanpa `foto_base64`; 43 unit test backend lulus; AAB release ±32 MB |
-| Tracking lokasi 1 jam + halaman `/tracking` | WorkManager periodik 1 jam + kirim segera setelah login; `POST /lokasi` (personel) dan `GET /lokasi/terakhir` (atasan/pimpinan/admin, scope satker); peta Leaflet + tabel lokasi terakhir + auto-refresh 60 detik; izin lokasi latar belakang + kartu status di Profil; deklarasi izin `docs/play-store-permissions.md`; video demo `store/play/tracking-demo.mp4` (32 detik: wizard izin → pengaturan “Allow all the time” → dashboard Tracking) |
+| Tracking lokasi 1 jam + halaman `/tracking` | WorkManager periodik 1 jam + kirim segera setelah login; `POST /lokasi` (personel) dan `GET /lokasi/terakhir` (pimpinan/atasan, admin global/Polda, scope satker); admin satker Polda/Polres dan admin satker Polres tidak dapat membuka peta tracking; peta Leaflet + tabel lokasi terakhir + auto-refresh 60 detik; izin lokasi latar belakang + kartu status di Profil; deklarasi izin `docs/play-store-permissions.md`; video demo `store/play/tracking-demo.mp4` (32 detik: wizard izin → pengaturan “Allow all the time” → dashboard Tracking) |
 | Struktur 3 level (polda → polres → satker) + 12 peran ber-scope | `service/akses.rs`, migrasi `0003`/`0005` |
+| **Matriks akses dashboard baru** | `admin_sistem`/`admin_polda` penuh; `admin_satker_polda`, `admin_polres`, `admin_satker_polres` dapat mengelola master data, jadwal, penempatan, dan titik strong point **dalam cakupan satkernya**, tetapi tanpa dashboard/peta/tracking; role `pimpinan` hanya dashboard (kartu ringkasan + peta) dan tracking; pimpinan ber-scope/atasan memakai perilaku lama. Guard ada di `+layout.svelte` (termasuk navigasi client-side), halaman rekap menyembunyikan sub-tab peta, dan backend menolak `/dashboard/kehadiran` + `/lokasi/terakhir` untuk admin satker/Polres |
 | Akun admin terpisah secara logis (`jenis_akun=admin`, username, tanpa NRP) | migrasi `0007`, halaman **Akun Admin** |
 | Login berkanal: admin hanya web, Android hanya akun personel | `routes/auth.rs`, `KanalLogin` |
 | CRUD satker + jam kerja + hari kerja (zona waktu & Sabtu setengah hari) | halaman **Satker & Jam Kerja** |
-| Titik dinas dengan peta OpenStreetMap interaktif (tambah/edit, radius, koordinat) | `PetaPicker.svelte` (Leaflet), halaman **Titik Dinas** |
+| Titik dinas dengan peta OpenStreetMap interaktif (tambah/edit, radius, koordinat) | `PetaPicker.svelte` (Leaflet), halaman **Titik Dinas**; **radius default 20 m (migrasi `0024`); hanya admin global atau admin Polda yang dapat mengubahnya**; role lain memakai radius bawaan 20 m |
 | Periode bulan berjalan dibuat otomatis + dapat dibuka kembali | Kode & API tetap ada, tetapi **menu/navigasi dinonaktifkan**; laporan kini memakai rentang tanggal |
 | Kesiapan satker per periode | Kode & API tetap ada, tetapi **menu dinonaktifkan** |
 | Kalender hari libur nasional & khusus satker | tabel `hari_libur`, halaman **Hari Libur**, otomatis netral di penilaian |
@@ -37,8 +34,8 @@ Checklist pekerjaan & sisa backlog: [`CHECKLIST.md`](CHECKLIST.md).
 | **Filter satker/personel ber-pencarian** | `Combobox.svelte` dipakai di Rekap Kehadiran, Rekap Harian, Verifikasi, Detail per Orang, filter Strong Point, serta modal Jadwal/Penempatan; anggota dapat dicari lewat nama/NRP |
 | Pagination seragam di seluruh modul daftar | komponen `Pagination.svelte`; lihat CHECKLIST §3.24 |
 | CRUD akun admin + username + cakupan + reset password | halaman **Akun Admin** (`/admin`) |
-| Modul PH / Strong Point terpisah | migrasi `0006` + `0017` + `0018`; `/ph/*`; halaman **Strong Point** dengan tab Jadwal, Rekap, Penempatan Anggota, Titik |
-| **Strong Point v2** | Titik hanya milik Polda/Polres (satker memakai titik induk); **satu anggota = satu titik**; jadwal disusun per bulan; sesi pagi/sore dengan jam per sesi; telat & pulang cepat per sesi |
+| Modul PH / Strong Point terpisah | migrasi `0006` + `0017` + `0018` + `0023`; `/ph/*`; halaman **Strong Point** dengan tab Jadwal, Rekap, Penempatan Anggota, Titik |
+| **Strong Point v2** | Titik dapat dimiliki Polda/Polres/satker (satker tanpa titik sendiri memakai titik induk); **satu anggota dapat memiliki beberapa titik**; jadwal disusun per bulan; sesi pagi/sore dengan jam per sesi; telat & pulang cepat per sesi |
 | **Jadwal bulanan + fallback** | Filter jadwal per bulan (tanggal 1–akhir bulan); pengingat menyusun bulan depan; `POST /ph/jadwal/salin`; jika lupa, sistem menyalin jadwal bulan sebelumnya secara otomatis (ditandai di UI) |
 | Laporan absensi & strong point berbasis **rentang tanggal** | `dari`/`sampai` di `/absensi/*`, `/ph/*`, `/dashboard/kehadiran`; UI tidak lagi memakai periode bulan |
 | **Modul kinerja/periode dinonaktifkan dari UI** | Menu Kinerja, Penilaian, Print Laporan, Kesiapan, Periode dihapus dari navigasi; route lama diarahkan ke `/dashboard`; tabel & API dibiarkan dorman |
@@ -59,10 +56,11 @@ Checklist pekerjaan & sisa backlog: [`CHECKLIST.md`](CHECKLIST.md).
 | Output + verifikasi | e2e API + wizard Android 3 langkah (pilih hasil terverifikasi → data → berkas), draf, kirim, revisi; status `draft` lewat migrasi `0014` |
 | Mesin penilaian 20/20/30/30 + kategori | unit test `scoring.rs`; hari strong point tetap dinilai, telat kantor diabaikan bila check-in |
 | Dashboard pimpinan + cetak + CSV | Dashboard baru fokus kehadiran & strong point hari ini (filter tanggal + satker); laporan kinerja tetap ada di kode tetapi tidak dijangkau UI |
-| **Peta absensi di dashboard** | `PetaDashboard.svelte` menggambar marker absensi berwarna status, marker check-in strong point (lengkap/TC), titik dinas + radius, dan titik strong point + radius; lapisan dapat dimatikan per kategori, basemap Jalan/Satelit, popup detail. Memakai endpoint yang ada (`/absensi/harian`, `/ph/rekap/harian`, `/titik-dinas`, `/ph/strong-point`) tanpa endpoint baru |
+| **Peta absensi di dashboard** | `PetaDashboard.svelte` menggambar marker absensi berwarna status, marker check-in strong point (lengkap/TC), titik dinas + radius, dan titik strong point + radius; lapisan dapat dimatikan per kategori, basemap Jalan/Satelit, popup detail, tombol **Layar Penuh** (Fullscreen API; Esc untuk keluar), indikator **Memuat tile peta…**, dan pesan kegagalan bila tile OpenStreetMap tidak dapat dimuat. Memakai endpoint yang ada (`/absensi/harian`, `/ph/rekap/harian`, `/titik-dinas`, `/ph/strong-point`) tanpa endpoint baru |
 | Rekap Absensi bertab + Export PDF | `/absensi/rekap` memiliki tab **Rekap Kehadiran**, **Rekap Harian**, **Verifikasi**, dan **Detail per Orang** dengan filter terpisah; rekap kehadiran memakai **matriks harian** (satu baris per personel, satu kolom per tanggal, maks. 31 hari) berisi status, jam masuk/pulang, telat, pulang cepat; badge status dan **TA/TC/TM** terpisah (mis. DK TC); sesi strong point pagi/sore beserta realisasinya; jadwal PH tanpa absensi tampil PH + TA; sel dapat diklik untuk modal alamat (Nominatim) + peta Leaflet dan rincian sesi. Kartu ringkasan total periode tampil di atas mode Matriks maupun Ringkasan (klik kartu membuka rincian per personel). Tersedia **Export PDF Ringkasan** dan **Export PDF Matriks Harian** (PDF matriks dibagi per minggu); PDF verifikasi/detail tetap ada |
 | **Rekap Harian ringkas** | Tab **Rekap Harian** dengan filter tanggal (default hari ini) + satker; sub-tab **Ringkasan** berisi kartu **Tidak Absen**, **Jadwal PH** (rincian **Sudah PH**/**Belum PH**), DK, DL, Piket, Operasi, Cuti, Izin, dan Sakit; sub-tab **Peta** menampilkan marker check-in berwarna status, titik dinas + radius, strong point + radius, basemap Jalan/Satelit, dan legenda. Klik kartu membuka daftar personel + tombol Detail; memakai matriks satu hari dan endpoint titik yang ada, tanpa endpoint baru |
 | Profil Saya di dashboard | `/profil` (admin & pimpinan): unggah foto JPG/PNG maks. 5 MB (`POST /auth/foto`), avatar bersama `Avatar.svelte` di sidebar + header, ganti password (`POST /auth/change-password`) dengan tombol mata; sukses memicu logout dan redirect `/login` |
+| **Foto wajah personel (multi-upload)** | Data Personel → tombol **Foto** membuka modal unggah banyak foto wajah (JPG/PNG, maks. 5 MB/foto, 10 berkas/unggahan, total 20/personel), thumbnail + hapus per foto; tabel **Foto Wajah** menampilkan satu foto perwakilan terbaru atau label **Belum** sehingga status unggah terlihat langsung; `PersonelDto.foto_wajah_url`; tabel `personel_foto_wajah` (migrasi `0025`), endpoint `GET/POST /personel/{id}/foto-wajah` dan `DELETE /personel/{id}/foto-wajah/{foto_id}`; semua admin dalam cakupan personel; disiapkan untuk **face classification** tahap berikutnya (belum dipakai absensi) |
 | Aplikasi web personel & atasan | Folder `personel/` (SvelteKit SPA, Tailwind, Bun, port 5174): Beranda, Absensi GPS + peta OSM + antrean offline, Strong Point (daftar sesi hari ini + wizard), riwayat; halaman kinerja masih ada di disk tetapi tidak dijangkau navigasi; login memakai kanal `personel_web` |
 | Deteksi lokasi tiruan (fake GPS) | Android memeriksa `Location.isMock`/`isFromMockProvider` + peringatan Developer Options/mock app; server `APP__MOCK_LOCATION_POLICY=flag|reject` (default `flag`, produksi `reject`); antrean mencatat penolakan; panduan `docs/fake-gps.md` |
 | Strong Point: rekap + Export PDF | Rekap per rentang tanggal (default awal bulan s.d. hari ini, maks. 31 hari) dengan sub-tab **Ringkasan** (per personel) dan **Matriks Harian** (baris personel berjadwal, kolom tanggal; sel memuat sesi/jam/titik, melakukan, telat, pulang cepat, TC, TA); tab **Rekap Harian** (satu tanggal + satker) berisi kartu ringkasan (personel, sesi, titik, hadir, belum, TC, telat, pulang cepat; klik kartu → daftar personel) dan daftar **Personel Strong Point Hari Ini** (satu baris per personel per sesi: sesi/jam, titik/regu, check-in/out, telat, pulang cepat, badge Lengkap/TC/TA; klik nama → detail per personel; telat/pulang cepat >60 menit tampil sebagai jam:menit, mis. 90 → **1:30**) serta **Peta** (titik strong point + radius, marker check-in lengkap/TC, Jalan/Satelit); klik nama personel membuka **detail per personel** (`?tab=rekap&personel_id=`, kartu ringkasan + rincian per jadwal + tombol **Export PDF Detail** via `/ph/rekap/personel/{id}/ekspor`); tombol **Export PDF Matriks** memakai `/ph/rekap/harian/ekspor` (A4 landscape, dibagi per minggu, hanya personel yang berjadwal di minggu tsb); PDF `/ph/jadwal/ekspor` berupa tabel Tanggal/Sesi/Jam/Titik/Regu/Anggota dan `/ph/rekap/ekspor` (uji API + Chrome headless) |
@@ -71,7 +69,7 @@ Checklist pekerjaan & sisa backlog: [`CHECKLIST.md`](CHECKLIST.md).
 | Rate limit | login ke-4 dalam 1 menit → 429 |
 | **Ikon satker pada peta** | `POST/DELETE/GET /api/v1/satker/{id}/foto`; halaman Satker memiliki unggah/pratinjau/hapus ikon; dashboard dipisah menjadi tab **Peta Absensi** dan **Peta Strong Point**; marker memakai ikon satker atau marker bawaan |
 | **Peta rekap bernomor** | Rekap absensi harian dan strong point harian memiliki panel **Personel di Peta** (nomor, nama, pangkat, status); marker bernomor; daftar/matriks rekap diurutkan pangkat tertinggi → terendah |
-| Dokumentasi API | `/docs` (103 path), `/api-docs/openapi.json` |
+| Dokumentasi API | `/docs` (106 path), `/api-docs/openapi.json` |
 | Backup script | `deploy/backup.sh` (belum dijadwalkan di server) |
 
 **Belum / pekerjaan lanjutan** — lihat §9 backlog.
@@ -142,6 +140,10 @@ Akun seed:
 | Atasan | `000100` | `Atasan#2026` |
 | Personel | `85000001` | `Polri#2026` |
 
+Role **`pimpinan`** (Peta & Ringkasan) tidak dibuat otomatis oleh seed. Berikan role ini lewat
+**Data Personel** (tombol Ubah → Peran) menggunakan akun admin global (`superuser`). Role ini
+bercakupan global dan hanya membuka Dashboard (kartu ringkasan + peta) serta Tracking (kartu + peta).
+
 Untuk database produksi tanpa data demo, buat hanya akun admin global lewat
 `backend/sql/seed_admin_global.sql` (idempoten, menyetel sandi `Superuser#2026` dan role
 `admin_sistem`).
@@ -191,21 +193,28 @@ mengirim `client=personel_web` dan menyegarkan sesi lewat cookie httpOnly.
     cakupan admin/pimpinan. `AuthUser` memuat `role_scopes` + `satker_akses` yang dihitung
     per request; jangan menggantinya dengan pengecekan `roles.contains()` saja.
 17. **Strong Point v2 dipisah dari absensi kantor, tetapi tetap terkait penilaian.**
-    - Titik strong point hanya boleh dimiliki satker level **Polda/Polres**. Satker di bawahnya
-      otomatis memakai titik induk lewat `repo/ph.rs::induk_titik_ids` (recursive CTE);
-      `POST /ph/strong-point` menolak pemilik level `satker`.
+    - Titik strong point dapat dimiliki satker level **Polda, Polres, atau Satker**. Satker yang
+      belum punya titik sendiri otomatis memakai titik induk lewat
+      `repo/ph.rs::induk_titik_ids` (recursive CTE); bila satker sudah punya titik sendiri,
+      titik itu ikut dipakai bersama titik induk. Admin ber-scope hanya dapat mengelola titik
+      dalam cakupannya.
     - **Jadwal disusun langsung per bulan**, tanpa pola mingguan. Admin memilih bulan lalu
-      menambah jadwal (tanggal/rentang, sesi, jam, regu, anggota). **Titik tidak dipilih di
-      form**; server mengelompokkan anggota berdasarkan `penempatan_ph` dan membuat satu jadwal
-      per titik (422 bila ada anggota belum ditempatkan). Tombol **Salin Bulan Lalu**
+      menambah jadwal (tanggal/rentang, sesi, jam, regu, anggota). Bila anggota punya satu
+      penempatan, titik dipakai otomatis; bila punya beberapa titik, form jadwal mengirim
+      `strong_point_id` per anggota. Server mengelompokkan anggota berdasarkan titik yang
+      dipilih dan membuat satu jadwal per titik (422 bila ada anggota belum ditempatkan, atau
+      titik yang dipilih bukan penempatan anggota). Tombol **Salin Bulan Lalu**
       (`POST /ph/jadwal/salin`) menyalin jadwal bulan sebelumnya dengan memetakan tanggal
       berdasarkan hari dan urutan minggu (Senin ke-1, Selasa ke-2, dst.).
-    - **Penempatan anggota bersifat tetap**: `penempatan_ph(personel_id, strong_point_id)`
-      dengan unique `personel_id`. Satu anggota hanya punya satu titik; perpindahan titik
-      dilakukan lewat upsert (tanpa riwayat tanggal). Modal penempatan langsung memilih
-      **satker → titik → checkbox anggota** (tanpa pilihan level; satker Polda/Polres ikut
-      ditampilkan karena dapat memiliki personel sendiri). Hanya akun `jenis_akun='personel'`
-      yang dapat ditempatkan; titik harus milik Polda/Polres induk satker.
+    - **Penempatan anggota bersifat tetap dan boleh lebih dari satu titik**:
+      `penempatan_ph(personel_id, strong_point_id)` dengan unique pasangan
+      `(personel_id, strong_point_id)`. Tidak ada riwayat tanggal; perubahan penempatan seorang
+      anggota memakai `PUT /ph/penempatan/{personel_id}` yang mengganti seluruh titiknya secara
+      atomik, sedangkan penambahan massal memakai `POST /ph/penempatan`. Modal penempatan
+      langsung memilih **satker → titik → checkbox anggota** (tanpa pilihan level; satker
+      Polda/Polres ikut ditampilkan karena dapat memiliki personel sendiri). Hanya akun
+      `jenis_akun='personel'` yang dapat ditempatkan; titik harus milik satker itu sendiri atau
+      induk Polda/Polres-nya.
     - **Fallback bulan sebelumnya**: bila bulan yang sudah berjalan belum memiliki jadwal,
       `pastikan_jadwal_scope` menyalin jadwal bulan terakhir yang tersedia ke bulan tersebut
       (maks. satu kali per satker, dilindungi advisory lock). Baris hasil salinan ditandai
@@ -385,10 +394,28 @@ mengirim `client=personel_web` dan menyegarkan sesi lewat cookie httpOnly.
       auto-refresh 60 detik. Detail + batasan: `docs/tracking.md`.
     - `POST /lokasi` **dikecualikan dari audit middleware** karena frekuensi tinggi; data titik
       tersimpan di `lokasi_personel`. Jangan menambah pengecualian lain tanpa alasan serupa.
-37. **Penempatan strong point dapat dihapus.** `DELETE /ph/penempatan/{personel_id}`
-    (admin, cek satker) menghapus baris `penempatan_ph`; anggota kembali berstatus
-    “Belum ditempatkan” dan tidak dapat dijadwalkan sampai ditempatkan ulang. Dashboard tab
-    **Penempatan Anggota** menampilkan tombol **Hapus** di samping **Ubah/Tempatkan**.
+37. **Penempatan strong point dapat dihapus dan boleh multi-titik.** `DELETE
+    /ph/penempatan/{personel_id}` menghapus semua titik anggota; `DELETE
+    /ph/penempatan/{personel_id}/{strong_point_id}` menghapus satu titik; `PUT
+    /ph/penempatan/{personel_id}` mengganti seluruh titik secara atomik. Dashboard tab
+    **Penempatan Anggota** menampilkan chip titik dan tombol **Ubah/Tempatkan** + **Hapus**.
+38. **Matriks akses dashboard dipusatkan di `profilAkses()` (frontend).** Urutannya:
+    `admin_sistem`/`admin_polda` = penuh; `admin_satker_polda`/`admin_polres`/
+    `admin_satker_polres` = `satker` (master data, jadwal, penempatan, dan titik strong point
+    dalam cakupan satkernya, tetapi tanpa dashboard/peta/tracking); pimpinan ber-scope =
+    perilaku lama; role `pimpinan` = dashboard (ringkasan card + peta) dan tracking saja;
+    atasan = perilaku lama. Jangan menyebar pengecekan role ad-hoc di halaman;
+    gunakan helper `profilAkses()`, `bolehAksesPeta()`, dan `halamanBeranda()`. Backend menjaga
+    hal yang tidak boleh diakses lewat data mentah: `/dashboard/kehadiran` dan
+    `/lokasi/terakhir` menolak admin satker/Polres; `/titik-dinas` dan `/ph/strong-point`
+    menolak perubahan/penetapan radius selain oleh `admin_sistem` atau `admin_polda`
+    (default 20 m).
+39. **Foto wajah personel disimpan terpisah dari avatar.** Tabel `personel_foto_wajah` boleh
+    memiliki banyak baris per personel; foto disimpan di `APP__UPLOAD_DIR` dengan prefiks
+    `foto-wajah/{personel_id}/`. Semua admin dalam cakupan personel boleh list/upload/hapus;
+    berkas disajikan `/api/v1/files/{key}` dengan cek pemilik/cakupan.
+    Fitur ini disiapkan untuk face classification; **jangan** menganggap foto ini sebagai
+    verifikasi identitas sampai model pencocokan wajah diterapkan.
 
 ---
 
@@ -562,9 +589,12 @@ GET    /satker            POST /satker            GET|PATCH /satker/{id}
 GET    /admin             POST /admin             GET|PATCH /admin/{id}   POST /admin/{id}/reset-password
 GET    /personel          POST /personel          GET|PATCH /personel/{id}
 GET|POST /personel/{id}/roles    POST /personel/{id}/reset-password
+GET|POST /personel/{id}/foto-wajah     DELETE /personel/{id}/foto-wajah/{foto_id}
 GET    /titik-dinas       POST /titik-dinas       PATCH|DELETE /titik-dinas/{id}
 GET|POST /ph/strong-point?satker_id=   PATCH|DELETE /ph/strong-point/{id}
-GET|POST /ph/penempatan?satker_id=        # satu anggota = satu titik
+GET|POST /ph/penempatan?satker_id=        # satu anggota dapat memiliki beberapa titik
+PUT    /ph/penempatan/{personel_id}       # ganti seluruh titik anggota
+DELETE /ph/penempatan/{personel_id}[/{strong_point_id}]
 GET|POST /ph/jadwal?dari&sampai&satker_id= POST /ph/jadwal/salin
 GET    /ph/jadwal/status?bulan&satker_id=  # pengingat bulan depan + fallback
 GET    /ph/jadwal/saya?dari&sampai=        GET|PUT|DELETE /ph/jadwal/{id}
@@ -607,8 +637,9 @@ GET    /docs              # di luar /api/v1
 
 `satker` (3 level, +`jam_pulang_sabtu`) · `personel` (+`atasan_id`, `jenis_akun`, `username`; kolom `unit`/`email` lama, tidak diisi UI baru) ·
 `personel_role` (+`scope_satker_id`) · `refresh_token` · `titik_dinas` ·
+`personel_foto_wajah` (banyak foto wajah per personel; PK `id`) ·
 `absensi` (unik personel+tanggal+jenis, `client_uuid` unik) · `strong_point` (+`satker_id` induk
-Polda/Polres) · `penempatan_ph` (unik `personel_id`; satu anggota = satu titik) ·
+Polda/Polres) · `penempatan_ph` (unik pasangan `personel_id`+`strong_point_id`) ·
 `jadwal_ph` (+`sesi` pagi/sore, `is_arsip`, `disalin_dari_bulan`) ·
 `jadwal_ph_personel` · `absensi_ph` (+`menit_telat`, `menit_pulang_cepat`) · `rencana_kerja` ·
 `rencana_tahapan` · `hasil_kerja` · `output` · `lampiran` · `periode` · `bobot_indikator` ·
@@ -679,6 +710,11 @@ API sendiri di port 8091; pastikan tidak ada `kinerja-api.exe` lain yang mengunc
   diperbaiki memakai versionCode 2.
 - `network_security_config.xml` dipisah per build: `src/main` = `cleartextTrafficPermitted=false`
   (release/HTTPS) dan `src/debug` = `true` (emulator HTTP). Jangan membalik keduanya.
+- **Peta blank di VPS:** layout fullscreen sudah diuji di Chrome headless; bila peta kosong di
+  server, periksa (1) `dashboard/build` yang terdeploy benar-benar build terbaru, (2) browser
+  klien dapat membuka `https://tile.openstreetmap.org/{z}/{x}/{y}.png` (proxy/CSP/firewall), dan
+  (3) badge **Memuat tile peta…** / **Tile peta gagal dimuat** muncul. Blank map adalah gejala
+  tile tidak termuat, bukan ukuran kontainer Leaflet.
 - Seed `--vps` hanya membuat Polda Bali + Ditreskrimsus dan **tidak** membuat akun Polres
   (`admin_polres`, `000022`, `000023`); jangan mencampurnya dengan database yang sudah berisi
   data development. `--reset` tetap menghapus seluruh data.
@@ -723,7 +759,7 @@ API sendiri di port 8091; pastikan tidak ada `kinerja-api.exe` lain yang mengunc
   dan seluruh berkas sementara dibersihkan setelah PDF terbentuk.
 - `kinerja-api.exe` yang sedang berjalan mengunci `target/debug` → matikan dulu sebelum
   `cargo build` (lihat §8).
-- **Strong point v2:** `strong_point` hanya boleh dimiliki level Polda/Polres; saat menambah
+- **Strong point v2:** `strong_point` dapat dimiliki level Polda/Polres/satker. Bila menambah
   `JOIN satker`, kualifikasi semua kolom (mis. `sp.id`, `sp.nama`) — `id`/`nama` di kedua tabel
   membuat PostgreSQL menolak dengan "column reference is ambiguous".
 - `personel.nrp` NULL untuk akun admin; query daftar penempatan/penjadwalan yang menampilkan
@@ -735,11 +771,14 @@ API sendiri di port 8091; pastikan tidak ada `kinerja-api.exe` lain yang mengunc
   Baris hasil fallback punya `disalin_dari_bulan`; salinan manual tidak diberi tanda.
 - `salin_jadwal` memetakan tanggal berdasarkan **hari + urutan minggu**; tanggal ke-5 yang tidak
   ada di bulan tujuan akan dilewati. `timpa=true` hanya menghapus jadwal tanpa absensi.
-- `penempatan_ph` sekarang unik per `personel_id`; simpan penempatan bersifat upsert. Jangan
-  menambahkan kolom tanggal kembali tanpa memigrasikan semua query/repo.
-- **Titik jadwal berasal dari penempatan**: `JadwalRequest` tidak menerima `strong_point_id`.
-  Jangan mengembalikan field itu ke form jadwal; `create_jadwal`/`update_jadwal` memakai
-  `kelompokkan_titik` dan dapat membuat beberapa jadwal (satu per titik) dari satu permintaan.
+- `penempatan_ph` unik pada pasangan `(personel_id, strong_point_id)`; satu anggota boleh punya
+  beberapa titik. `POST /ph/penempatan` menambah pasangan, `PUT /ph/penempatan/{personel_id}`
+  mengganti seluruh titik, dan `DELETE` per anggota/titik melepas penempatan. Jangan menambahkan
+  kolom tanggal kembali tanpa memigrasikan semua query/repo.
+- **Titik jadwal berasal dari penempatan**: `PersonelJadwalInput.strong_point_id` wajib diisi
+  bila anggota punya lebih dari satu titik; bila kosong dan hanya ada satu titik, titik itu
+  dipakai otomatis. `create_jadwal`/`update_jadwal` memakai `kelompokkan_titik` dan dapat
+  membuat beberapa jadwal (satu per titik) dari satu permintaan.
 - `status_jadwal` membaca jadwal **mentah** dan tidak memicu fallback; jangan menambahkan
   `pastikan_jadwal_*` di endpoint status agar peringatan tetap muncul.
 - Saat menguji jam palsu, pilih tanggal yang tidak punya absensi seed (mis. 1 November atau

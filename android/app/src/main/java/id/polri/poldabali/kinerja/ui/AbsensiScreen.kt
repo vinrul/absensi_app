@@ -685,7 +685,7 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
                                         "Status ini tidak mewajibkan absensi di dalam radius kantor."
 
                                     dalamRadius ->
-                                        "Anda berada dalam radius ${radiusTampil ?: 100} meter dari ${namaTitik ?: "titik absensi"}."
+                                        "Anda berada dalam radius ${radiusTampil ?: 20} meter dari ${namaTitik ?: "titik absensi"}."
 
                                     vm.absensiHariIniOffline ->
                                         "Lokasi belum dapat diverifikasi karena server tidak terjangkau."

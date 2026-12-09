@@ -66,6 +66,8 @@ pub enum KanalLogin {
     PersonelWeb,
 }
 
+// Peran dashboard. `Pimpinan` (tanpa cakupan) khusus kartu ringkasan + peta;
+// `PimpinanPolda`/`PimpinanPolres` dan turunannya tetap memakai cakupan satker.
 pg_enum!(
     AppRole,
     "app_role",

@@ -47,19 +47,21 @@ Akun dibagi menjadi dua jenis:
 | **Personel** | Data sendiri | Absen, strong point (check-in/out per sesi), riwayat; modul kinerja dorman |
 | **Atasan Langsung** | Satker + bawahan | Semua di atas untuk dirinya + verifikasi absensi/PH, mengelola titik dinas; modul kinerja dorman |
 | **Admin Sistem** | Semua | Seluruh master, akun admin, audit log; periode/penilaian dorman |
-| **Admin Polda** | Polda + seluruh turunannya | Kelola satker/personel, titik strong point level Polda/Polres, jadwal & penempatan, audit log |
-| **Admin Satker Polda** | Satu satker di level Polda | Kelola personel, jadwal & penempatan satkernya |
-| **Admin Polres** | Polres + satker di bawahnya | Kelola satker/personel, titik strong point level Polres, jadwal & penempatan |
-| **Admin Satker Polres** | Satu satker di level Polres | Kelola personel, jadwal & penempatan satkernya |
+| **Admin Polda** | Polda + seluruh turunannya | Kelola satker/personel, titik strong point, jadwal & penempatan, audit log |
+| **Admin Satker Polda** | Satu satker di level Polda | Kelola master data, jadwal, penempatan, dan titik strong point **dalam cakupannya**; rekap absensi & strong point; **tanpa dashboard/peta/tracking** |
+| **Admin Polres** | Polres + satker di bawahnya | Kelola master data, jadwal, penempatan, dan titik strong point **dalam cakupannya**; rekap absensi & strong point; **tanpa dashboard/peta/tracking** |
+| **Admin Satker Polres** | Satu satker di level Polres | Kelola master data, jadwal, penempatan, dan titik strong point **dalam cakupannya**; rekap absensi & strong point; **tanpa dashboard/peta/tracking** |
 | **Pimpinan Polda** | Polda + seluruh turunannya | Dashboard kehadiran, rekap, laporan |
 | **Pimpinan Satker Polda** | Satu satker di level Polda | Dashboard & laporan satkernya |
 | **Pimpinan Polres** | Polres + satker di bawahnya | Dashboard & laporan lingkungan Polres |
 | **Pimpinan Satker Polres** | Satu satker di level Polres | Dashboard & laporan satkernya |
-| **Pimpinan** | Sesuai cakupan yang diberikan | Sama dengan pimpinan ber-scope |
+| **Pimpinan** | Global (semua satker) | **Hanya kartu ringkasan + peta** di Dashboard dan peta Tracking; tanpa tabel detail, rekap rinci, master data, atau pengelolaan |
 
 Aturan teknis: setiap query difilter `satker_id = ANY(cakupan)`; cakupan dihitung dari
 `personel_role.scope_satker_id` (rekursif ke turunan). Personel biasa hanya menerima baris
 miliknya pada daftar absensi/penilaian dan tidak dapat mengakses dashboard pimpinan.
+Radius titik dinas hanya dapat diatur/diubah oleh **Admin Sistem** (superuser/admin global)
+atau **Admin Polda**.
 
 ## 4. Ruang lingkup
 
@@ -70,13 +72,14 @@ miliknya pada daftar absensi/penilaian dan tidak dapat mengakses dashboard pimpi
 - **Kalender hari libur** nasional/cuti bersama dan libur khusus satker; tanggal libur
   otomatis dikeluarkan dari perhitungan absensi (tidak mengubah jadwal strong point)
 - 12 peran dengan cakupan satker (admin & pimpinan ber-scope)
-- Titik dinas dengan radius (default 100 m), peta OSM + mode satelit + pencarian alamat
+- Titik dinas dengan radius (default 20 m; **perubahan radius hanya admin global/Polda**), peta OSM + mode satelit + pencarian alamat
 - Absensi masuk/pulang: 8 status kehadiran, validasi radius sisi server, selfie wajib dengan
   deteksi wajah di perangkat untuk status presensi, antrean offline, verifikasi atasan untuk
   data offline/mock; laporan per rentang tanggal
-- **Strong Point v2**: titik milik Polda/Polres, **penempatan tetap satu anggota = satu titik**,
-  jadwal disusun **per bulan** (sesi pagi/sore), **salin/fallback jadwal bulan sebelumnya**,
-  check-in/out wajib lokasi, telat & pulang cepat, rekap + PDF per rentang tanggal
+- **Strong Point v2**: titik dapat dimiliki Polda/Polres/satker (satker tanpa titik sendiri memakai
+  titik induk), **penempatan boleh beberapa titik per anggota**, jadwal disusun **per bulan**
+  (sesi pagi/sore), **salin/fallback jadwal bulan sebelumnya**, check-in/out wajib lokasi, telat
+  & pulang cepat, rekap + PDF per rentang tanggal
 - **Pengingat jadwal tanpa FCM** (notifikasi lokal WorkManager di Android)
 - Dashboard kehadiran harian (filter tanggal + satker) dan rekap absensi/strong point
 - Audit log mutasi + pembatasan laju permintaan
@@ -153,6 +156,13 @@ miliknya pada daftar absensi/penilaian dan tidak dapat mengakses dashboard pimpi
 - Deteksi wajah hanya membuktikan ada wajah pada foto, bukan bahwa wajah itu milik pemilik akun.
   Verifikasi identitas (pencocokan dengan selfie acuan) direncanakan sebagai tahap berikutnya;
   lihat `docs/selfie.md`.
+- Admin dalam cakupan personel dapat mengunggah **banyak foto wajah acuan** per personel melalui
+  **Data Personel → Foto** (JPG/PNG, maks. 5 MB/foto, 10 berkas/unggahan, total 20/personel).
+  Tabel personel menampilkan **satu foto perwakilan** (terbaru) atau label **Belum** pada kolom
+  Foto Wajah. Foto disimpan di tabel `personel_foto_wajah` dan endpoint `GET/POST
+  /personel/{id}/foto-wajah` serta `DELETE /personel/{id}/foto-wajah/{foto_id}`. Foto ini
+  **belum dipakai** untuk absensi; disiapkan untuk face classification/pencocokan wajah tahap
+  berikutnya.
 - Foto bukti absensi yang diunggah dari Android dapat dilihat di dashboard: galeri pada rekap
   absensi dan tombol Masuk/Pulang pada detail per orang. Berkas hanya dapat diakses pemilik atau
   pengelola dalam cakupan satker.
@@ -248,8 +258,16 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
   belum ada ikon, dipakai marker bawaan berwarna status. Peta absensi memuat marker absensi dan
   titik dinas; peta strong point memuat check-in strong point, titik strong point, dan titik
   dinas. Lapisan dapat dinyalakan/dimatikan, basemap dapat diganti **Jalan/Satelit**, dan klik
-  marker membuka detail. Marker absensi dilewati bila personel sudah check-in strong point agar
-  tidak dobel.
+  marker membuka detail. Tombol **Layar Penuh** (Fullscreen API) memperbesar peta memenuhi
+  layar browser; tekan **Esc** atau tombol **Keluar** untuk kembali. Marker absensi dilewati
+  bila personel sudah check-in strong point agar tidak dobel.
+- **Pembatasan akses dashboard.** `admin_satker_polda`, `admin_polres`, dan
+  `admin_satker_polres` dapat mengelola master data, jadwal, penempatan, dan titik strong point
+  **dalam cakupan satkernya**, tetapi tidak dapat membuka dashboard, tracking, atau tampilan peta
+  rekap (sub-tab peta dan kolom lokasi disembunyikan). Role **pimpinan** (tanpa cakupan) hanya
+  mendapat **kartu ringkasan + peta** di
+  Dashboard dan peta Tracking; tabel detail, rekap rinci, dan master data tidak ditampilkan.
+  Radius titik dinas hanya dapat diubah oleh **Admin Sistem atau Admin Polda**.
 - Halaman **Rekap Absensi** (`/absensi/rekap`) memiliki tiga tab dengan filter **rentang tanggal**:
   - **Rekap Kehadiran**: `dari`–`sampai` + satker; kolom hadir, telat (hari), menit telat,
     dinas luar, piket, cuti, izin, sakit, PH, tanpa keterangan, dan menunggu verifikasi. Kartu
@@ -276,23 +294,24 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
 - Backup harian database + berkas unggahan dengan retensi 30 hari (`deploy/backup.sh`).
 
 ### FR-09 PH / Strong Point
-- **Titik strong point** hanya dikelola pada level **Polda/Polres** (admin sesuai cakupan);
-  satker di bawahnya otomatis memakai titik induk. Setiap titik memiliki nama, alamat,
-  koordinat, radius (default 100 m), dan status aktif.
+- **Titik strong point** dapat dikelola pada level **Polda, Polres, atau Satker** (admin sesuai
+  cakupan); satker yang belum punya titik sendiri otomatis memakai titik induk, sedangkan satker
+  yang sudah punya titik sendiri memakai titik itu bersama titik induk. Setiap titik memiliki
+  nama, alamat, koordinat, radius (default 20 m), dan status aktif.
 - **Pola mingguan tidak dipakai lagi.** Jadwal disusun langsung per bulan di tab **Jadwal**
-  (tanggal/rentang, sesi, jam, regu, anggota). **Titik strong point tidak dipilih di form jadwal**;
-  server menentukan titik dari penempatan anggota dan membuat satu jadwal per titik. Filter jadwal
+  (tanggal/rentang, sesi, jam, regu, anggota). Titik strong point diambil dari penempatan
+  anggota; bila anggota memiliki beberapa titik, form jadwal menampilkan pilihan titik per
+  anggota dan mengirim `strong_point_id`. Server membuat satu jadwal per titik. Filter jadwal
   memakai **bulan berjalan** dengan rentang tanggal 1–akhir bulan; admin dapat memilih bulan lain
   untuk menyusun lebih awal.
-- **Penempatan anggota bersifat tetap**: satu anggota hanya memiliki satu titik strong point
-  (`unique personel_id`). Admin memilih **satker → titik → checkbox anggota** (tanpa pilihan
-  level, termasuk unit Polda/Polres); perubahan titik memakai upsert tanpa menyimpan riwayat
-  tanggal. Hanya akun personel aktif yang dapat ditempatkan dan titik harus milik induk
-  Polda/Polres satker. Filter satker dan pencarian anggota memakai **combobox ber-pencarian**
-  pada tab Jadwal/Rekap serta pencarian nama/NRP pada modal Jadwal, tabel Penempatan, dan
-  modal Penempatan.
-  Penempatan dapat dihapus lewat **`DELETE /ph/penempatan/{personel_id}`**; anggota kembali
-  berstatus “Belum ditempatkan” dan tidak lagi diwajibkan strong point pada penjadwalan berikutnya.
+- **Penempatan anggota boleh beberapa titik**: `penempatan_ph(personel_id, strong_point_id)`
+  unik pada pasangan tersebut. Admin memilih **satker → titik → checkbox anggota** (tanpa pilihan
+  level, termasuk unit Polda/Polres); perubahan penempatan seorang anggota memakai
+  `PUT /ph/penempatan/{personel_id}` yang mengganti seluruh titiknya, dan penambahan massal
+  memakai `POST /ph/penempatan`. Hanya akun personel aktif yang dapat ditempatkan dan titik harus
+  milik induk Polda/Polres satker. Penempatan dapat dilepas lewat
+  **`DELETE /ph/penempatan/{personel_id}`** (semua titik) atau
+  **`DELETE /ph/penempatan/{personel_id}/{strong_point_id}`** (satu titik).
 - **Salin & fallback bulanan**: `POST /ph/jadwal/salin` menyalin jadwal bulan sebelumnya ke bulan
   tujuan dengan memetakan hari + urutan minggu. Jika admin lupa menyusun jadwal bulan berjalan,
   sistem otomatis memakai jadwal bulan terakhir yang tersedia dan menandainya
@@ -553,7 +572,7 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
 ## 7. Batasan & asumsi
 
 - Satu server on-prem (LAN) tanpa autoscaling; pembatas laju berbasis memori satu instans.
-- Radius titik dinas dan jam kerja ditetapkan per satker (default 100 m, 08:00–16:00 WITA).
+- Radius titik dinas dan jam kerja ditetapkan per satker (default 20 m, 08:00–16:00 WITA).
 - Jadwal strong point disusun per bulan; perubahan hanya memengaruhi jadwal yang dibuat setelahnya,
   bukan jadwal/absensi lama.
 - Bobot indikator & periode bulanan tetap tersimpan, tetapi tidak dipakai UI sampai modul kinerja

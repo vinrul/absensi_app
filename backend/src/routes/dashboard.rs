@@ -8,7 +8,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::auth::extractor::AuthUser;
-use crate::domain::enums::KategoriKinerja;
+use crate::domain::enums::{AppRole, KategoriKinerja};
 use crate::error::AppResult;
 use crate::repo::penilaian;
 use crate::repo::periode;
@@ -34,7 +34,10 @@ pub struct FilterQuery {
 }
 
 fn boleh_dashboard(user: &AuthUser) -> bool {
-    user.is_admin_any() || user.is_pimpinan_any() || user.is_atasan()
+    user.is_admin_global()
+        || user.role_scopes().iter().any(|r| {
+            matches!(r.role, AppRole::AdminPolda | AppRole::Atasan) || r.role.pimpinan_any()
+        })
 }
 
 async fn siapkan(

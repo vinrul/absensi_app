@@ -3,7 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api, apiBlob, apiBlobUrl, ApiError } from '#lib/api/client';
-	import { adalahAdmin, session } from '#lib/stores/session.svelte';
+	import { adalahAdmin, adalahAdminPenuh, bolehAksesPeta } from '#lib/stores/session.svelte';
 	import type {
 		AbsensiPh,
 		FotoPh,
@@ -38,7 +38,7 @@
 		jam_selesai: string;
 		regu: string;
 		catatan: string;
-		personel_ids: string[];
+		personel: { personel_id: string; strong_point_id: string }[];
 	};
 
 	type FormStrong = {
@@ -50,6 +50,16 @@
 		longitude: string;
 		radius_m: string;
 		is_active: boolean;
+	};
+
+	type GrupTempat = {
+		personel_id: string;
+		nama: string;
+		nrp: string;
+		pangkat: string;
+		unit: string | null;
+		satker_id: string;
+		titik: { id: string; nama: string }[];
 	};
 
 	const HARI = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
@@ -122,11 +132,30 @@
 	let cariPersonelJadwal = $state('');
 	let penempatan = $state<PenempatanPh[]>([]);
 	let cariPenempatan = $state('');
+	let pilihanTitikPersonel = $state<Record<string, { id: string; nama: string }[]>>({});
 	const penempatanTampil = $derived.by(() => {
+		const peta = new Map<string, GrupTempat>();
+		for (const row of penempatan) {
+			let grup = peta.get(row.personel_id);
+			if (!grup) {
+				grup = {
+					personel_id: row.personel_id,
+					nama: row.nama,
+					nrp: row.nrp,
+					pangkat: row.pangkat,
+					unit: row.unit,
+					satker_id: row.satker_id,
+					titik: []
+				};
+				peta.set(row.personel_id, grup);
+			}
+			if (row.strong_point_id && row.strong_point_nama) {
+				grup.titik.push({ id: row.strong_point_id, nama: row.strong_point_nama });
+			}
+		}
 		const kunci = cariPenempatan.trim().toLowerCase();
-		if (!kunci) return penempatan;
-		return penempatan.filter((row) =>
-			`${row.nama} ${row.nrp} ${row.pangkat}`.toLowerCase().includes(kunci)
+		return [...peta.values()].filter((row) =>
+			kunci ? `${row.nama} ${row.nrp} ${row.pangkat}`.toLowerCase().includes(kunci) : true
 		);
 	});
 	let memuat = $state(true);
@@ -152,6 +181,7 @@
 	let formTempatTerbuka = $state(false);
 	let satkerTempat = $state('');
 	let titikTempat = $state('');
+	let titikTempatEdit = $state<string[]>([]);
 	let titikTempatList = $state<StrongPoint[]>([]);
 	let personelTempat = $state<Personel[]>([]);
 	let anggotaTempat = $state<string[]>([]);
@@ -163,24 +193,15 @@
 	let galeri = $state<{ nama: string; memuat: boolean; item: ItemGaleri[] } | null>(null);
 
 	const admin = $derived(adalahAdmin());
-	const peran = $derived(session.user?.roles ?? []);
-	const bisaKelolaTitik = $derived(
-		peran.some((role) => ['admin_sistem', 'admin_polda', 'admin_polres'].includes(role))
-	);
+	const bolehPeta = $derived(bolehAksesPeta());
+	const bolehUbahRadius = $derived(adalahAdminPenuh());
+	const bisaKelolaTitik = $derived(admin);
 	const ownerMap = $derived(new Map(satkerList.map((row) => [row.id, row])));
-	const ownerOptions = $derived.by(() => {
-		const daftar = satkerList.filter((row) => row.level === 'polda' || row.level === 'polres');
-		if (peran.includes('admin_sistem')) return daftar;
-		const scope = new Set(
-			(session.user?.role_scopes ?? [])
-				.filter((item) =>
-					['admin_polda', 'admin_polres'].includes(item.role)
-				)
-				.map((item) => item.scope_satker_id)
-				.filter((id): id is string => Boolean(id))
-		);
-		return daftar.filter((row) => scope.has(row.id));
+	const ownerOptions = $derived(admin ? satkerList : []);
+	$effect(() => {
+		if (!bolehPeta && modeHarianPh === 'peta') modeHarianPh = 'ringkasan';
 	});
+
 	const tabTampil = $derived(
 		TAB.filter((item) => {
 			if (item.roles === 'admin') return admin;
@@ -561,7 +582,7 @@
 			jam_selesai: '09:00',
 			regu: '',
 			catatan: '',
-			personel_ids: []
+			personel: []
 		};
 	}
 
@@ -573,7 +594,7 @@
 			alamat: '',
 			latitude: '',
 			longitude: '',
-			radius_m: '100',
+			radius_m: '20',
 			is_active: true
 		};
 	}
@@ -679,7 +700,10 @@
 					titikOwnerId = ownerOptions[0]?.id ?? '';
 				}
 				if (!titikOwnerId) return;
-				titikList = await api<StrongPoint[]>(`/ph/strong-point?satker_id=${titikOwnerId}`);
+				const data = await api<StrongPoint[]>(
+					`/ph/strong-point?satker_id=${titikOwnerId}`
+				);
+				titikList = data.filter((row) => row.satker_id === titikOwnerId);
 			}
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : 'Gagal memuat data strong point';
@@ -699,10 +723,23 @@
 		cariPersonelJadwal = '';
 		if (!satker) {
 			personelSatker = [];
+			pilihanTitikPersonel = {};
 			return;
 		}
-		const orang = await api<ListResponse<Personel>>(`/personel?satker_id=${satker}&per_page=200`);
+		const [orang, tempat] = await Promise.all([
+			api<ListResponse<Personel>>(`/personel?satker_id=${satker}&per_page=200`),
+			api<PenempatanPh[]>(`/ph/penempatan?satker_id=${satker}`)
+		]);
 		personelSatker = orang.data.filter((row) => row.is_active);
+		const peta: Record<string, { id: string; nama: string }[]> = {};
+		for (const row of tempat) {
+			if (!row.strong_point_id || !row.strong_point_nama) continue;
+			(peta[row.personel_id] ??= []).push({
+				id: row.strong_point_id,
+				nama: row.strong_point_nama
+			});
+		}
+		pilihanTitikPersonel = peta;
 	}
 
 	function pilihSatkerAktif() {
@@ -738,23 +775,38 @@
 			jam_selesai: row.jam_selesai,
 			regu: row.regu ?? '',
 			catatan: row.catatan ?? '',
-			personel_ids: row.personel.map((item) => item.personel_id)
+			personel: row.personel.map((item) => ({
+				personel_id: item.personel_id,
+				strong_point_id: row.strong_point_id
+			}))
 		};
 		formJadwalTerbuka = true;
 		void muatPilihanJadwal(row.satker_id);
 	}
 
 	function togglePersonel(id: string) {
-		formJadwal.personel_ids = formJadwal.personel_ids.includes(id)
-			? formJadwal.personel_ids.filter((item) => item !== id)
-			: [...formJadwal.personel_ids, id];
+		const ada = formJadwal.personel.some((item) => item.personel_id === id);
+		if (ada) {
+			formJadwal.personel = formJadwal.personel.filter((item) => item.personel_id !== id);
+			return;
+		}
+		const titik = pilihanTitikPersonel[id] ?? [];
+		if (!titik.length) return;
+		formJadwal.personel = [
+			...formJadwal.personel,
+			{ personel_id: id, strong_point_id: titik[0].id }
+		];
 	}
 
 	async function simpanJadwal() {
 		error = null;
 		info = null;
-		if (!formJadwal.personel_ids.length) {
+		if (!formJadwal.personel.length) {
 			error = 'Pilih minimal satu anggota.';
+			return;
+		}
+		if (formJadwal.personel.some((item) => !item.strong_point_id)) {
+			error = 'Pilih titik strong point untuk setiap anggota yang memiliki beberapa titik.';
 			return;
 		}
 		try {
@@ -767,7 +819,10 @@
 				jam_selesai: formJadwal.jam_selesai,
 				regu: formJadwal.regu.trim() || null,
 				catatan: formJadwal.catatan || null,
-				personel: formJadwal.personel_ids.map((personel_id) => ({ personel_id }))
+				personel: formJadwal.personel.map((item) => ({
+					personel_id: item.personel_id,
+					strong_point_id: item.strong_point_id
+				}))
 			};
 			if (formJadwal.id) {
 				await api(`/ph/jadwal/${formJadwal.id}`, { method: 'PUT', body });
@@ -888,6 +943,12 @@
 			: [...anggotaTempat, id];
 	}
 
+	function toggleTitikEdit(id: string) {
+		titikTempatEdit = titikTempatEdit.includes(id)
+			? titikTempatEdit.filter((item) => item !== id)
+			: [...titikTempatEdit, id];
+	}
+
 	async function bukaTambahPenempatan() {
 		error = null;
 		info = null;
@@ -896,20 +957,20 @@
 		const opsi = satkerTempatOptions;
 		satkerTempat = opsi.some((row) => row.id === satkerId) ? satkerId : (opsi[0]?.id ?? '');
 		titikTempat = '';
+		titikTempatEdit = [];
 		formTempatTerbuka = true;
 		await muatPilihanTempat();
 	}
 
-	async function bukaEditPenempatan(row: PenempatanPh) {
+	async function bukaEditPenempatan(row: GrupTempat) {
 		error = null;
 		info = null;
 		satkerTempat = row.satker_id;
 		modeTempatPersonel = row.personel_id;
 		anggotaTempat = [row.personel_id];
-		titikTempat = row.strong_point_id ?? '';
+		titikTempatEdit = row.titik.map((item) => item.id);
 		formTempatTerbuka = true;
 		await muatPilihanTempat();
-		titikTempat = row.strong_point_id ?? titikTempatList[0]?.id ?? '';
 	}
 
 	async function simpanPenempatan() {
@@ -919,39 +980,54 @@
 			error = 'Pilih satker terlebih dahulu.';
 			return;
 		}
-		if (!titikTempat) {
-			error = 'Pilih titik strong point.';
-			return;
-		}
-		if (!anggotaTempat.length) {
-			error = 'Pilih minimal satu anggota.';
-			return;
-		}
 		try {
-			await api('/ph/penempatan', {
-				method: 'POST',
-				body: {
-					satker_id: satkerTempat,
-					items: anggotaTempat.map((personel_id) => ({
-						personel_id,
-						strong_point_id: titikTempat
-					}))
+			if (modeTempatPersonel) {
+				await api(`/ph/penempatan/${modeTempatPersonel}`, {
+					method: 'PUT',
+					body: {
+						satker_id: satkerTempat,
+						strong_point_ids: titikTempatEdit
+					}
+				});
+				info =
+					titikTempatEdit.length > 0
+						? 'Titik penempatan anggota diperbarui.'
+						: 'Penempatan anggota dihapus.';
+			} else {
+				if (!titikTempat) {
+					error = 'Pilih titik strong point.';
+					return;
 				}
-			});
-			const titik = titikTempatList.find((row) => row.id === titikTempat);
-			info = `${anggotaTempat.length} anggota ditempatkan ke ${titik?.nama ?? 'titik strong point'}.`;
+				if (!anggotaTempat.length) {
+					error = 'Pilih minimal satu anggota.';
+					return;
+				}
+				await api('/ph/penempatan', {
+					method: 'POST',
+					body: {
+						satker_id: satkerTempat,
+						items: anggotaTempat.map((personel_id) => ({
+							personel_id,
+							strong_point_id: titikTempat
+						}))
+					}
+				});
+				const titik = titikTempatList.find((row) => row.id === titikTempat);
+				info = `${anggotaTempat.length} anggota ditempatkan ke ${titik?.nama ?? 'titik strong point'}.`;
+			}
 			formTempatTerbuka = false;
 			modeTempatPersonel = null;
+			titikTempatEdit = [];
 			await muatTab();
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : 'Gagal menyimpan penempatan';
 		}
 	}
 
-	async function hapusPenempatan(row: PenempatanPh) {
+	async function hapusPenempatan(row: GrupTempat) {
 		if (
 			!confirm(
-				`Hapus penempatan ${row.nama} dari ${row.strong_point_nama ?? 'titik strong point'}? Anggota tidak lagi diwajibkan strong point.`
+				`Hapus semua penempatan ${row.nama}? Anggota tidak lagi diwajibkan strong point.`
 			)
 		)
 			return;
@@ -1090,7 +1166,10 @@
 	async function muatTitik() {
 		if (!titikOwnerId) return;
 		try {
-			titikList = await api<StrongPoint[]>(`/ph/strong-point?satker_id=${titikOwnerId}`);
+			const data = await api<StrongPoint[]>(
+				`/ph/strong-point?satker_id=${titikOwnerId}`
+			);
+			titikList = data.filter((row) => row.satker_id === titikOwnerId);
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : 'Gagal memuat titik strong point';
 		}
@@ -1150,7 +1229,7 @@
 			alamat: formStrong.alamat || null,
 			latitude: lat,
 			longitude: lng,
-			radius_m: Number(formStrong.radius_m) || 100,
+			...(bolehUbahRadius ? { radius_m: Number(formStrong.radius_m) || 20 } : {}),
 			is_active: formStrong.is_active
 		};
 		try {
@@ -1232,7 +1311,7 @@
 		<div>
 			<h2 class="text-sm font-semibold text-slate-800">Strong Point</h2>
 			<p class="mt-1 text-xs text-slate-500">
-				Jadwal disusun per bulan. Satu anggota ditempatkan pada satu titik tetap.
+				Jadwal disusun per bulan. Satu anggota dapat ditempatkan pada beberapa titik.
 			</p>
 		</div>
 		{#if admin}
@@ -1397,7 +1476,7 @@
 						/>
 					</div>
 					<span class="pb-2 text-xs text-slate-500">
-						Satu anggota hanya boleh memiliki satu titik strong point.
+						Satu anggota dapat memiliki beberapa titik strong point.
 					</span>
 				{/if}
 			</div>
@@ -1615,17 +1694,19 @@
 						>
 							Ringkasan
 						</button>
-						<button
-							type="button"
-							class="border-l border-slate-200 px-3 py-1.5 text-xs font-medium transition"
-							class:bg-navy-800={modeHarianPh === 'peta'}
-							class:text-white={modeHarianPh === 'peta'}
-							class:text-slate-600={modeHarianPh !== 'peta'}
-							aria-pressed={modeHarianPh === 'peta'}
-							onclick={() => (modeHarianPh = 'peta')}
-						>
-							Peta
-						</button>
+						{#if bolehPeta}
+							<button
+								type="button"
+								class="border-l border-slate-200 px-3 py-1.5 text-xs font-medium transition"
+								class:bg-navy-800={modeHarianPh === 'peta'}
+								class:text-white={modeHarianPh === 'peta'}
+								class:text-slate-600={modeHarianPh !== 'peta'}
+								aria-pressed={modeHarianPh === 'peta'}
+								onclick={() => (modeHarianPh = 'peta')}
+							>
+								Peta
+							</button>
+						{/if}
 					</div>
 				</div>
 			</div>
@@ -2222,8 +2303,8 @@
 			<div class="border-b border-slate-200 px-4 py-3">
 				<h2 class="text-sm font-semibold text-slate-700">Penempatan Anggota</h2>
 				<p class="text-xs text-slate-500">
-					Satu anggota hanya memiliki satu titik strong point. Gunakan tombol Ubah untuk memindahkan
-					anggota ke titik lain, atau Hapus bila anggota tidak lagi ditugaskan pada strong point.
+					Satu anggota dapat ditempatkan pada beberapa titik strong point. Gunakan tombol
+					Ubah untuk mengatur titik anggota, atau Hapus untuk melepas seluruh penempatannya.
 				</p>
 			</div>
 			<div class="overflow-x-auto">
@@ -2245,8 +2326,16 @@
 								</td>
 								<td class="td text-xs text-slate-600">{satkerMap.get(row.satker_id) ?? '-'}</td>
 								<td class="td text-slate-600">
-									{#if row.strong_point_nama}
-										{row.strong_point_nama}
+									{#if row.titik.length}
+										<div class="flex flex-wrap gap-1">
+											{#each row.titik as titik (titik.id)}
+												<span
+													class="inline-flex rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-700 ring-1 ring-sky-200"
+												>
+													{titik.nama}
+												</span>
+											{/each}
+										</div>
 									{:else}
 										<Badge tone="amber">Belum ditempatkan</Badge>
 									{/if}
@@ -2257,9 +2346,9 @@
 											class="btn btn-ghost border border-slate-300"
 											onclick={() => bukaEditPenempatan(row)}
 										>
-											{row.strong_point_id ? 'Ubah' : 'Tempatkan'}
+											{row.titik.length ? 'Ubah' : 'Tempatkan'}
 										</button>
-										{#if row.strong_point_id}
+										{#if row.titik.length}
 											<button
 												class="btn btn-ghost border border-rose-200 px-2 py-1 text-xs text-rose-600"
 												onclick={() => hapusPenempatan(row)}
@@ -2275,7 +2364,7 @@
 								<td class="td text-center text-slate-500" colspan="4">
 									{memuat
 										? 'Memuat…'
-										: penempatan.length
+										: penempatanTampil.length
 											? 'Tidak ada anggota yang cocok dengan pencarian.'
 											: 'Belum ada anggota pada satker ini.'}
 								</td>
@@ -2406,8 +2495,9 @@
 		<div class="sm:col-span-2">
 			<span class="label">Anggota</span>
 			<p class="mb-1 text-[11px] text-slate-500">
-				Titik strong point diambil otomatis dari penempatan anggota. Anggota yang belum
-				ditempatkan akan ditolak; atur di tab <strong>Penempatan Anggota</strong>.
+				Anggota dapat memiliki beberapa titik strong point. Bila lebih dari satu, pilih titik
+				yang dipakai pada jadwal ini. Atur penempatan di tab
+				<strong>Penempatan Anggota</strong>.
 			</p>
 			<input
 				class="input mb-2 py-1.5"
@@ -2416,14 +2506,42 @@
 			/>
 			<div class="max-h-48 overflow-auto rounded-lg border border-slate-200 p-2">
 				{#each personelJadwalTampil as p (p.id)}
-					<label class="flex items-center gap-2 py-1 text-xs text-slate-700">
-						<input
-							type="checkbox"
-							checked={formJadwal.personel_ids.includes(p.id)}
-							onchange={() => togglePersonel(p.id)}
-						/>
-						{p.nama} · {p.pangkat} · {p.nrp}
-					</label>
+					{@const titik = pilihanTitikPersonel[p.id] ?? []}
+					{@const dipilih = formJadwal.personel.find(
+						(item) => item.personel_id === p.id
+					)}
+					<div class="flex flex-wrap items-center gap-2 py-1 text-xs text-slate-700">
+						<label class="flex min-w-0 items-center gap-2">
+							<input
+								type="checkbox"
+								checked={Boolean(dipilih)}
+								disabled={!titik.length}
+								onchange={() => togglePersonel(p.id)}
+							/>
+							<span>{p.nama} · {p.pangkat} · {p.nrp}</span>
+						</label>
+						{#if dipilih}
+							{#if titik.length > 1}
+								<select class="input max-w-56 py-1 text-xs" bind:value={dipilih.strong_point_id}>
+									{#each titik as t (t.id)}
+										<option value={t.id}>{t.nama}</option>
+									{/each}
+								</select>
+							{:else if titik.length === 1}
+								<span
+									class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600"
+								>
+									{titik[0].nama}
+								</span>
+							{/if}
+						{:else if !titik.length}
+							<span
+								class="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700 ring-1 ring-amber-200"
+							>
+								Belum ditempatkan
+							</span>
+						{/if}
+					</div>
 				{:else}
 					<p class="text-xs text-slate-500">
 						{cariPersonelJadwal.trim()
@@ -2472,12 +2590,30 @@
 		{/if}
 
 		<div>
-			<label class="label" for="ttitik">Titik Strong Point</label>
-			<select id="ttitik" class="input" bind:value={titikTempat} disabled={memuatTempat}>
-				{#each titikTempatList as titik (titik.id)}
-					<option value={titik.id}>{titik.nama}</option>
-				{/each}
-			</select>
+			<span class="label">Titik Strong Point</span>
+			{#if modeTempatPersonel}
+				<div class="max-h-44 overflow-auto rounded-lg border border-slate-200 p-2">
+					{#each titikTempatList as titik (titik.id)}
+						<label class="flex items-center gap-2 py-1 text-xs text-slate-700">
+							<input
+								type="checkbox"
+								checked={titikTempatEdit.includes(titik.id)}
+								onchange={() => toggleTitikEdit(titik.id)}
+							/>
+							{titik.nama}
+						</label>
+					{/each}
+				</div>
+				<p class="mt-1 text-[11px] text-slate-500">
+					Pilih satu atau lebih titik. Kosongkan semua pilihan untuk melepas penempatan anggota.
+				</p>
+			{:else}
+				<select id="ttitik" class="input" bind:value={titikTempat} disabled={memuatTempat}>
+					{#each titikTempatList as titik (titik.id)}
+						<option value={titik.id}>{titik.nama}</option>
+					{/each}
+				</select>
+			{/if}
 			{#if !titikTempatList.length}
 				<p class="mt-1 text-[11px] text-slate-500">
 					Belum ada titik strong point pada induk satker ini.
@@ -2489,12 +2625,12 @@
 			<span class="label">Anggota</span>
 			{#if modeTempatPersonel}
 				<p class="rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-600">
-					Titik anggota ini akan diganti tanpa mengubah anggota lain.
+					Titik anggota ini dapat terdiri dari beberapa titik; centang semua titik yang sesuai.
 				</p>
 			{:else}
 				<p class="mb-1 text-[11px] text-slate-500">
-					Satu anggota hanya boleh ditempatkan pada satu titik. Memilih anggota yang sudah punya
-					titik akan memindahkannya.
+					Pilih satu titik dan anggota yang akan ditambahkan. Anggota yang sudah punya titik
+					lain tetap mempertahankan titik tersebut.
 				</p>
 				<input
 					class="input mb-2 py-1.5"
@@ -2556,7 +2692,7 @@
 				disabled={Boolean(formStrong.id)}
 			/>
 			<p class="mt-1 text-[11px] text-slate-500">
-				Titik dipakai otomatis oleh satker di bawah unit ini.
+				Titik dipakai oleh satker pemilik dan satker di bawah unit ini.
 			</p>
 		</div>
 		<div class="sm:col-span-2">
@@ -2577,13 +2713,24 @@
 		</div>
 		<div>
 			<label class="label" for="srad">Radius (meter)</label>
-			<input id="srad" class="input" bind:value={formStrong.radius_m} />
+			<input
+				id="srad"
+				class="input"
+				inputmode="numeric"
+				bind:value={formStrong.radius_m}
+				disabled={!bolehUbahRadius}
+			/>
+			{#if !bolehUbahRadius}
+				<p class="mt-1 text-[11px] text-slate-500">
+					Radius hanya dapat diubah oleh superuser/admin global atau admin Polda.
+				</p>
+			{/if}
 		</div>
 		<label class="flex items-center gap-2 pt-5 text-xs text-slate-600">
 			<input type="checkbox" bind:checked={formStrong.is_active} /> Aktif
 		</label>
 		<div class="sm:col-span-2">
-			<PetaPicker latitude={latPeta} longitude={lngPeta} radius={Number(formStrong.radius_m) || 100} onchange={pilihDariPeta} />
+			<PetaPicker latitude={latPeta} longitude={lngPeta} radius={Number(formStrong.radius_m) || 20} onchange={pilihDariPeta} />
 		</div>
 	</div>
 	<div class="mt-4 flex justify-end gap-2">

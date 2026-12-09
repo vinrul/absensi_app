@@ -932,8 +932,8 @@
 									<tr><td><b>Personel</b></td><td>Data sendiri</td><td>Absen, strong point, riwayat</td></tr>
 									<tr><td><b>Atasan Langsung</b></td><td>Satker + bawahan</td><td>Verifikasi absensi, kelola titik dinas</td></tr>
 									<tr><td><b>Pimpinan</b> (Polda/Polres/Satker)</td><td>Satker + turunan</td><td>Dashboard, rekap, laporan, PDF</td></tr>
-									<tr><td><b>Admin Satker</b></td><td>Satu satker</td><td>Personel, jadwal &amp; penempatan</td></tr>
-									<tr><td><b>Admin Polres</b></td><td>Polres + turunan</td><td>Satker, personel, titik strong point</td></tr>
+									<tr><td><b>Admin Satker</b></td><td>Satu satker</td><td>Master data, jadwal, penempatan &amp; titik (tanpa peta)</td></tr>
+									<tr><td><b>Admin Polres</b></td><td>Polres + turunan</td><td>Master data, jadwal, penempatan &amp; titik (tanpa peta)</td></tr>
 									<tr><td><b>Admin Polda</b></td><td>Polda + turunan</td><td>Seluruh data &amp; audit log</td></tr>
 									<tr><td><b>Admin Sistem</b></td><td>Semua</td><td>Akun admin, master global</td></tr>
 								</tbody>
@@ -1182,19 +1182,19 @@
 				<header class="head">
 					<span class="kicker">07 · Strong point</span>
 					<h2>Menyusun strong point: titik → anggota → jadwal</h2>
-					<p class="sub">Titik hanya milik Polda/Polres; satu anggota ditempatkan pada satu titik tetap.</p>
+					<p class="sub">Titik dapat dimiliki Polda/Polres/satker; satu anggota dapat ditempatkan pada beberapa titik.</p>
 				</header>
 
 				<div class="body">
 					<div class="flow" style="gap: 0; margin-bottom: 18px">
 						<div class="fnode">
 							<span class="fn">1</span>
-							<div><div class="judul">Titik strong point</div><div class="ket">Dibuat di level Polda/Polres, radius default 100 m.</div></div>
+							<div><div class="judul">Titik strong point</div><div class="ket">Dibuat sesuai cakupan (Polda/Polres/satker), radius default 20 m.</div></div>
 						</div>
 						<div class="farrow"></div>
 						<div class="fnode">
 							<span class="fn">2</span>
-							<div><div class="judul">Penempatan anggota</div><div class="ket">Satu anggota = satu titik; tanpa riwayat tanggal.</div></div>
+							<div><div class="judul">Penempatan anggota</div><div class="ket">Satu anggota dapat memiliki beberapa titik; tanpa riwayat tanggal.</div></div>
 						</div>
 						<div class="farrow"></div>
 						<div class="fnode">

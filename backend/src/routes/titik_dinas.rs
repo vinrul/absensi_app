@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::auth::extractor::AuthUser;
-use crate::domain::enums::TitikDinasJenis;
+use crate::domain::enums::{AppRole, TitikDinasJenis};
 use crate::error::{AppError, AppResult};
 use crate::repo::titik_dinas::{self, TitikDinasRow};
 use crate::routes::personel::scope_for;
@@ -50,6 +50,20 @@ pub struct ListQuery {
     pub satker_id: Option<Uuid>,
 }
 
+fn boleh_kelola_titik(user: &AuthUser) -> bool {
+    user.is_admin_any() || user.is_atasan()
+}
+
+/// Default radius 20 m; hanya admin global dan admin Polda yang boleh
+/// mengubahnya menjadi nilai lain.
+fn boleh_atur_radius(user: &AuthUser) -> bool {
+    user.is_admin_global()
+        || user
+            .role_scopes()
+            .iter()
+            .any(|r| r.role == AppRole::AdminPolda)
+}
+
 pub async fn list_titik(
     State(state): State<AppState>,
     user: AuthUser,
@@ -85,9 +99,9 @@ pub async fn create_titik(
     user: AuthUser,
     Json(req): Json<CreateTitikRequest>,
 ) -> AppResult<Json<TitikDinasDto>> {
-    if !(user.is_admin_any() || user.is_atasan()) {
+    if !boleh_kelola_titik(&user) {
         return Err(AppError::Forbidden(
-            "Hanya atasan atau admin yang dapat menambah titik dinas".into(),
+            "Hanya admin atau atasan yang dapat menambah titik dinas".into(),
         ));
     }
     user.require_satker(req.satker_id)?;
@@ -100,10 +114,16 @@ pub async fn create_titik(
         return Err(AppError::Unprocessable("Koordinat tidak valid".into()));
     }
 
-    let radius = req.radius_m.unwrap_or(100);
+    let radius = req.radius_m.unwrap_or(20);
     if !(10..=5000).contains(&radius) {
         return Err(AppError::Unprocessable(
             "Radius harus antara 10 dan 5000 meter".into(),
+        ));
+    }
+    if !boleh_atur_radius(&user) && radius != 20 {
+        return Err(AppError::Forbidden(
+            "Hanya superuser/admin global dan admin Polda yang dapat mengatur radius titik dinas"
+                .into(),
         ));
     }
 
@@ -142,9 +162,9 @@ pub async fn update_titik(
     Path(id): Path<Uuid>,
     Json(req): Json<UpdateTitikRequest>,
 ) -> AppResult<Json<TitikDinasDto>> {
-    if !(user.is_admin_any() || user.is_atasan()) {
+    if !boleh_kelola_titik(&user) {
         return Err(AppError::Forbidden(
-            "Hanya atasan atau admin yang dapat mengubah titik dinas".into(),
+            "Hanya admin atau atasan yang dapat mengubah titik dinas".into(),
         ));
     }
 
@@ -175,6 +195,15 @@ pub async fn update_titik(
             "Radius harus antara 10 dan 5000 meter".into(),
         ));
     }
+    if let Some(radius) = req.radius_m
+        && radius != existing.radius_m
+        && !boleh_atur_radius(&user)
+    {
+        return Err(AppError::Forbidden(
+            "Hanya superuser/admin global dan admin Polda yang dapat mengubah radius titik dinas"
+                .into(),
+        ));
+    }
 
     titik_dinas::update(
         &state.pool,
@@ -199,9 +228,9 @@ pub async fn delete_titik(
     user: AuthUser,
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<serde_json::Value>> {
-    if !(user.is_admin_any() || user.is_atasan()) {
+    if !boleh_kelola_titik(&user) {
         return Err(AppError::Forbidden(
-            "Hanya atasan atau admin yang dapat menghapus titik dinas".into(),
+            "Hanya admin atau atasan yang dapat menghapus titik dinas".into(),
         ));
     }
 

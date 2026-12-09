@@ -444,6 +444,8 @@ export interface Personel {
 	phone: string | null;
 	is_active: boolean;
 	roles: RoleScope[];
+	/** Satu foto wajah perwakilan bila personel sudah mengunggah foto. */
+	foto_wajah_url?: string | null;
 }
 
 export interface RingkasanDashboard {
@@ -660,6 +662,12 @@ export interface PenempatanPh {
 	satker_id: string;
 	strong_point_id: string | null;
 	strong_point_nama: string | null;
+}
+
+export interface FotoWajah {
+	id: string;
+	foto_url: string;
+	created_at: string;
 }
 
 export interface StatusJadwalPh {

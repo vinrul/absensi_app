@@ -587,8 +587,8 @@ function statCard(slide, x, y, w, h, value, label, accent) {
 		['Personel', 'Data sendiri', 'Absen, strong point, riwayat'],
 		['Atasan Langsung', 'Satker + bawahan', 'Verifikasi absensi, kelola titik dinas'],
 		['Pimpinan (Polda/Polres/Satker)', 'Satker + turunan', 'Dashboard, rekap, laporan, PDF'],
-		['Admin Satker', 'Satu satker', 'Personel, jadwal & penempatan'],
-		['Admin Polres', 'Polres + turunan', 'Satker, personel, titik strong point'],
+		['Admin Satker', 'Satu satker', 'Master data, jadwal, penempatan & titik (tanpa peta)'],
+		['Admin Polres', 'Polres + turunan', 'Master data, jadwal, penempatan & titik (tanpa peta)'],
 		['Admin Polda', 'Polda + turunan', 'Seluruh data & audit log'],
 		['Admin Sistem', 'Semua', 'Akun admin, master global']
 	];
@@ -783,13 +783,13 @@ function statCard(slide, x, y, w, h, value, label, accent) {
 		s,
 		'07 · Strong point',
 		'Menyusun strong point: titik → anggota → jadwal',
-		'Titik hanya milik Polda/Polres; satu anggota ditempatkan pada satu titik tetap.'
+		'Titik dapat dimiliki Polda/Polres/satker; satu anggota dapat ditempatkan pada beberapa titik.'
 	);
 
 	const nodes = [
-		['Titik strong point', 'Dibuat di level Polda/Polres, radius default 100 m.'],
-		['Penempatan anggota', 'Satu anggota = satu titik; tanpa riwayat tanggal.'],
-		['Jadwal bulanan', 'Sesi pagi/sore, jam, regu, anggota; titik ditentukan server.'],
+		['Titik strong point', 'Dibuat sesuai cakupan (Polda/Polres/satker), radius default 20 m.'],
+		['Penempatan anggota', 'Satu anggota dapat memiliki beberapa titik; tanpa riwayat tanggal.'],
+		['Jadwal bulanan', 'Sesi pagi/sore, jam, regu, anggota; titik dipilih dari penempatan.'],
 		['Salin / fallback', 'Salin bulan lalu; jika lupa, sistem memakai jadwal bulan terakhir.']
 	];
 	let x = M;
@@ -819,7 +819,7 @@ function statCard(slide, x, y, w, h, value, label, accent) {
 	});
 	footer(s, 'SIAP Bali · Strong point — pengelolaan', 8);
 	s.addNotes(
-		'Titik strong point milik Polda/Polres. Satu anggota ditempatkan pada satu titik tetap. Jadwal disusun per bulan: sesi pagi/sore, jam, regu, dan anggota. Bila lupa menyusun, sistem menyalin jadwal bulan terakhir dan menandainya.'
+		'Titik strong point dapat dimiliki Polda, Polres, atau satker. Satu anggota dapat ditempatkan pada beberapa titik. Jadwal disusun per bulan: sesi pagi/sore, jam, regu, dan anggota. Bila lupa menyusun, sistem menyalin jadwal bulan terakhir dan menandainya.'
 	);
 }
 

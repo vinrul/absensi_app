@@ -42,8 +42,8 @@ Poin bicara singkat per slide. Angka dan tampilan mengikuti data demo
 - Jam mengikuti server (WITA), resync berkala.
 
 ## 8. Strong point — pengelolaan
-- Titik strong point milik Polda/Polres.
-- Satu anggota ditempatkan pada satu titik tetap.
+- Titik strong point dapat dimiliki Polda, Polres, atau satker (satker tanpa titik sendiri memakai titik induk).
+- Satu anggota dapat ditempatkan pada beberapa titik tetap.
 - Jadwal disusun per bulan (sesi pagi/sore, jam, regu, anggota).
 - Bila lupa menyusun, sistem menyalin jadwal bulan terakhir dan menandainya.
 

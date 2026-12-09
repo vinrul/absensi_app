@@ -17,6 +17,7 @@
 		muatIkonSatker,
 		UKURAN_IKON_SATKER
 	} from '#lib/peta';
+	import Icon from './Icon.svelte';
 
 	let {
 		absensi,
@@ -71,6 +72,11 @@
 	let tampil = $state({ absensi: true, ph: true, dinas: true, strong: true });
 	let ikonUrl = new Map<string, string>();
 	let tokenIkon = 0;
+	let kartuPeta = $state<HTMLDivElement | undefined>();
+	let layarPenuh = $state(false);
+	let memuatTile = $state(false);
+	let tilePernahDimuat = $state(false);
+	let tileGagal = $state(false);
 
 	const absensiBerkoordinat = $derived(
 		absensi.filter(
@@ -153,15 +159,47 @@
 		return `<div style="min-width:210px;font-size:12px;line-height:1.55">${bagian.join('<br>')}</div>`;
 	}
 
+	async function alihkanLayarPenuh() {
+		if (!kartuPeta) return;
+		try {
+			if (document.fullscreenElement === kartuPeta) {
+				await document.exitFullscreen();
+			} else {
+				await kartuPeta.requestFullscreen();
+			}
+		} catch {
+			// Peramban menolak mode layar penuh (mis. iframe tanpa izin);
+			// peta tetap dapat dipakai seperti biasa.
+		}
+	}
+
 	function pasangLapisan(baru: ModePeta) {
 		if (!L || !peta) return;
 		mode = baru;
 		if (lapisan) peta.removeLayer(lapisan);
-		lapisan = L.tileLayer(baru === 'satelit' ? URL_SATELIT : URL_PETA, {
+		tilePernahDimuat = false;
+		tileGagal = false;
+		memuatTile = true;
+		const lapisanBaru = L.tileLayer(baru === 'satelit' ? URL_SATELIT : URL_PETA, {
 			maxZoom: 19,
 			attribution: baru === 'satelit' ? ATRIBUSI_SATELIT : ATRIBUSI_PETA
-		}).addTo(peta);
-		if (lapisan) lapisan.bringToBack();
+		});
+		lapisanBaru.on('tileload', () => {
+			tilePernahDimuat = true;
+			tileGagal = false;
+		});
+		lapisanBaru.on('loading', () => {
+			memuatTile = true;
+		});
+		lapisanBaru.on('tileerror', () => {
+			if (!tilePernahDimuat) tileGagal = true;
+		});
+		lapisanBaru.on('load', () => {
+			memuatTile = false;
+		});
+		lapisanBaru.addTo(peta);
+		lapisanBaru.bringToBack();
+		lapisan = lapisanBaru;
 	}
 
 	function terapkanVisibilitas() {
@@ -384,6 +422,16 @@
 		let dibatalkan = false;
 		let pengamat: ResizeObserver | null = null;
 
+		const pantauLayarPenuh = () => {
+			layarPenuh = document.fullscreenElement === kartuPeta;
+			// Segarkan ukuran setelah transisi layout fullscreen selesai.
+			requestAnimationFrame(() => {
+				peta?.invalidateSize(false);
+				setTimeout(() => peta?.invalidateSize(false), 300);
+			});
+		};
+		document.addEventListener('fullscreenchange', pantauLayarPenuh);
+
 		void (async () => {
 			const modul = await import('leaflet');
 			if (dibatalkan || !kontainer) return;
@@ -404,6 +452,7 @@
 
 		return () => {
 			dibatalkan = true;
+			document.removeEventListener('fullscreenchange', pantauLayarPenuh);
 			tokenIkon += 1;
 			lepasIkonSatker(ikonUrl);
 			pengamat?.disconnect();
@@ -418,7 +467,16 @@
 	});
 </script>
 
-<div class="card space-y-3 p-4">
+<div
+	bind:this={kartuPeta}
+	class="card space-y-3 p-4"
+	class:flex={layarPenuh}
+	class:flex-col={layarPenuh}
+	class:h-full={layarPenuh}
+	class:w-full={layarPenuh}
+	class:rounded-none={layarPenuh}
+	class:border-0={layarPenuh}
+>
 	<div class="flex flex-wrap items-center justify-between gap-3">
 		<div>
 			<div class="inline-flex overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
@@ -456,42 +514,74 @@
 				{/if}
 			</p>
 		</div>
-		<div class="flex overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+		<div class="flex flex-wrap items-center gap-2">
+			<div class="flex overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+				<button
+					type="button"
+					class="px-2.5 py-1 text-xs font-medium transition"
+					class:bg-navy-800={mode === 'peta'}
+					class:text-white={mode === 'peta'}
+					class:text-slate-600={mode !== 'peta'}
+					aria-pressed={mode === 'peta'}
+					onclick={() => pasangLapisan('peta')}
+				>
+					Jalan
+				</button>
+				<button
+					type="button"
+					class="border-l border-slate-200 px-2.5 py-1 text-xs font-medium transition"
+					class:bg-navy-800={mode === 'satelit'}
+					class:text-white={mode === 'satelit'}
+					class:text-slate-600={mode !== 'satelit'}
+					aria-pressed={mode === 'satelit'}
+					onclick={() => pasangLapisan('satelit')}
+				>
+					Satelit
+				</button>
+			</div>
 			<button
 				type="button"
-				class="px-2.5 py-1 text-xs font-medium transition"
-				class:bg-navy-800={mode === 'peta'}
-				class:text-white={mode === 'peta'}
-				class:text-slate-600={mode !== 'peta'}
-				aria-pressed={mode === 'peta'}
-				onclick={() => pasangLapisan('peta')}
+				class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 shadow-sm transition hover:bg-slate-50"
+				title={layarPenuh ? 'Keluar layar penuh (Esc)' : 'Tampilkan peta layar penuh'}
+				aria-label={layarPenuh ? 'Keluar layar penuh' : 'Tampilkan peta layar penuh'}
+				aria-pressed={layarPenuh}
+				onclick={() => void alihkanLayarPenuh()}
 			>
-				Jalan
-			</button>
-			<button
-				type="button"
-				class="border-l border-slate-200 px-2.5 py-1 text-xs font-medium transition"
-				class:bg-navy-800={mode === 'satelit'}
-				class:text-white={mode === 'satelit'}
-				class:text-slate-600={mode !== 'satelit'}
-				aria-pressed={mode === 'satelit'}
-				onclick={() => pasangLapisan('satelit')}
-			>
-				Satelit
+				<Icon name={layarPenuh ? 'minimize' : 'maximize'} size={14} />
+				{layarPenuh ? 'Keluar' : 'Layar Penuh'}
 			</button>
 		</div>
 	</div>
 
-	<div class="relative isolate z-0">
+	<div
+		class="relative isolate z-0 flex flex-col {layarPenuh
+			? 'min-h-0 flex-1'
+			: 'h-[420px] sm:h-[560px]'}"
+	>
+		<!-- Kelas kontainer peta harus statis agar Svelte tidak menimpa className milik Leaflet (.leaflet-container). -->
 		<div
 			bind:this={kontainer}
-			class="relative z-0 h-[420px] w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-100 sm:h-[560px]"
+			class="relative z-0 min-h-0 w-full flex-1 overflow-hidden rounded-xl border border-slate-200 bg-slate-100"
 		></div>
 		{#if !siap}
 			<div
 				class="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-slate-500"
 			>
 				Memuat peta…
+			</div>
+		{:else if memuatTile && (!tilePernahDimuat || layarPenuh)}
+			<div class="pointer-events-none absolute inset-x-0 top-3 flex justify-center">
+				<span class="rounded-full bg-white/90 px-3 py-1 text-xs font-medium text-slate-600 shadow-sm">
+					Memuat tile peta…
+				</span>
+			</div>
+		{:else if tileGagal && !tilePernahDimuat}
+			<div class="pointer-events-none absolute inset-x-0 top-3 flex justify-center px-4">
+				<span
+					class="rounded-full bg-rose-50 px-3 py-1 text-center text-xs font-medium text-rose-700 shadow-sm ring-1 ring-rose-200"
+				>
+					Tile peta gagal dimuat — periksa koneksi internet atau coba basemap Satelit
+				</span>
 			</div>
 		{/if}
 	</div>

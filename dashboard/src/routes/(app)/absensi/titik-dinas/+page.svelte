@@ -7,6 +7,7 @@
 	import Modal from '#lib/components/Modal.svelte';
 	import Pagination from '#lib/components/Pagination.svelte';
 	import PetaPicker from '#lib/components/PetaPicker.svelte';
+	import { adalahAdminPenuh } from '#lib/stores/session.svelte';
 
 	type FormTitik = {
 		id: string | null;
@@ -36,7 +37,8 @@
 
 	const latPeta = $derived(angka(form.latitude));
 	const lngPeta = $derived(angka(form.longitude));
-	const radiusPeta = $derived(angka(form.radius) ?? 100);
+	const radiusPeta = $derived(angka(form.radius) ?? 20);
+	const bolehUbahRadius = $derived(adalahAdminPenuh());
 
 	function angka(nilai: string): number | null {
 		const teks = nilai.trim();
@@ -53,7 +55,7 @@
 			jenis: 'kantor',
 			latitude: '',
 			longitude: '',
-			radius: '100',
+			radius: '20',
 			is_active: true
 		};
 	}
@@ -141,7 +143,7 @@
 						jenis: form.jenis,
 						latitude: lat,
 						longitude: lng,
-						radius_m: radius,
+						...(bolehUbahRadius ? { radius_m: radius } : {}),
 						is_active: form.is_active
 					}
 				});
@@ -155,7 +157,7 @@
 						jenis: form.jenis,
 						latitude: lat,
 						longitude: lng,
-						radius_m: radius
+						...(bolehUbahRadius ? { radius_m: radius } : {})
 					}
 				});
 				info = 'Titik dinas ditambahkan.';
@@ -328,7 +330,18 @@
 			</div>
 			<div>
 				<label class="label" for="fradius">Radius (meter)</label>
-				<input id="fradius" class="input" inputmode="numeric" bind:value={form.radius} />
+				<input
+					id="fradius"
+					class="input"
+					inputmode="numeric"
+					bind:value={form.radius}
+					disabled={!bolehUbahRadius}
+				/>
+				{#if !bolehUbahRadius}
+					<p class="mt-1 text-[11px] text-slate-500">
+						Radius hanya dapat diubah oleh superuser/admin global atau admin Polda.
+					</p>
+				{/if}
 			</div>
 		</div>
 		<div class="grid grid-cols-2 gap-3">

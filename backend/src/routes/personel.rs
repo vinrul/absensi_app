@@ -2,8 +2,9 @@ use std::collections::HashMap;
 
 use axum::Json;
 use axum::Router;
-use axum::extract::{Path, Query, State};
-use axum::routing::{get, post};
+use axum::extract::{Multipart, Path, Query, State};
+use axum::routing::{delete, get, post};
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -12,10 +13,15 @@ use crate::auth::password;
 use crate::domain::enums::{AppRole, JenisAkun, SatkerLevel};
 use crate::error::{AppError, AppResult};
 use crate::repo::personel::{self, PersonelListItem, RoleScopeInput, RoleScopeRow};
+use crate::repo::personel_foto::{self, FotoWajahRow};
 use crate::repo::satker;
 use crate::repo::{ListResponse, pagination};
 use crate::service::akses;
+use crate::service::storage;
 use crate::state::AppState;
+
+const MAX_FOTO_WAJAH: i64 = 20;
+const MAX_FOTO_WAJAH_PER_UNGGAH: usize = 10;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -23,6 +29,11 @@ pub fn routes() -> Router<AppState> {
         .route("/{id}", get(get_personel).patch(update_personel))
         .route("/{id}/roles", get(list_roles).post(set_roles))
         .route("/{id}/reset-password", post(reset_password))
+        .route(
+            "/{id}/foto-wajah",
+            get(list_foto_wajah).post(upload_foto_wajah),
+        )
+        .route("/{id}/foto-wajah/{foto_id}", delete(hapus_foto_wajah))
 }
 
 #[derive(Debug, Serialize)]
@@ -61,9 +72,19 @@ pub struct PersonelDto {
     pub phone: Option<String>,
     pub is_active: bool,
     pub roles: Vec<RoleScopeDto>,
+    /// Satu foto wajah perwakilan (terbaru) bila sudah diunggah.
+    pub foto_wajah_url: Option<String>,
 }
 
-fn dari_list(row: PersonelListItem, roles: Vec<RoleScopeDto>) -> PersonelDto {
+fn url_foto_wajah(path: Option<&String>) -> Option<String> {
+    path.map(|path| format!("/api/v1/files/{path}"))
+}
+
+fn dari_list(
+    row: PersonelListItem,
+    roles: Vec<RoleScopeDto>,
+    foto_wajah_url: Option<String>,
+) -> PersonelDto {
     PersonelDto {
         id: row.id,
         nrp: row.nrp,
@@ -80,6 +101,7 @@ fn dari_list(row: PersonelListItem, roles: Vec<RoleScopeDto>) -> PersonelDto {
         phone: row.phone,
         is_active: row.is_active,
         roles,
+        foto_wajah_url,
     }
 }
 
@@ -144,6 +166,7 @@ pub async fn list_personel(
 
     let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
     let role_rows = personel::role_scopes_for_ids(&state.pool, &ids).await?;
+    let foto_wajah = personel_foto::satu_per_personel(&state.pool, &ids).await?;
     let mut peta: HashMap<Uuid, Vec<RoleScopeDto>> = HashMap::new();
     for row in role_rows {
         peta.entry(row.personel_id).or_default().push(RoleScopeDto {
@@ -158,7 +181,8 @@ pub async fn list_personel(
         .into_iter()
         .map(|row| {
             let roles = peta.remove(&row.id).unwrap_or_default();
-            dari_list(row, roles)
+            let foto_wajah_url = url_foto_wajah(foto_wajah.get(&row.id));
+            dari_list(row, roles, foto_wajah_url)
         })
         .collect();
 
@@ -183,6 +207,7 @@ async fn detail(state: &AppState, id: Uuid) -> AppResult<PersonelDto> {
             .map(|p| p.nama),
         None => None,
     };
+    let foto_wajah = personel_foto::satu_per_personel(&state.pool, &[row.id]).await?;
 
     Ok(PersonelDto {
         id: row.id,
@@ -200,6 +225,7 @@ async fn detail(state: &AppState, id: Uuid) -> AppResult<PersonelDto> {
         phone: row.phone,
         is_active: row.is_active,
         roles,
+        foto_wajah_url: url_foto_wajah(foto_wajah.get(&row.id)),
     })
 }
 
@@ -545,4 +571,163 @@ pub async fn reset_password(
         "message": "Password direset. Personel wajib mengganti password saat login berikutnya.",
         "password_sementara": password_baru,
     })))
+}
+
+// ------------------------------------------------------------- foto wajah
+
+#[derive(Debug, Serialize)]
+pub struct FotoWajahDto {
+    pub id: Uuid,
+    pub foto_url: String,
+    pub created_at: DateTime<Utc>,
+}
+
+impl From<FotoWajahRow> for FotoWajahDto {
+    fn from(row: FotoWajahRow) -> Self {
+        Self {
+            id: row.id,
+            foto_url: format!("/api/v1/files/{}", row.foto_path),
+            created_at: row.created_at,
+        }
+    }
+}
+
+fn boleh_kelola_foto_wajah(user: &AuthUser) -> bool {
+    user.is_admin_any()
+}
+
+async fn pastikan_pengelola_foto_wajah(
+    state: &AppState,
+    user: &AuthUser,
+    personel_id: Uuid,
+) -> AppResult<()> {
+    if !boleh_kelola_foto_wajah(user) {
+        return Err(AppError::Forbidden(
+            "Hanya admin yang dapat mengelola foto wajah personel".into(),
+        ));
+    }
+    let orang = personel::find_by_id(&state.pool, personel_id)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Personel tidak ditemukan".into()))?;
+    if !akses::boleh_kelola_personel_id(&state.pool, user.role_scopes(), orang.satker_id).await? {
+        return Err(AppError::Forbidden(
+            "Personel berada di luar cakupan admin".into(),
+        ));
+    }
+    Ok(())
+}
+
+pub async fn list_foto_wajah(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(personel_id): Path<Uuid>,
+) -> AppResult<Json<Vec<FotoWajahDto>>> {
+    pastikan_pengelola_foto_wajah(&state, &user, personel_id).await?;
+    let rows = personel_foto::list(&state.pool, personel_id).await?;
+    Ok(Json(rows.into_iter().map(FotoWajahDto::from).collect()))
+}
+
+/// Unggah beberapa foto wajah sekaligus (JPG/PNG, maks. 5 MB per foto).
+pub async fn upload_foto_wajah(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(personel_id): Path<Uuid>,
+    mut multipart: Multipart,
+) -> AppResult<Json<Vec<FotoWajahDto>>> {
+    pastikan_pengelola_foto_wajah(&state, &user, personel_id).await?;
+
+    let sudah_ada = personel_foto::count(&state.pool, personel_id).await?;
+    let sisa = MAX_FOTO_WAJAH - sudah_ada;
+    if sisa <= 0 {
+        return Err(AppError::Unprocessable(format!(
+            "Maksimal {MAX_FOTO_WAJAH} foto wajah per personel"
+        )));
+    }
+    let batas = (sisa as usize).min(MAX_FOTO_WAJAH_PER_UNGGAH);
+
+    let mut berkas: Vec<(String, Vec<u8>)> = Vec::new();
+    while let Some(field) = multipart
+        .next_field()
+        .await
+        .map_err(|_| AppError::BadRequest("Formulir unggahan tidak valid".into()))?
+    {
+        let nama = field.name().unwrap_or_default().to_string();
+        let bytes = field
+            .bytes()
+            .await
+            .map_err(|_| AppError::BadRequest("Berkas foto gagal dibaca".into()))?
+            .to_vec();
+        if nama != "foto" && nama != "file" {
+            continue;
+        }
+        if bytes.is_empty() {
+            return Err(AppError::BadRequest("Berkas foto kosong".into()));
+        }
+        if bytes.len() > storage::MAX_FOTO_BYTES {
+            return Err(AppError::PayloadTooLarge(
+                "Ukuran tiap foto maksimal 5 MB".into(),
+            ));
+        }
+        let Some((ext, _mime)) = storage::deteksi_berkas(&bytes) else {
+            return Err(AppError::Unprocessable(
+                "Foto wajah harus berformat JPG atau PNG".into(),
+            ));
+        };
+        if ext != "jpg" && ext != "png" {
+            return Err(AppError::Unprocessable(
+                "Foto wajah harus berformat JPG atau PNG".into(),
+            ));
+        }
+        if berkas.len() >= batas {
+            return Err(AppError::Unprocessable(format!(
+                "Maksimal {batas} foto per unggahan dan {MAX_FOTO_WAJAH} foto per personel"
+            )));
+        }
+        berkas.push((ext.to_string(), bytes));
+    }
+
+    if berkas.is_empty() {
+        return Err(AppError::BadRequest(
+            "Pilih minimal satu foto wajah untuk diunggah".into(),
+        ));
+    }
+
+    let mut tersimpan: Vec<String> = Vec::new();
+    for (ext, bytes) in &berkas {
+        let key = format!("foto-wajah/{personel_id}/{}.{ext}", Uuid::now_v7());
+        if let Err(err) = state.storage.save(&key, bytes).await {
+            for path in &tersimpan {
+                state.storage.remove(path).await.ok();
+            }
+            return Err(err);
+        }
+        if let Err(err) = personel_foto::create(&state.pool, personel_id, &key, user.id()).await {
+            state.storage.remove(&key).await.ok();
+            for path in &tersimpan {
+                state.storage.remove(path).await.ok();
+            }
+            return Err(err);
+        }
+        tersimpan.push(key);
+    }
+
+    let rows = personel_foto::list(&state.pool, personel_id).await?;
+    Ok(Json(rows.into_iter().map(FotoWajahDto::from).collect()))
+}
+
+pub async fn hapus_foto_wajah(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path((personel_id, foto_id)): Path<(Uuid, Uuid)>,
+) -> AppResult<Json<serde_json::Value>> {
+    pastikan_pengelola_foto_wajah(&state, &user, personel_id).await?;
+    let foto = personel_foto::find(&state.pool, foto_id)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Foto wajah tidak ditemukan".into()))?;
+    if foto.personel_id != personel_id {
+        return Err(AppError::NotFound("Foto wajah tidak ditemukan".into()));
+    }
+    personel_foto::delete(&state.pool, foto_id).await?;
+    state.storage.remove(&foto.foto_path).await.ok();
+    Ok(Json(serde_json::json!({ "message": "Foto wajah dihapus" })))
 }

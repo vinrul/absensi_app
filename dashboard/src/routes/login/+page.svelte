@@ -1,7 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { bolehMasukDashboard, login, logout, pulihkanSesi } from '#lib/stores/session.svelte';
+	import {
+		bolehMasukDashboard,
+		halamanBeranda,
+		login,
+		logout,
+		pulihkanSesi
+	} from '#lib/stores/session.svelte';
 	import { ApiError } from '#lib/api/client';
 	import Icon from '#lib/components/Icon.svelte';
 
@@ -14,7 +20,7 @@
 	onMount(async () => {
 		if (await pulihkanSesi()) {
 			if (bolehMasukDashboard()) {
-				goto('/dashboard', { replaceState: true });
+				goto(halamanBeranda(), { replaceState: true });
 			} else {
 				await logout().catch(() => {});
 			}
@@ -33,7 +39,7 @@
 					'Dashboard hanya untuk akun pimpinan dan admin. Personel dan atasan langsung menggunakan aplikasi Android.';
 				return;
 			}
-			await goto('/dashboard', { replaceState: true });
+			await goto(halamanBeranda(), { replaceState: true });
 		} catch (err) {
 			error =
 				err instanceof ApiError
@@ -66,25 +72,24 @@
 					<p class="text-sm font-semibold tracking-widest text-gold-400 uppercase">
 						Aplikasi Absensi Personel
 					</p>
-					<p class="text-xs text-navy-200">Berbasis lokasi &amp; strong point</p>
+					<p class="text-xs text-navy-200">Berbasis DIGITAL</p>
 				</div>
 			</div>
 
 			<h1 class="mt-12 max-w-md text-3xl leading-tight font-bold lg:text-4xl">SIAP Bali</h1>
 			<p class="mt-2 max-w-md text-sm font-medium tracking-wide text-gold-400">
-				Sistem Informasi Absensi Personel Bali
+				Sistem Informasi Absensi Parame Bali
 			</p>
 			<p class="mt-4 max-w-md text-sm leading-relaxed text-navy-100">
-				Pencatatan kehadiran berbasis geolokasi, rencana kerja, hasil kerja, dan output yang
-				terintegrasi menjadi nilai kinerja personel Polda Bali dan Polres jajaran.
+			    Absensi Kehadiran Anggota Polda BALI
 			</p>
 
-			<ul class="mt-8 grid max-w-md grid-cols-2 gap-3 text-xs text-navy-100">
-				<li class="rounded-lg bg-white/5 px-3 py-2">Absensi GPS radius 100 m</li>
+			<!-- <ul class="mt-8 grid max-w-md grid-cols-2 gap-3 text-xs text-navy-100">
+				<li class="rounded-lg bg-white/5 px-3 py-2">Absensi GPS radius 20 m</li>
 				<li class="rounded-lg bg-white/5 px-3 py-2">Bobot 20 / 20 / 30 / 30</li>
 				<li class="rounded-lg bg-white/5 px-3 py-2">Verifikasi berjenjang</li>
 				<li class="rounded-lg bg-white/5 px-3 py-2">Dashboard pimpinan</li>
-			</ul>
+			</ul> -->
 		</div>
 
 		<p class="relative mt-10 text-[11px] text-navy-200">

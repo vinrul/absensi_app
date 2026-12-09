@@ -3,7 +3,14 @@
 	import type { Snippet } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { logout, pulihkanSesi, session, bolehMasukDashboard } from '#lib/stores/session.svelte';
+	import {
+		logout,
+		pulihkanSesi,
+		session,
+		bolehMasukDashboard,
+		profilAkses,
+		halamanBeranda
+	} from '#lib/stores/session.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import JamServer from '#lib/components/JamServer.svelte';
@@ -24,6 +31,8 @@
 		'admin_polres',
 		'admin_satker_polres'
 	];
+	const adminPenuhRole = ['admin_sistem', 'admin_polda'];
+	const adminSatkerRole = ['admin_satker_polda', 'admin_polres', 'admin_satker_polres'];
 	const pimpinanRole = [
 		'pimpinan',
 		'pimpinan_polda',
@@ -32,7 +41,7 @@
 		'pimpinan_satker_polres'
 	];
 	const semuaRole = ['personel', 'atasan', ...pimpinanRole, ...adminRole];
-	const pengelolaRole = ['atasan', ...adminRole];
+	const pengelolaRole = ['atasan', ...adminPenuhRole, ...adminSatkerRole];
 	const dashboardRole = ['atasan', ...pimpinanRole, ...adminRole];
 
 	const menu: Item[] = [
@@ -84,7 +93,7 @@
 				{
 					href: '/admin',
 					label: 'Akun Admin',
-					roles: ['admin_sistem', 'admin_polda', 'admin_polres']
+					roles: adminPenuhRole
 				},
 				{ href: '/audit', label: 'Audit Log', roles: ['admin_sistem', 'admin_polda'] }
 			]
@@ -97,25 +106,94 @@
 
 	/** Pimpinan murni (tanpa admin) tidak melihat Master Data. */
 	const pimpinanSaja = $derived(punyaAkses(pimpinanRole) && !punyaAkses(adminRole));
+	const profil = $derived(profilAkses());
 
-	const menuTampil = $derived(menu.filter((item) => punyaAkses(item.roles)));
+	const menuTampil = $derived(
+		menu
+			.filter((item) => punyaAkses(item.roles))
+			.filter(
+				(item) => !(profil === 'satker' && item.href === '/dashboard')
+			)
+	);
 
 	const grupTampil = $derived(
 		grupMenu
-			.filter((grup) => !(grup.label === 'Master Data' && pimpinanSaja))
+			.filter(
+				(grup) =>
+					!(
+						grup.label === 'Master Data' &&
+						(pimpinanSaja || profil === 'peta')
+					)
+			)
 			.map((grup) => ({
 				...grup,
 				items: grup.items
 					.filter((item) => punyaAkses(item.roles))
-					.filter(
-						(item) =>
-							!(pimpinanSaja && item.href.includes('/absensi/rekap?tab=verifikasi'))
-					)
+					.filter((item) => {
+						if (profil === 'satker') {
+							return (
+								item.href !== '/tracking' &&
+								item.href !== '/absensi/rekap?tab=verifikasi'
+							);
+						}
+						if (profil === 'peta') return item.href === '/tracking';
+						if (
+							pimpinanSaja &&
+							item.href.includes('/absensi/rekap?tab=verifikasi')
+						) {
+							return false;
+						}
+						return true;
+					})
 			}))
 			.filter((grup) => grup.items.length > 0)
 	);
 
 	let grupTerbuka = $state<Record<string, boolean>>({});
+
+	// Guard reaktif: layout SvelteKit tidak di-mount ulang saat navigasi
+	// client-side, jadi pembatasan harus diperiksa setiap URL berubah.
+	$effect(() => {
+		if (!siap) return;
+		const profilSekarang = profilAkses();
+		const jalur = page.url.pathname;
+		const jalurMaster = ['/satker', '/personel', '/libur', '/absensi/titik-dinas'];
+		if (
+			pimpinanSaja &&
+			jalurMaster.some((item) => jalur === item || jalur.startsWith(item + '/'))
+		) {
+			void goto('/dashboard', { replaceState: true });
+			return;
+		}
+		if (profilSekarang === 'satker') {
+			const jalurSatker = [
+				'/satker',
+				'/personel',
+				'/libur',
+				'/absensi/titik-dinas'
+			];
+			if (jalur.startsWith('/absensi/rekap')) {
+				const tab = page.url.searchParams.get('tab') ?? 'rekap';
+				if (!['rekap', 'harian', 'detail'].includes(tab)) {
+					void goto('/absensi/rekap?tab=rekap', { replaceState: true });
+				}
+				return;
+			}
+			const bolehJalur =
+				jalur === '/profil' ||
+				jalur === '/ph' ||
+				jalurSatker.some((item) => jalur === item || jalur.startsWith(item + '/'));
+			if (!bolehJalur) {
+				void goto('/absensi/rekap?tab=rekap', { replaceState: true });
+			}
+			return;
+		}
+		if (profilSekarang === 'peta') {
+			if (jalur !== '/profil' && jalur !== '/dashboard' && jalur !== '/tracking') {
+				void goto('/dashboard', { replaceState: true });
+			}
+		}
+	});
 
 	function tabBawaan(jalur: string) {
 		if (jalur === '/absensi/rekap') return 'rekap';
@@ -170,6 +248,7 @@
 		const user = session.user;
 		if (!user) return '';
 		if (user.roles.includes('admin_sistem')) return 'Semua Satker';
+		if (user.roles.includes('pimpinan')) return 'Semua Satker';
 		for (const level of ['polda', 'polres', 'satker'] as const) {
 			const scope = user.role_scopes.find(
 				(item) => item.scope_level === level && item.scope_satker_nama
@@ -190,6 +269,8 @@
 			goto('/login', { replaceState: true });
 			return;
 		}
+		// Layout sudah boleh dirender; redirect internal di bawah tetap berjalan.
+		siap = true;
 		const jalurMaster = ['/satker', '/personel', '/libur', '/absensi/titik-dinas'];
 		const jalurNonaktif = [
 			'/rencana-kerja',
@@ -206,7 +287,7 @@
 					page.url.pathname === jalur || page.url.pathname.startsWith(jalur + '/')
 			)
 		) {
-			await goto('/dashboard', { replaceState: true });
+			await goto(halamanBeranda(), { replaceState: true });
 			return;
 		}
 		if (
@@ -219,7 +300,44 @@
 			await goto('/dashboard', { replaceState: true });
 			return;
 		}
-		siap = true;
+		const profilSekarang = profilAkses();
+		const jalurSekarang = page.url.pathname;
+		if (profilSekarang === 'satker') {
+			const jalurSatker = [
+				'/satker',
+				'/personel',
+				'/libur',
+				'/absensi/titik-dinas'
+			];
+			const bolehJalur =
+				jalurSekarang === '/profil' ||
+				jalurSekarang.startsWith('/absensi/rekap') ||
+				jalurSekarang === '/ph' ||
+				jalurSatker.some(
+					(item) => jalurSekarang === item || jalurSekarang.startsWith(item + '/')
+				);
+			if (!bolehJalur) {
+				await goto('/absensi/rekap?tab=rekap', { replaceState: true });
+				return;
+			}
+			if (jalurSekarang === '/absensi/rekap') {
+				const tab = page.url.searchParams.get('tab') ?? 'rekap';
+				if (!['rekap', 'harian', 'detail'].includes(tab)) {
+					await goto('/absensi/rekap?tab=rekap', { replaceState: true });
+					return;
+				}
+			}
+		}
+		if (profilSekarang === 'peta') {
+			const bolehJalur =
+				jalurSekarang === '/profil' ||
+				jalurSekarang === '/dashboard' ||
+				jalurSekarang === '/tracking';
+			if (!bolehJalur) {
+				await goto('/dashboard', { replaceState: true });
+				return;
+			}
+		}
 	});
 
 	async function keluar() {

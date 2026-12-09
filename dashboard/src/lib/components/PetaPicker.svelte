@@ -25,7 +25,7 @@
 	let {
 		latitude = null,
 		longitude = null,
-		radius = 100,
+		radius = 20,
 		onchange
 	}: {
 		latitude?: number | null;
@@ -88,7 +88,7 @@
 	function tampilkan(lat: number, lng: number, geser: boolean) {
 		if (!L || !peta) return;
 		const target: [number, number] = [lat, lng];
-		const radiusAman = Math.max(1, Number.isFinite(radius) ? radius : 100);
+		const radiusAman = Math.max(1, Number.isFinite(radius) ? radius : 20);
 
 		if (!penanda) {
 			penanda = L.marker(target, { draggable: true, icon: ikonPenanda() }).addTo(peta);

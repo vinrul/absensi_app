@@ -116,6 +116,60 @@ export function adalahPimpinanSaja() {
 	return adalahPimpinan() && !adalahAdmin();
 }
 
+/** Admin Polda dan admin global tetap memiliki akses penuh. */
+export function adalahAdminPenuh() {
+	return punyaRole('admin_sistem', 'admin_polda');
+}
+
+/** Admin satker Polda/Polres: kelola data dalam cakupan satker, tanpa peta. */
+export function adalahAdminSatker() {
+	return punyaRole('admin_satker_polda', 'admin_polres', 'admin_satker_polres');
+}
+
+/** Role `pimpinan` (tanpa cakupan) khusus ringkasan card + peta. */
+export function adalahPimpinanPeta() {
+	return punyaRole('pimpinan');
+}
+
+export type ProfilAkses = 'penuh' | 'satker' | 'peta' | 'lain';
+
+/**
+ * Profil akses dashboard ditentukan berurutan agar akun dengan beberapa role
+ * tetap masuk ke profil yang paling sesuai:
+ * 1. admin global/admin Polda: penuh;
+ * 2. admin satker Polda/Polres: kelola master data, jadwal, penempatan, dan
+ *    titik dalam cakupan satkernya, tetapi tanpa dashboard/peta/tracking;
+ * 3. pimpinan ber-scope: perilaku lama (peta + rekap);
+ * 4. role pimpinan: peta + ringkasan card;
+ * 5. atasan/personel dashboard: perilaku lama.
+ */
+export function profilAkses(): ProfilAkses {
+	if (adalahAdminPenuh()) return 'penuh';
+	if (adalahAdminSatker()) return 'satker';
+	if (
+		punyaRole(
+			'pimpinan_polda',
+			'pimpinan_satker_polda',
+			'pimpinan_polres',
+			'pimpinan_satker_polres'
+		)
+	) {
+		return 'lain';
+	}
+	if (adalahPimpinanPeta()) return 'peta';
+	return 'lain';
+}
+
+/** Peta monitoring tidak boleh dibuka oleh admin satker Polda/Polres. */
+export function bolehAksesPeta() {
+	return profilAkses() !== 'satker';
+}
+
+/** Halaman awal setelah login sesuai profil akses. */
+export function halamanBeranda() {
+	return profilAkses() === 'satker' ? '/absensi/rekap?tab=rekap' : '/dashboard';
+}
+
 /** Hanya akun dengan role admin/pimpinan yang boleh masuk dashboard web. */
 export function bolehMasukDashboard(user = session.user) {
 	const roles = user?.roles ?? [];

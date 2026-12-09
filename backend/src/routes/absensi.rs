@@ -382,7 +382,7 @@ pub async fn create_absensi(
 
     if status.butuh_radius() && !hasil.dalam_radius {
         let jarak = hasil.jarak_m.unwrap_or(0.0);
-        let radius = hasil.radius_m.unwrap_or(100);
+        let radius = hasil.radius_m.unwrap_or(20);
         return Err(AppError::Unprocessable(format!(
             "Anda berada {jarak:.0} m dari titik dinas (radius {radius} m). Absensi wajib di dalam radius."
         )));

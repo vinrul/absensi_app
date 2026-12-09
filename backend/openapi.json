@@ -94,7 +94,8 @@
               "type": "object",
               "properties": {
                 "personel_id": { "type": "string", "format": "uuid" },
-                "peran": { "type": "string", "nullable": true, "description": "Mis. ketua / anggota" }
+                "peran": { "type": "string", "nullable": true, "description": "Mis. ketua / anggota" },
+                "strong_point_id": { "type": "string", "format": "uuid", "nullable": true, "description": "Wajib bila anggota memiliki lebih dari satu penempatan; bila kosong dan hanya satu titik, dipakai otomatis" }
               },
               "required": ["personel_id"]
             }
@@ -115,6 +116,15 @@
           }
         },
         "required": ["error"]
+      },
+      "FotoWajah": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "foto_url": { "type": "string", "description": "URL berkas; butuh Authorization" },
+          "created_at": { "type": "string", "format": "date-time" }
+        },
+        "required": ["id", "foto_url", "created_at"]
       },
       "LoginRequest": {
         "type": "object",
@@ -881,19 +891,59 @@
         "responses": { "200": { "description": "Password direset; respons memuat password sementara bila diminta acak" }, "403": { "description": "Di luar cakupan admin" } }
       }
     },
+    "/personel/{id}/foto-wajah": {
+      "get": {
+        "tags": ["master"],
+        "summary": "Daftar foto wajah personel (admin dalam cakupan)",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": { "200": { "description": "Daftar foto wajah", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/FotoWajah" } } } } }, "403": { "description": "Bukan admin atau di luar cakupan" } }
+      },
+      "post": {
+        "tags": ["master"],
+        "summary": "Unggah beberapa foto wajah personel (admin dalam cakupan)",
+        "description": "Menerima multipart dengan satu atau lebih field `foto` (JPG/PNG, maks. 5 MB per foto, maks. 10 berkas per unggahan, total 20 foto per personel).",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "foto": { "type": "array", "items": { "type": "string", "format": "binary" } }
+                },
+                "required": ["foto"]
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Daftar foto wajah terbaru", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/FotoWajah" } } } } }, "403": { "description": "Bukan admin atau di luar cakupan" }, "413": { "description": "Foto lebih dari 5 MB" }, "422": { "description": "Format bukan JPG/PNG atau batas jumlah foto terlampaui" } }
+      }
+    },
+    "/personel/{id}/foto-wajah/{foto_id}": {
+      "delete": {
+        "tags": ["master"],
+        "summary": "Hapus satu foto wajah personel (admin dalam cakupan)",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "foto_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": { "200": { "description": "Foto wajah dihapus" }, "403": { "description": "Bukan admin atau di luar cakupan" }, "404": { "description": "Foto wajah tidak ditemukan" } }
+      }
+    },
     "/titik-dinas": {
       "get": { "tags": ["master"], "summary": "Daftar titik dinas", "parameters": [{ "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" } }], "responses": { "200": { "description": "Daftar titik" } } },
-      "post": { "tags": ["master"], "summary": "Tambah titik dinas (admin/atasan)", "responses": { "200": { "description": "Titik dibuat" } } }
+      "post": { "tags": ["master"], "summary": "Tambah titik dinas (admin/atasan dalam cakupan; radius hanya admin global/Polda)", "responses": { "200": { "description": "Titik dibuat" }, "403": { "description": "Role tidak berhak atau radius bukan bawaan 20 m" } } }
     },
     "/titik-dinas/{id}": {
-      "patch": { "tags": ["master"], "summary": "Ubah titik dinas", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }], "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "properties": { "nama": { "type": "string" }, "jenis": { "type": "string", "enum": ["kantor", "luar"] }, "latitude": { "type": "number" }, "longitude": { "type": "number" }, "radius_m": { "type": "integer", "minimum": 10, "maximum": 5000 }, "is_active": { "type": "boolean" } } } } } }, "responses": { "200": { "description": "Diperbarui" } } },
+      "patch": { "tags": ["master"], "summary": "Ubah titik dinas; perubahan radius hanya admin global/Polda", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }], "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "properties": { "nama": { "type": "string" }, "jenis": { "type": "string", "enum": ["kantor", "luar"] }, "latitude": { "type": "number" }, "longitude": { "type": "number" }, "radius_m": { "type": "integer", "minimum": 10, "maximum": 5000, "description": "Hanya admin_sistem/admin_polda yang boleh mengubah radius; default 20" }, "is_active": { "type": "boolean" } } } } } }, "responses": { "200": { "description": "Diperbarui" }, "403": { "description": "Perubahan radius di luar admin global/Polda" } } },
       "delete": { "tags": ["master"], "summary": "Hapus titik dinas", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }], "responses": { "200": { "description": "Dihapus" } } }
     },
     "/ph/strong-point": {
       "get": { "tags": ["ph"], "summary": "Daftar strong point dalam cakupan satker", "responses": { "200": { "description": "Daftar strong point" } } },
       "post": {
         "tags": ["ph"],
-        "summary": "Tambah strong point (admin)",
+        "summary": "Tambah strong point (admin dalam cakupan; radius hanya admin global/Polda)",
         "requestBody": {
           "required": true,
           "content": {
@@ -906,20 +956,20 @@
                   "alamat": { "type": "string", "nullable": true },
                   "latitude": { "type": "number" },
                   "longitude": { "type": "number" },
-                  "radius_m": { "type": "integer", "description": "Default 100" }
+                  "radius_m": { "type": "integer", "description": "Default 20" }
                 },
                 "required": ["satker_id", "nama", "latitude", "longitude"]
               }
             }
           }
         },
-        "responses": { "200": { "description": "Dibuat" }, "403": { "description": "Di luar cakupan admin" } }
+        "responses": { "200": { "description": "Dibuat" }, "403": { "description": "Di luar cakupan admin atau radius bukan bawaan 20 m" } }
       }
     },
     "/ph/strong-point/{id}": {
       "patch": {
         "tags": ["ph"],
-        "summary": "Ubah strong point (admin)",
+        "summary": "Ubah strong point (admin dalam cakupan; radius hanya admin global/Polda)",
         "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
         "requestBody": {
           "required": true,
@@ -939,14 +989,14 @@
             }
           }
         },
-        "responses": { "200": { "description": "Diperbarui" }, "403": { "description": "Di luar cakupan admin" } }
+        "responses": { "200": { "description": "Diperbarui" }, "403": { "description": "Di luar cakupan admin atau perubahan radius di luar admin global/Polda" } }
       },
       "delete": { "tags": ["ph"], "summary": "Hapus strong point (admin)", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }], "responses": { "200": { "description": "Dihapus" }, "409": { "description": "Masih dipakai jadwal" } } }
     },
     "/ph/penempatan": {
       "get": {
         "tags": ["ph"],
-        "summary": "Penempatan anggota pada titik strong point (satu anggota = satu titik)",
+        "summary": "Penempatan anggota pada titik strong point (satu anggota dapat memiliki beberapa titik)",
         "parameters": [
           { "name": "satker_id", "in": "query", "required": true, "schema": { "type": "string", "format": "uuid" } }
         ],
@@ -980,10 +1030,37 @@
             }
           }
         },
-        "responses": { "200": { "description": "Penempatan tersimpan (upsert per anggota)" }, "422": { "description": "Titik tidak sesuai induk" } }
+        "responses": { "200": { "description": "Penempatan tersimpan (upsert per pasangan anggota + titik)" }, "422": { "description": "Titik tidak sesuai induk" } }
       }
     },
     "/ph/penempatan/{personel_id}": {
+      "put": {
+        "tags": ["ph"],
+        "summary": "Ganti seluruh titik penempatan seorang anggota (admin)",
+        "parameters": [
+          { "name": "personel_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "satker_id": { "type": "string", "format": "uuid" },
+                  "strong_point_ids": {
+                    "type": "array",
+                    "items": { "type": "string", "format": "uuid" },
+                    "description": "Daftar titik; array kosong melepas seluruh penempatan"
+                  }
+                },
+                "required": ["satker_id", "strong_point_ids"]
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Penempatan diperbarui" }, "403": { "description": "Di luar cakupan admin" }, "422": { "description": "Titik/personel tidak valid" } }
+      },
       "delete": {
         "tags": ["ph"],
         "summary": "Hapus penempatan anggota (admin)",
@@ -991,6 +1068,17 @@
           { "name": "personel_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
         ],
         "responses": { "200": { "description": "Penempatan dihapus" }, "403": { "description": "Di luar cakupan admin" }, "404": { "description": "Personel atau penempatan tidak ditemukan" } }
+      }
+    },
+    "/ph/penempatan/{personel_id}/{strong_point_id}": {
+      "delete": {
+        "tags": ["ph"],
+        "summary": "Hapus satu titik penempatan anggota (admin)",
+        "parameters": [
+          { "name": "personel_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "strong_point_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": { "200": { "description": "Titik penempatan dihapus" }, "404": { "description": "Penempatan titik tidak ditemukan" } }
       }
     },
     "/ph/jadwal": {
@@ -1007,7 +1095,7 @@
       "post": {
         "tags": ["ph"],
         "summary": "Susun jadwal PH (admin satker)",
-        "description": "Menerima rentang tanggal (tanggal s/d tanggal_selesai) dan membuat satu jadwal per titik strong point per tanggal. Titik ditentukan otomatis dari penempatan anggota; menolak (422) bila ada anggota belum ditempatkan. Menolak (409) bila personel sudah punya jadwal pada salah satu tanggal.",
+        "description": "Menerima rentang tanggal (tanggal s/d tanggal_selesai) dan membuat satu jadwal per titik strong point per tanggal. Titik diambil dari penempatan anggota; bila anggota punya beberapa titik, kirim strong_point_id. Menolak (422) bila ada anggota belum ditempatkan. Menolak (409) bila personel sudah punya jadwal pada salah satu tanggal.",
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/JadwalPhRequest" } } } },
         "responses": { "200": { "description": "Jadwal dibuat" }, "403": { "description": "Di luar cakupan admin" }, "422": { "description": "Jadwal bentrok / personel tidak valid" } }
       }
@@ -1944,7 +2032,7 @@
           { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
           { "name": "personel_id", "in": "query", "schema": { "type": "string", "format": "uuid" } }
         ],
-        "responses": { "200": { "description": "Daftar lokasi terakhir", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/LokasiTerakhir" } } } } }, "403": { "description": "Hanya atasan/pimpinan/admin" } }
+        "responses": { "200": { "description": "Daftar lokasi terakhir", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/LokasiTerakhir" } } } } }, "403": { "description": "Hanya pimpinan/atasan/admin global/admin Polda; admin satker/polres ditolak" } }
       }
     }
   }

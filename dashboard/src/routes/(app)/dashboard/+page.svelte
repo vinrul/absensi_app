@@ -16,6 +16,7 @@
 	import StatCard from '#lib/components/StatCard.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import PetaDashboard from '#lib/components/PetaDashboard.svelte';
+	import { profilAkses } from '#lib/stores/session.svelte';
 
 	interface RingkasanKehadiran {
 		tanggal: string;
@@ -56,6 +57,7 @@
 	let statusJadwal = $state<StatusJadwalPh | null>(null);
 	let memuat = $state(true);
 	let error = $state<string | null>(null);
+	const profil = $derived(profilAkses());
 
 	const satkerMap = $derived(new Map(satkerList.map((row) => [row.id, row.nama])));
 
@@ -164,9 +166,11 @@
 			<button class="btn btn-ghost border border-slate-300" onclick={muat}>
 				<Icon name="refresh" size={16} /> Muat ulang
 			</button>
-			<a class="btn btn-primary" href="/absensi/rekap?tab=rekap">
-				<Icon name="laporan" size={16} /> Buka Rekap
-			</a>
+			{#if profil !== 'peta'}
+				<a class="btn btn-primary" href="/absensi/rekap?tab=rekap">
+					<Icon name="laporan" size={16} /> Buka Rekap
+				</a>
+			{/if}
 		</div>
 	</div>
 
@@ -223,16 +227,19 @@
 
 	<p class="text-xs text-slate-500">Ringkasan untuk {tanggalPanjang(tanggal)}.</p>
 
-	<PetaDashboard
-		{absensi}
-		{titikDinas}
-		strongPoint={titikStrongPoint}
-		{phHarian}
-		satker={satkerList}
-	/>
+	{#if profil !== 'satker'}
+		<PetaDashboard
+			{absensi}
+			{titikDinas}
+			strongPoint={titikStrongPoint}
+			{phHarian}
+			satker={satkerList}
+		/>
+	{/if}
 
-	<div class="grid gap-4 xl:grid-cols-2">
-		<div class="card overflow-hidden">
+	{#if profil !== 'peta' && profil !== 'satker'}
+		<div class="grid gap-4 xl:grid-cols-2">
+			<div class="card overflow-hidden">
 			<div class="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
 				<h2 class="text-sm font-semibold text-slate-700">Strong Point Hari Ini</h2>
 				<span class="text-xs text-slate-500">{jadwal.length} sesi</span>
@@ -325,4 +332,5 @@
 			</div>
 		</div>
 	</div>
+	{/if}
 </div>

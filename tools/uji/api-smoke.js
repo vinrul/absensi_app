@@ -572,23 +572,33 @@ try {
 		`${taBaru.length} hari TA dari ${hariBaru.length} sel`
 	);
 
-	// Penempatan tetap: satu anggota = satu titik, tanpa tanggal.
+	// Penempatan tetap: satu anggota dapat memiliki beberapa titik, tanpa tanggal.
 	const satkerPh = personelBaru.data.satker_id;
 	const titikInduk = await panggil(adminToken, `/ph/strong-point?satker_id=${satkerPh}`);
 	cek("satker memakai titik induk polda/polres", titikInduk.status === 200 && titikInduk.data.length > 0);
+	const titikTambahan = titikInduk.data.find((t) => t.id !== titikInduk.data[0].id);
+	const itemsTempat = [
+		{ personel_id: personelBaru.data.id, strong_point_id: titikInduk.data[0].id }
+	];
+	if (titikTambahan) {
+		itemsTempat.push({ personel_id: personelBaru.data.id, strong_point_id: titikTambahan.id });
+	}
 	const tempatPh = await panggil(adminToken, "/ph/penempatan", {
 		method: "POST",
 		body: {
 			satker_id: satkerPh,
-			items: [{ personel_id: personelBaru.data.id, strong_point_id: titikInduk.data[0].id }]
+			items: itemsTempat
 		}
 	});
 	cek("admin menempatkan anggota ke titik", tempatPh.status === 200, JSON.stringify(tempatPh.data));
 	const tempatBaca = await panggil(adminToken, `/ph/penempatan?satker_id=${satkerPh}`);
 	const barisTempat = tempatBaca.data.filter((p) => p.personel_id === personelBaru.data.id);
 	cek(
-		"penempatan anggota terbaca tepat satu baris",
-		barisTempat.length === 1 && barisTempat[0].strong_point_id === titikInduk.data[0].id,
+		"penempatan anggota terbaca sesuai titik yang dipilih",
+		barisTempat.length === itemsTempat.length &&
+			itemsTempat.every((item) =>
+				barisTempat.some((row) => row.strong_point_id === item.strong_point_id)
+			),
 		JSON.stringify(barisTempat)
 	);
 	const tempatUlang = await panggil(adminToken, "/ph/penempatan", {
@@ -602,7 +612,8 @@ try {
 	cek(
 		"simpan ulang penempatan tidak menggandakan baris",
 		tempatUlang.status === 200 &&
-			tempatBacaUlang.data.filter((p) => p.personel_id === personelBaru.data.id).length === 1
+			tempatBacaUlang.data.filter((p) => p.personel_id === personelBaru.data.id).length ===
+				itemsTempat.length
 	);
 
 	const statusBulan = await panggil(

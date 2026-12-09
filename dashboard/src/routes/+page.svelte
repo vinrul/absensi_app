@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { bolehMasukDashboard, logout, pulihkanSesi } from '#lib/stores/session.svelte';
+	import { bolehMasukDashboard, halamanBeranda, logout, pulihkanSesi } from '#lib/stores/session.svelte';
 
 	onMount(async () => {
 		const masuk = await pulihkanSesi();
@@ -14,7 +14,7 @@
 			goto('/login', { replaceState: true });
 			return;
 		}
-		goto('/dashboard', { replaceState: true });
+		goto(halamanBeranda(), { replaceState: true });
 	});
 </script>
 

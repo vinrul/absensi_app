@@ -458,7 +458,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         for node in &satker_nodes {
             sqlx::query(
                 "INSERT INTO titik_dinas (id, satker_id, nama, jenis, latitude, longitude, radius_m)
-                 VALUES ($1, $2, $3, 'kantor', $4::float8::numeric, $5::float8::numeric, 100)",
+                 VALUES ($1, $2, $3, 'kantor', $4::float8::numeric, $5::float8::numeric, 20)",
             )
             .bind(uid(&format!("titik-{}", node.kode)))
             .bind(uid(node.kode))
@@ -470,7 +470,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             sqlx::query(
                 "INSERT INTO strong_point (id, satker_id, nama, alamat, latitude, longitude, radius_m)
-                 VALUES ($1, $2, $3, $4, $5::float8::numeric, $6::float8::numeric, 100)",
+                 VALUES ($1, $2, $3, $4, $5::float8::numeric, $6::float8::numeric, 20)",
             )
             .bind(uid(&format!("strong-{}", node.kode)))
             .bind(uid(node.parent.unwrap_or(POLDA.0)))
@@ -825,9 +825,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     // -------------------------------------------- penempatan strong point
-    // Titik anggota bersifat tetap: satu anggota = satu titik. Semua akun
-    // personel aktif pada satker (termasuk atasan/pimpinan) ditempatkan ke
-    // titik induknya masing-masing.
+    // Setiap anggota ditempatkan ke titik induknya masing-masing. Satu anggota
+    // dapat memiliki lebih dari satu titik; seed hanya mengisi titik utamanya.
     for node in &satker_nodes {
         let satker_id = uid(node.kode);
         let anggota: Vec<Uuid> = sqlx::query_scalar(
@@ -843,7 +842,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "INSERT INTO penempatan_ph
                      (id, personel_id, strong_point_id, created_by)
                  VALUES ($1, $2, $3, $4)
-                 ON CONFLICT (personel_id) DO NOTHING",
+                 ON CONFLICT (personel_id, strong_point_id) DO NOTHING",
             )
             .bind(uid(&format!("penempatan-{personel_id}")))
             .bind(personel_id)

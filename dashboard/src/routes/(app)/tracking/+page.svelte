@@ -4,6 +4,7 @@
 	import type { LokasiTerakhir, Satker } from '#lib/types';
 	import Icon from '#lib/components/Icon.svelte';
 	import PetaTracking from '#lib/components/PetaTracking.svelte';
+	import { profilAkses } from '#lib/stores/session.svelte';
 
 	let data = $state<LokasiTerakhir[]>([]);
 	let satkerList = $state<Satker[]>([]);
@@ -12,6 +13,7 @@
 	let error = $state<string | null>(null);
 	let diperbarui = $state<Date | null>(null);
 	let timer: ReturnType<typeof setInterval> | null = null;
+	const profil = $derived(profilAkses());
 
 	const berkoordinat = $derived(
 		data.filter((row) => row.latitude !== null && row.longitude !== null)
@@ -179,6 +181,7 @@
 		{/key}
 	</div>
 
+	{#if profil !== 'peta'}
 	<div class="card overflow-hidden">
 		<div class="border-b border-slate-100 p-4">
 			<p class="judul-bagian">Lokasi Terakhir Anggota</p>
@@ -253,5 +256,6 @@
 				</tbody>
 			</table>
 		</div>
-	</div>
+</div>
+	{/if}
 </div>

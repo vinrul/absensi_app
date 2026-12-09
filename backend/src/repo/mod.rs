@@ -9,6 +9,7 @@ pub mod output;
 pub mod penilaian;
 pub mod periode;
 pub mod personel;
+pub mod personel_foto;
 pub mod ph;
 pub mod rencana;
 pub mod satker;

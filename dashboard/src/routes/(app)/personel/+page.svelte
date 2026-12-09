@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { api, ApiError } from '#lib/api/client';
+	import { onDestroy, onMount } from 'svelte';
+	import { api, apiBlobUrl, ApiError } from '#lib/api/client';
 	import { adalahAdmin, session } from '#lib/stores/session.svelte';
-	import type { ListResponse, Personel, Role, RoleScope, Satker } from '#lib/types';
+	import type { FotoWajah, ListResponse, Personel, Role, RoleScope, Satker } from '#lib/types';
 	import Badge from '#lib/components/Badge.svelte';
 	import Combobox from '#lib/components/Combobox.svelte';
 	import Icon from '#lib/components/Icon.svelte';
@@ -27,7 +27,7 @@
 		admin_satker_polda: 'Admin Satker Polda',
 		admin_polres: 'Admin Polres',
 		admin_satker_polres: 'Admin Satker Polres',
-		pimpinan: 'Pimpinan Global',
+		pimpinan: 'Pimpinan (Peta & Ringkasan)',
 		pimpinan_polda: 'Pimpinan Polda',
 		pimpinan_satker_polda: 'Pimpinan Satker Polda',
 		pimpinan_polres: 'Pimpinan Polres',
@@ -106,6 +106,18 @@
 	let selectedRoles = $state<Role[]>(['personel']);
 	let resetTarget = $state<Personel | null>(null);
 	let resetPassword = $state('');
+
+	let fotoTarget = $state<Personel | null>(null);
+	let fotoTerbuka = $state(false);
+	let fotoWajah = $state<FotoWajah[]>([]);
+	let urlFoto = $state<Record<string, string>>({});
+	let urlWajahTabel = $state<Record<string, string>>({});
+	let tokenWajahTabel = 0;
+	let memuatFoto = $state(false);
+	let mengunggahFoto = $state(false);
+	let errorFoto = $state<string | null>(null);
+	let berkasFoto = $state<FileList | null>(null);
+	let inputFoto = $state<HTMLInputElement | undefined>();
 
 	const admin = $derived(adalahAdmin());
 	const globalAdmin = $derived(session.user?.roles.includes('admin_sistem') ?? false);
@@ -298,6 +310,8 @@
 			const hasil = await api<ListResponse<Personel>>(`/personel?${params}`);
 			data = hasil.data;
 			meta = hasil.meta;
+			bersihkanUrlWajahTabel();
+			void muatUrlWajahTabel(hasil.data);
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : 'Gagal memuat personel';
 		} finally {
@@ -360,7 +374,12 @@
 				scope_satker_nama: null,
 				scope_level: null
 			}));
-			if (selectedRoles.some((role) => role !== 'personel' && role !== 'atasan' && !scopeUntuk(role))) {
+			if (
+				selectedRoles.some(
+					(role) =>
+						!['personel', 'atasan', 'pimpinan'].includes(role) && !scopeUntuk(role)
+				)
+			) {
 				throw new Error('Cakupan role tidak valid untuk satker yang dipilih.');
 			}
 			const body = {
@@ -428,6 +447,154 @@
 			error = err instanceof ApiError ? err.message : 'Gagal mereset password';
 		}
 	}
+
+	function bersihkanUrlFoto() {
+		for (const url of Object.values(urlFoto)) URL.revokeObjectURL(url);
+		urlFoto = {};
+	}
+
+	function bersihkanUrlWajahTabel() {
+		tokenWajahTabel += 1;
+		for (const url of Object.values(urlWajahTabel)) URL.revokeObjectURL(url);
+		urlWajahTabel = {};
+	}
+
+	async function muatUrlWajahTabel(rows: Personel[]) {
+		const token = ++tokenWajahTabel;
+		const perlu = rows.filter((row) => row.foto_wajah_url);
+		if (!perlu.length) return;
+
+		const hasil: Record<string, string> = {};
+		await Promise.all(
+			perlu.map(async (row) => {
+				try {
+					hasil[row.id] = await apiBlobUrl(row.foto_wajah_url!);
+				} catch {
+					// Thumbnail gagal dimuat; tabel tetap menampilkan placeholder.
+				}
+			})
+		);
+
+		if (token !== tokenWajahTabel) {
+			for (const url of Object.values(hasil)) URL.revokeObjectURL(url);
+			return;
+		}
+		urlWajahTabel = hasil;
+	}
+
+	async function siapkanUrlFoto() {
+		bersihkanUrlFoto();
+		const hasil: Record<string, string> = {};
+		await Promise.all(
+			fotoWajah.map(async (item) => {
+				try {
+					hasil[item.id] = await apiBlobUrl(item.foto_url);
+				} catch {
+					// Thumbnail gagal dimuat; kartu tetap tampil dengan placeholder.
+				}
+			})
+		);
+		urlFoto = hasil;
+	}
+
+	async function muatFotoWajah() {
+		const target = fotoTarget;
+		if (!target) return;
+		memuatFoto = true;
+		errorFoto = null;
+		try {
+			const hasil = await api<FotoWajah[]>(`/personel/${target.id}/foto-wajah`);
+			if (fotoTarget?.id !== target.id) return;
+			fotoWajah = hasil;
+			await siapkanUrlFoto();
+		} catch (err) {
+			if (fotoTarget?.id !== target.id) return;
+			fotoWajah = [];
+			bersihkanUrlFoto();
+			errorFoto = err instanceof ApiError ? err.message : 'Gagal memuat foto wajah';
+		} finally {
+			if (fotoTarget?.id === target.id) memuatFoto = false;
+		}
+	}
+
+	async function bukaFoto(row: Personel) {
+		fotoTarget = row;
+		fotoWajah = [];
+		bersihkanUrlFoto();
+		berkasFoto = null;
+		errorFoto = null;
+		fotoTerbuka = true;
+		await muatFotoWajah();
+	}
+
+	function tutupFoto() {
+		fotoTerbuka = false;
+		fotoTarget = null;
+		fotoWajah = [];
+		berkasFoto = null;
+		errorFoto = null;
+		bersihkanUrlFoto();
+	}
+
+	async function unggahFoto() {
+		const target = fotoTarget;
+		if (!target) return;
+		if (!berkasFoto?.length) {
+			errorFoto = 'Pilih minimal satu foto wajah.';
+			return;
+		}
+		mengunggahFoto = true;
+		errorFoto = null;
+		try {
+			const data = new FormData();
+			for (const file of berkasFoto) data.append('foto', file);
+			const hasil = await api<FotoWajah[]>(`/personel/${target.id}/foto-wajah`, {
+				method: 'POST',
+				body: data
+			});
+			if (fotoTarget?.id !== target.id) return;
+			fotoWajah = hasil;
+			await siapkanUrlFoto();
+			if (inputFoto) inputFoto.value = '';
+			berkasFoto = null;
+			info = `Foto wajah ${target.nama} diperbarui.`;
+			await muat(meta.page);
+		} catch (err) {
+			errorFoto = err instanceof ApiError ? err.message : 'Gagal mengunggah foto wajah';
+		} finally {
+			mengunggahFoto = false;
+		}
+	}
+
+	async function hapusFotoWajah(item: FotoWajah) {
+		const target = fotoTarget;
+		if (!target) return;
+		if (!confirm('Hapus foto wajah ini?')) return;
+		errorFoto = null;
+		try {
+			await api(`/personel/${target.id}/foto-wajah/${item.id}`, { method: 'DELETE' });
+			info = 'Foto wajah dihapus.';
+			await muatFotoWajah();
+			await muat(meta.page);
+		} catch (err) {
+			errorFoto = err instanceof ApiError ? err.message : 'Gagal menghapus foto wajah';
+		}
+	}
+
+	function waktuFoto(nilai: string) {
+		return new Date(nilai).toLocaleString('id-ID', {
+			day: '2-digit',
+			month: 'short',
+			year: 'numeric',
+			hour: '2-digit',
+			minute: '2-digit'
+		});
+	}
+
+	onDestroy(() => {
+		bersihkanUrlFoto();
+		bersihkanUrlWajahTabel();
+	});
 
 	onMount(async () => {
 		await muatPilihan();
@@ -501,6 +668,7 @@
 					<tr>
 						<th class="th">NRP</th>
 						<th class="th">Nama</th>
+						<th class="th">Foto Wajah</th>
 						<th class="th">Pangkat</th>
 						<th class="th">Jabatan / Unit</th>
 						<th class="th">Satker</th>
@@ -515,6 +683,32 @@
 						<tr class="hover:bg-slate-50/70">
 							<td class="td text-slate-600">{row.nrp}</td>
 							<td class="td font-medium text-slate-800">{row.nama}</td>
+							<td class="td">
+								<div class="flex items-center gap-2">
+									{#if urlWajahTabel[row.id]}
+										<img
+											src={urlWajahTabel[row.id]}
+											alt={`Foto wajah ${row.nama}`}
+											class="h-10 w-10 shrink-0 rounded-full object-cover ring-1 ring-slate-200"
+											loading="lazy"
+										/>
+									{:else}
+										<span
+											class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-400 ring-1 ring-slate-200"
+											title={row.foto_wajah_url ? 'Memuat foto wajah…' : 'Belum ada foto wajah'}
+										>
+											<Icon name="image" size={14} />
+										</span>
+									{/if}
+									<span
+										class="text-[11px] {row.foto_wajah_url
+											? 'text-emerald-700'
+											: 'text-slate-400'}"
+									>
+										{row.foto_wajah_url ? 'Sudah' : 'Belum'}
+									</span>
+								</div>
+							</td>
 							<td class="td text-slate-600">{row.pangkat}</td>
 							<td class="td text-slate-600">
 								{row.jabatan}{row.unit ? ` · ${row.unit}` : ''}
@@ -527,6 +721,9 @@
 								{#if admin}
 									<div class="flex flex-wrap gap-1">
 										<button class="btn btn-ghost border border-slate-300 px-2 py-1 text-xs" onclick={() => bukaEdit(row)}>Edit</button>
+										<button class="btn btn-ghost border border-slate-300 px-2 py-1 text-xs" title="Foto wajah" onclick={() => bukaFoto(row)}>
+											<Icon name="image" size={14} /> Foto
+										</button>
 										<button class="btn btn-ghost px-2 py-1 text-xs" onclick={() => { resetTarget = row; resetPassword = ''; }}>Reset</button>
 										<button class="btn btn-ghost px-2 py-1 text-xs {row.is_active ? 'text-rose-600' : 'text-emerald-600'}" onclick={() => toggleAktif(row)}>
 											{row.is_active ? 'Nonaktifkan' : 'Aktifkan'}
@@ -536,7 +733,7 @@
 							</td>
 						</tr>
 					{:else}
-						<tr><td class="td text-center text-slate-500" colspan="9">{memuat ? 'Memuat…' : 'Tidak ada data.'}</td></tr>
+						<tr><td class="td text-center text-slate-500" colspan="10">{memuat ? 'Memuat…' : 'Tidak ada data.'}</td></tr>
 					{/each}
 				</tbody>
 			</table>
@@ -620,4 +817,98 @@
 			</div>
 		</div>
 	{/if}
+</Modal>
+
+<Modal
+	open={fotoTerbuka}
+	title={`Foto Wajah — ${fotoTarget?.nama ?? ''}`}
+	lebar="max-w-4xl"
+	onclose={tutupFoto}
+>
+	<div class="space-y-4 text-sm">
+		<div class="rounded-lg bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-600">
+			Unggah beberapa foto wajah personel untuk kebutuhan pencocokan wajah (face
+			classification) pada tahap berikutnya. Format JPG/PNG, maksimal 5 MB per foto,
+			maksimal 20 foto per personel. Foto profil/avatar tidak berubah.
+		</div>
+
+		<div class="flex flex-wrap items-center gap-2">
+			<input
+				bind:this={inputFoto}
+				type="file"
+				accept="image/jpeg,image/png"
+				multiple
+				class="block w-full max-w-md text-xs text-slate-500 file:mr-3 file:rounded-lg file:border-0 file:bg-navy-800 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-white hover:file:bg-navy-700"
+				onchange={(e) => (berkasFoto = e.currentTarget.files)}
+			/>
+			<button
+				class="btn btn-primary"
+				disabled={mengunggahFoto || !berkasFoto?.length}
+				onclick={unggahFoto}
+			>
+				<Icon name="upload" size={16} />
+				{mengunggahFoto ? 'Mengunggah…' : 'Unggah Foto'}
+			</button>
+			<span class="text-xs text-slate-500">{fotoWajah.length} / 20 foto</span>
+		</div>
+
+		{#if berkasFoto?.length}
+			<p class="text-xs text-slate-500">
+				{berkasFoto.length} berkas dipilih. Maksimal 10 berkas per unggahan.
+			</p>
+		{/if}
+
+		{#if errorFoto}
+			<div class="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 ring-1 ring-rose-200">
+				{errorFoto}
+			</div>
+		{/if}
+
+		{#if memuatFoto}
+			<p class="rounded-lg bg-slate-50 px-3 py-6 text-center text-xs text-slate-500">
+				Memuat foto wajah…
+			</p>
+		{:else if fotoWajah.length === 0}
+			<div
+				class="rounded-lg border border-dashed border-slate-300 px-3 py-8 text-center text-xs text-slate-500"
+			>
+				Belum ada foto wajah untuk personel ini.
+			</div>
+		{:else}
+			<div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+				{#each fotoWajah as item (item.id)}
+					<div class="overflow-hidden rounded-xl border border-slate-200 bg-white">
+						<div class="aspect-square bg-slate-100">
+							{#if urlFoto[item.id]}
+								<img
+									src={urlFoto[item.id]}
+									alt={`Foto wajah ${fotoTarget?.nama ?? ''}`}
+									class="h-full w-full object-cover"
+								/>
+							{:else}
+								<div
+									class="flex h-full items-center justify-center text-[11px] text-slate-400"
+								>
+									Memuat…
+								</div>
+							{/if}
+						</div>
+						<div class="flex items-center justify-between gap-1 px-2 py-1.5">
+							<span class="text-[10px] text-slate-500">{waktuFoto(item.created_at)}</span>
+							<button
+								class="text-[11px] font-medium text-rose-600 hover:underline"
+								onclick={() => hapusFotoWajah(item)}
+							>
+								Hapus
+							</button>
+						</div>
+					</div>
+				{/each}
+			</div>
+		{/if}
+
+		<div class="flex justify-end">
+			<button class="btn btn-ghost" onclick={tutupFoto}>Tutup</button>
+		</div>
+	</div>
 </Modal>

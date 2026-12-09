@@ -121,6 +121,10 @@ Akun demo: lihat tabel di `docs/CHECKLIST.md` §6 (admin global `superuser / Sup
 | B11 | Admin Satker menandai kesiapan satkernya | Berhasil; hanya satker sendiri yang tampil | ✅ | API |
 | B12 | Admin Satker menandai satker lain | 403 | ✅ | API |
 | B13 | Admin Satker menambah libur khusus satkernya | Berhasil; satker lain 403 | ✅ | API |
+| B14 | Admin Satker/Polres membuka Dashboard atau Tracking | Dialihkan ke rekap; API `/dashboard/kehadiran` dan `/lokasi/terakhir` 403 | ⬜ | Belum diuji ulang setelah perubahan matriks akses |
+| B15 | Admin Satker/Polres mengelola jadwal, penempatan, dan titik strong point | Berhasil untuk satker/cakupannya; satker lain 403 | ⬜ | Belum diuji ulang |
+| B16 | Admin Satker/Polres mengubah radius titik dinas/strong point dari 20 m | 403; radius hanya boleh diubah admin global/Polda | ⬜ | Belum diuji ulang |
+| B17 | Admin Satker/Polres mengunggah foto wajah personel | Berhasil untuk personel dalam cakupan; satker lain 403 | ⬜ | Belum diuji ulang |
 
 ## C. Personel (`85000001` / `Polri#2026`)
 

@@ -148,7 +148,7 @@ data class KonteksStrong(
     val strongPointNama: String,
     val latitude: Double,
     val longitude: Double,
-    val radiusM: Int = 100,
+    val radiusM: Int = 20,
     val jamMulai: String,
     val jamSelesai: String,
     val sesi: String? = null,
@@ -181,7 +181,7 @@ data class TitikDinas(
     val jenis: String = "kantor",
     val latitude: Double,
     val longitude: Double,
-    val radiusM: Int = 100,
+    val radiusM: Int = 20,
     val jarakM: Double? = null,
     val isActive: Boolean = true
 )
@@ -500,7 +500,7 @@ data class JadwalPhSaya(
     val strongPointNama: String,
     val latitude: Double,
     val longitude: Double,
-    val radiusM: Int = 100,
+    val radiusM: Int = 20,
     val tanggal: String,
     val jamMulai: String,
     val jamSelesai: String,

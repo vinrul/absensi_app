@@ -13,9 +13,7 @@ use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
 use crate::auth::extractor::AuthUser;
-use crate::domain::enums::{
-    AbsensiJenis, JenisAkun, SatkerLevel, StatusKehadiran, TitikDinasJenis,
-};
+use crate::domain::enums::{AbsensiJenis, AppRole, JenisAkun, StatusKehadiran, TitikDinasJenis};
 use crate::error::{AppError, AppResult};
 use crate::repo::absensi::{self, NewAbsensi};
 use crate::repo::personel;
@@ -49,7 +47,14 @@ pub fn routes() -> Router<AppState> {
             get(detail_jadwal).put(update_jadwal).delete(delete_jadwal),
         )
         .route("/penempatan", get(list_penempatan).post(simpan_penempatan))
-        .route("/penempatan/{personel_id}", delete(hapus_penempatan))
+        .route(
+            "/penempatan/{personel_id}",
+            delete(hapus_penempatan).put(ganti_penempatan),
+        )
+        .route(
+            "/penempatan/{personel_id}/{strong_point_id}",
+            delete(hapus_penempatan_titik),
+        )
         .route("/absensi", post(create_absensi_ph))
         .route("/absensi/saya", get(absensi_saya))
         .route("/absensi/jadwal/{id}", get(absensi_jadwal))
@@ -342,10 +347,18 @@ fn pastikan_admin(user: &AuthUser) -> AppResult<()> {
     if user.is_admin_any() {
         Ok(())
     } else {
-        Err(AppError::Forbidden(
-            "Hanya admin yang dapat mengelola jadwal PH".into(),
-        ))
+        Err(AppError::Forbidden("Aksi ini hanya untuk admin".into()))
     }
+}
+
+/// Radius strong point default 20 m; hanya admin global dan admin Polda yang
+/// boleh mengubahnya menjadi nilai lain.
+fn boleh_atur_radius(user: &AuthUser) -> bool {
+    user.is_admin_global()
+        || user
+            .role_scopes()
+            .iter()
+            .any(|r| r.role == AppRole::AdminPolda)
 }
 
 async fn pastikan_satker_dikelola(
@@ -432,21 +445,19 @@ pub async fn create_strong_point(
 ) -> AppResult<Json<StrongPointDto>> {
     pastikan_admin(&user)?;
     pastikan_satker_dikelola(&state, &user, req.satker_id).await?;
-    let owner = satker::find(&state.pool, req.satker_id)
-        .await?
-        .ok_or_else(|| AppError::Unprocessable("Satker pemilik titik tidak ditemukan".into()))?;
-    if owner.level == SatkerLevel::Satker {
-        return Err(AppError::Unprocessable(
-            "Titik strong point hanya dibuat pada level Polda atau Polres".into(),
-        ));
-    }
     let nama = req.nama.trim();
     if nama.is_empty() {
         return Err(AppError::BadRequest("Nama strong point wajib diisi".into()));
     }
     validasi_koordinat(req.latitude, req.longitude)?;
-    let radius = req.radius_m.unwrap_or(100);
+    let radius = req.radius_m.unwrap_or(20);
     validasi_radius(radius)?;
+    if !boleh_atur_radius(&user) && radius != 20 {
+        return Err(AppError::Forbidden(
+            "Hanya superuser/admin global dan admin Polda yang dapat mengatur radius strong point"
+                .into(),
+        ));
+    }
 
     let id = Uuid::now_v7();
     ph::create_strong_point(
@@ -495,6 +506,12 @@ pub async fn update_strong_point(
     }
     if let Some(radius) = req.radius_m {
         validasi_radius(radius)?;
+        if radius != existing.radius_m && !boleh_atur_radius(&user) {
+            return Err(AppError::Forbidden(
+                "Hanya superuser/admin global dan admin Polda yang dapat mengubah radius strong point"
+                    .into(),
+            ));
+        }
     }
     ph::update_strong_point(
         &state.pool,
@@ -584,6 +601,12 @@ pub struct PenempatanRequest {
     pub items: Vec<PenempatanItem>,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct GantiPenempatanRequest {
+    pub satker_id: Uuid,
+    pub strong_point_ids: Vec<Uuid>,
+}
+
 pub async fn simpan_penempatan(
     State(state): State<AppState>,
     user: AuthUser,
@@ -607,12 +630,10 @@ pub async fn simpan_penempatan(
     let peta_titik: HashMap<Uuid, &StrongPointRow> =
         titik.iter().map(|row| (row.id, row)).collect();
 
-    let mut sudah = HashSet::new();
+    let mut pasangan = HashSet::new();
     for item in &req.items {
-        if !sudah.insert(item.personel_id) {
-            return Err(AppError::Unprocessable(
-                "Personel yang sama muncul lebih dari sekali".into(),
-            ));
+        if !pasangan.insert((item.personel_id, item.strong_point_id)) {
+            continue;
         }
         let personel = personel::find_by_id(&state.pool, item.personel_id)
             .await?
@@ -664,6 +685,57 @@ pub async fn simpan_penempatan(
     ))
 }
 
+pub async fn ganti_penempatan(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(personel_id): Path<Uuid>,
+    Json(req): Json<GantiPenempatanRequest>,
+) -> AppResult<Json<serde_json::Value>> {
+    pastikan_admin(&user)?;
+    pastikan_satker_dikelola(&state, &user, req.satker_id).await?;
+
+    let orang = personel::find_by_id(&state.pool, personel_id)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Personel tidak ditemukan".into()))?;
+    if orang.satker_id != req.satker_id {
+        return Err(AppError::Unprocessable(
+            "Satker anggota tidak sesuai dengan permintaan".into(),
+        ));
+    }
+    if orang.jenis_akun != JenisAkun::Personel || !orang.is_active {
+        return Err(AppError::Unprocessable(
+            "Hanya personel aktif yang dapat ditempatkan".into(),
+        ));
+    }
+
+    let mut titik_dipilih: Vec<Uuid> = req.strong_point_ids;
+    titik_dipilih.sort_unstable();
+    titik_dipilih.dedup();
+
+    let induk = ph::induk_titik_ids(&state.pool, &[req.satker_id]).await?;
+    let titik = ph::list_strong_points(&state.pool, &induk).await?;
+    let peta_titik: HashMap<Uuid, &StrongPointRow> =
+        titik.iter().map(|row| (row.id, row)).collect();
+    for strong_point_id in &titik_dipilih {
+        let Some(titik) = peta_titik.get(strong_point_id) else {
+            return Err(AppError::Unprocessable(
+                "Titik strong point tidak sesuai dengan induk satker".into(),
+            ));
+        };
+        if !titik.is_active {
+            return Err(AppError::Unprocessable(format!(
+                "Titik {} tidak aktif",
+                titik.nama
+            )));
+        }
+    }
+
+    ph::ganti_penempatan(&state.pool, personel_id, &titik_dipilih, user.id()).await?;
+    Ok(Json(
+        serde_json::json!({ "message": "Penempatan diperbarui" }),
+    ))
+}
+
 pub async fn hapus_penempatan(
     State(state): State<AppState>,
     user: AuthUser,
@@ -678,6 +750,26 @@ pub async fn hapus_penempatan(
         return Err(AppError::NotFound("Penempatan tidak ditemukan".into()));
     }
     Ok(Json(serde_json::json!({ "message": "Penempatan dihapus" })))
+}
+
+pub async fn hapus_penempatan_titik(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path((personel_id, strong_point_id)): Path<(Uuid, Uuid)>,
+) -> AppResult<Json<serde_json::Value>> {
+    pastikan_admin(&user)?;
+    let orang = personel::find_by_id(&state.pool, personel_id)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Personel tidak ditemukan".into()))?;
+    pastikan_satker_dikelola(&state, &user, orang.satker_id).await?;
+    if ph::hapus_penempatan_titik(&state.pool, personel_id, strong_point_id).await? == 0 {
+        return Err(AppError::NotFound(
+            "Penempatan titik tidak ditemukan".into(),
+        ));
+    }
+    Ok(Json(
+        serde_json::json!({ "message": "Penempatan titik dihapus" }),
+    ))
 }
 
 // ------------------------------------------------------------------ jadwal PH
@@ -846,6 +938,10 @@ pub async fn detail_jadwal(
 pub struct PersonelJadwalInput {
     pub personel_id: Uuid,
     pub peran: Option<String>,
+    /// Titik yang dipilih untuk anggota ini. Wajib bila anggota memiliki lebih
+    /// dari satu penempatan; bila kosong dan hanya ada satu titik, titik itu
+    /// dipakai otomatis.
+    pub strong_point_id: Option<Uuid>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -867,27 +963,47 @@ pub struct JadwalRequest {
 const JAM_MULAI_BAWAAN: &str = "00:00";
 const JAM_SELESAI_BAWAAN: &str = "23:59";
 
-/// Mengelompokkan anggota berdasarkan titik penempatan tetapnya. Jadwal tidak
-/// lagi memilih titik manual; satu jadwal dibuat per titik yang dipakai anggota.
+/// Mengelompokkan anggota berdasarkan titik strong point yang dipilih. Bila
+/// anggota memiliki satu penempatan, titik tersebut dipakai otomatis; bila
+/// lebih dari satu, permintaan wajib menyebutkan titiknya.
 async fn kelompokkan_titik(
     state: &AppState,
-    personel: &[(Uuid, Option<String>)],
+    personel: &[(Uuid, Option<String>, Option<Uuid>)],
 ) -> AppResult<Vec<(Uuid, Vec<(Uuid, Option<String>)>)>> {
-    let ids: Vec<Uuid> = personel.iter().map(|(id, _)| *id).collect();
-    let peta: HashMap<Uuid, Uuid> = ph::titik_personel(&state.pool, &ids)
-        .await?
-        .into_iter()
-        .collect();
-    if personel.iter().any(|(id, _)| !peta.contains_key(id)) {
-        return Err(AppError::Unprocessable(
-            "Sebagian anggota belum ditempatkan pada titik strong point. Atur penempatan anggota terlebih dahulu."
-                .into(),
-        ));
+    let ids: Vec<Uuid> = personel.iter().map(|(id, _, _)| *id).collect();
+    let mut peta: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
+    for (personel_id, strong_point_id) in ph::titik_personel(&state.pool, &ids).await? {
+        peta.entry(personel_id).or_default().push(strong_point_id);
+    }
+
+    let mut pilihan: HashMap<Uuid, Uuid> = HashMap::new();
+    for (id, _, diminta) in personel {
+        let titik = peta.get(id).ok_or_else(|| {
+            AppError::Unprocessable(
+                "Sebagian anggota belum ditempatkan pada titik strong point. Atur penempatan anggota terlebih dahulu."
+                    .into(),
+            )
+        })?;
+        let dipilih = match diminta {
+            Some(titik_diminta) if titik.contains(titik_diminta) => *titik_diminta,
+            Some(_) => {
+                return Err(AppError::Unprocessable(
+                    "Titik strong point yang dipilih tidak sesuai dengan penempatan anggota".into(),
+                ));
+            }
+            None if titik.len() == 1 => titik[0],
+            None => {
+                return Err(AppError::Unprocessable(
+                    "Anggota memiliki lebih dari satu titik strong point; pilih salah satu titik untuk jadwal ini".into(),
+                ));
+            }
+        };
+        pilihan.insert(*id, dipilih);
     }
 
     let mut grup: HashMap<Uuid, Vec<(Uuid, Option<String>)>> = HashMap::new();
-    for (id, peran) in personel {
-        if let Some(titik) = peta.get(id) {
+    for (id, peran, _) in personel {
+        if let Some(titik) = pilihan.get(id) {
             grup.entry(*titik).or_default().push((*id, peran.clone()));
         }
     }
@@ -900,7 +1016,7 @@ async fn validasi_personel_jadwal(
     state: &AppState,
     satker_id: Uuid,
     personel: &[PersonelJadwalInput],
-) -> AppResult<Vec<(Uuid, Option<String>)>> {
+) -> AppResult<Vec<(Uuid, Option<String>, Option<Uuid>)>> {
     if personel.is_empty() {
         return Err(AppError::Unprocessable(
             "Jadwal PH minimal memiliki satu personel".into(),
@@ -933,7 +1049,7 @@ async fn validasi_personel_jadwal(
                 row.nama
             )));
         }
-        hasil.push((item.personel_id, item.peran.clone()));
+        hasil.push((item.personel_id, item.peran.clone(), item.strong_point_id));
     }
     Ok(hasil)
 }
@@ -1063,7 +1179,7 @@ pub async fn update_jadwal(
         ));
     }
     let personel = validasi_personel_jadwal(&state, existing.satker_id, &req.personel).await?;
-    let ids: Vec<Uuid> = personel.iter().map(|(id, _)| *id).collect();
+    let ids: Vec<Uuid> = personel.iter().map(|(id, _, _)| *id).collect();
     if ph::ada_bentrok(
         &state.pool,
         &ids,

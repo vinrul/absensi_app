@@ -18,7 +18,7 @@
 		StrongPoint,
 		TitikDinas
 	} from '#lib/types';
-	import { adalahPimpinanSaja } from '#lib/stores/session.svelte';
+	import { adalahPimpinanSaja, bolehAksesPeta, profilAkses } from '#lib/stores/session.svelte';
 	import { LABEL_STATUS_KEHADIRAN } from '#lib/types';
 	import Badge from '#lib/components/Badge.svelte';
 	import Combobox from '#lib/components/Combobox.svelte';
@@ -58,8 +58,11 @@
 	];
 
 	let tab = $state<TabId>('rekap');
+	const profil = $derived(profilAkses());
+	const bolehPeta = $derived(bolehAksesPeta());
+	const verifikasiDibatasi = $derived(adalahPimpinanSaja() || profil === 'satker');
 	const tabTampil = $derived(
-		TAB.filter((item) => !(item.id === 'verifikasi' && adalahPimpinanSaja()))
+		TAB.filter((item) => !(item.id === 'verifikasi' && verifikasiDibatasi))
 	);
 	let satkerList = $state<Satker[]>([]);
 	let personelList = $state<Personel[]>([]);
@@ -127,7 +130,10 @@
 
 	    let matriksHarian = $state<AbsensiMatriksResponse | null>(null);
 	    const daftarHarian = $derived.by(() => urutPangkat(matriksHarian?.data ?? []));
-	    let modeHarian = $state<'ringkasan' | 'peta'>('ringkasan');
+	let modeHarian = $state<'ringkasan' | 'peta'>('ringkasan');
+	$effect(() => {
+		if (!bolehPeta && modeHarian === 'peta') modeHarian = 'ringkasan';
+	});
 	    let titikDinasHarian = $state<TitikDinas[]>([]);
 	    let strongPointHarian = $state<StrongPoint[]>([]);
 
@@ -809,7 +815,7 @@
 	}
 
 	function muatTab(id: TabId, page = 1) {
-		if (id === 'verifikasi' && adalahPimpinanSaja()) return muatRekap();
+		if (id === 'verifikasi' && verifikasiDibatasi) return muatRekap();
 		if (id === 'rekap') return muatRekap();
 		if (id === 'harian') return muatRekapHarian();
 		if (id === 'verifikasi') return muatVerifikasi(page);
@@ -817,7 +823,7 @@
 	}
 
 	function pilihTab(nilai: TabId) {
-		const id: TabId = nilai === 'verifikasi' && adalahPimpinanSaja() ? 'rekap' : nilai;
+		const id: TabId = nilai === 'verifikasi' && verifikasiDibatasi ? 'rekap' : nilai;
 		tab = id;
 		error = null;
 		if (page.url.searchParams.get('tab') !== id) {
@@ -833,7 +839,7 @@
 		const nilai = page.url.searchParams.get('tab') ?? 'rekap';
 		if (nilai === tabUrlTerakhir) return;
 		tabUrlTerakhir = nilai;
-		if (nilai === 'verifikasi' && adalahPimpinanSaja()) {
+		if (nilai === 'verifikasi' && verifikasiDibatasi) {
 			goto('/absensi/rekap?tab=rekap', { replace: true, reset: false });
 			return;
 		}
@@ -1009,7 +1015,7 @@
 		const tabAwal = page.url.searchParams.get('tab');
 		if (tabAwal === 'harian') tab = 'harian';
 		else if (tabAwal === 'detail') tab = 'detail';
-		else if (tabAwal === 'verifikasi') tab = adalahPimpinanSaja() ? 'rekap' : 'verifikasi';
+		else if (tabAwal === 'verifikasi') tab = verifikasiDibatasi ? 'rekap' : 'verifikasi';
 
 		siapMuat = true;
 		await muatTab(tab);
@@ -1352,17 +1358,19 @@
 						>
 							Ringkasan
 						</button>
-						<button
-							type="button"
-							class="border-l border-slate-200 px-3 py-1.5 text-xs font-medium transition"
-							class:bg-navy-800={modeHarian === 'peta'}
-							class:text-white={modeHarian === 'peta'}
-							class:text-slate-600={modeHarian !== 'peta'}
-							aria-pressed={modeHarian === 'peta'}
-							onclick={() => (modeHarian = 'peta')}
-						>
-							Peta
-						</button>
+						{#if bolehPeta}
+							<button
+								type="button"
+								class="border-l border-slate-200 px-3 py-1.5 text-xs font-medium transition"
+								class:bg-navy-800={modeHarian === 'peta'}
+								class:text-white={modeHarian === 'peta'}
+								class:text-slate-600={modeHarian !== 'peta'}
+								aria-pressed={modeHarian === 'peta'}
+								onclick={() => (modeHarian = 'peta')}
+							>
+								Peta
+							</button>
+						{/if}
 					</div>
 				</div>
 			</div>
@@ -1503,7 +1511,8 @@
 						Rekap Harian {rekapRentang}
 					</h2>
 					<p class="text-[11px] text-slate-500">
-						{matriksTampil.length} personel · {matriks?.tanggal.length ?? 0} hari · klik sel untuk detail lokasi
+						{matriksTampil.length} personel · {matriks?.tanggal.length ?? 0} hari ·
+						{bolehPeta ? 'klik sel untuk detail lokasi' : 'klik sel untuk rincian'}
 					</p>
 				</div>
 				<div class="flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-slate-500">
@@ -1962,7 +1971,9 @@
 								<th class="th text-center">Radius</th>
 								<th class="th">Kondisi</th>
 								<th class="th">Verifikasi</th>
-								<th class="th text-center">Lokasi</th>
+								{#if bolehPeta}
+									<th class="th text-center">Lokasi</th>
+								{/if}
 								<th class="th text-center">Dokumentasi</th>
 								<th class="th">Catatan</th>
 							</tr>
@@ -2026,18 +2037,20 @@
 											<span class="text-xs text-slate-400">-</span>
 										{/if}
 									</td>
-									<td class="td text-center">
-										{#if row.masuk_latitude !== null || row.pulang_latitude !== null}
-											<button
-												class="btn btn-ghost border border-slate-300 px-2 py-1 text-xs"
-												onclick={() => (petaDetail = row)}
-											>
-												<Icon name="pin" size={14} /> Lokasi
-											</button>
-										{:else}
-											<span class="text-xs text-slate-400">-</span>
-										{/if}
-									</td>
+									{#if bolehPeta}
+										<td class="td text-center">
+											{#if row.masuk_latitude !== null || row.pulang_latitude !== null}
+												<button
+													class="btn btn-ghost border border-slate-300 px-2 py-1 text-xs"
+													onclick={() => (petaDetail = row)}
+												>
+													<Icon name="pin" size={14} /> Lokasi
+												</button>
+											{:else}
+												<span class="text-xs text-slate-400">-</span>
+											{/if}
+										</td>
+									{/if}
 									<td class="td">
 										<div class="flex flex-wrap gap-1">
 											{#if row.foto_masuk_url}
@@ -2075,7 +2088,7 @@
 								</tr>
 							{:else}
 								<tr>
-									<td class="td text-center text-slate-500" colspan="11">
+									<td class="td text-center text-slate-500" colspan={bolehPeta ? 11 : 10}>
 										{memuat
 											? 'Memuat…'
 											: 'Belum ada absensi untuk personel ini pada periode terpilih.'}
@@ -2412,9 +2425,11 @@
 					<p class="text-xs text-slate-600">
 						{memuatAlamat ? 'Mencari alamat…' : alamatMatriks ?? 'Alamat tidak ditemukan.'}
 					</p>
-					{#key `${lat},${lng}`}
-						<PetaLokasi latitude={lat} longitude={lng} label={`Lokasi ${orang.nama}`} />
-					{/key}
+					{#if bolehPeta}
+						{#key `${lat},${lng}`}
+							<PetaLokasi latitude={lat} longitude={lng} label={`Lokasi ${orang.nama}`} />
+						{/key}
+					{/if}
 				</div>
 			{:else}
 				<div

@@ -442,7 +442,7 @@
 						? 'text-amber-800'
 						: 'text-rose-800'}">
 					{#if dalamRadius}
-						Anda berada dalam radius {titik?.terdekat.radius_m ?? 100} meter dari titik dinas.
+						Anda berada dalam radius {titik?.terdekat.radius_m ?? 20} meter dari titik dinas.
 					{:else if statusServerOffline}
 						Titik dinas belum dapat diverifikasi karena server tidak terjangkau. Absensi akan disimpan offline dan diverifikasi saat sinkronisasi.
 					{:else}

@@ -8,6 +8,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::auth::extractor::AuthUser;
+use crate::domain::enums::AppRole;
 use crate::error::{AppError, AppResult};
 use crate::repo::absensi;
 use crate::repo::lokasi::{self, LokasiBaru, LokasiTerakhirRow};
@@ -160,9 +161,13 @@ pub async fn terakhir(
     user: AuthUser,
     Query(query): Query<FilterTerakhir>,
 ) -> AppResult<Json<Vec<LokasiTerakhirDto>>> {
-    if !(user.is_admin_any() || user.is_pimpinan_any() || user.is_atasan()) {
+    if !(user.is_admin_global()
+        || user.role_scopes().iter().any(|r| {
+            matches!(r.role, AppRole::AdminPolda | AppRole::Atasan) || r.role.pimpinan_any()
+        }))
+    {
         return Err(AppError::Forbidden(
-            "Tracking hanya untuk atasan/pimpinan/admin".into(),
+            "Tracking hanya untuk pimpinan, atasan, admin global, dan admin Polda".into(),
         ));
     }
 

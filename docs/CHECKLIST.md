@@ -134,7 +134,7 @@ nilai di [`penilaian.md`](penilaian.md), dan skenario uji di [`UAT.md`](UAT.md).
 | 3.80 | Peta lokasi absensi di Detail Rekap | ✅ | Tombol **Lokasi** pada tabel Detail per Orang membuka modal peta masuk/pulang (`PetaLokasi`), koordinat, dan status dalam/luar radius |
 | 3.81 | Filter pangkat pada Rekap Kehadiran | ✅ | Combobox **Pangkat** berlaku untuk mode Matriks Harian & Ringkasan; pagination dan kartu ringkasan mengikuti hasil filter |
 | 3.82 | Filter & urut pangkat di Data Personel | ✅ | Filter **Pangkat** dan pilihan **Pangkat tertinggi–terendah** (default) atau Nama A–Z; diproses server (`pangkat`, `urut`) agar pagination konsisten |
-| 3.83 | Daftar personel pada Rekap Harian | ✅ | Tabel **Daftar Personel** di bawah kartu: status, jam masuk/pulang, telat, serta penanda PH/TC/LD/Luar/Mock/Offline |
+| 3.84 | Foto wajah personel (multi-upload) | ✅ | **Data Personel → Foto** membuka modal unggah banyak foto JPG/PNG (maks. 5 MB/foto, 10/unggahan, total 20/personel); thumbnail + hapus per foto; tabel `personel_foto_wajah`, endpoint `GET/POST /personel/{id}/foto-wajah` dan `DELETE .../{foto_id}`; disiapkan untuk face classification tahap berikutnya |
 
 ## 4. Modul Strong Point v2 (terpisah dari absensi harian)
 
@@ -142,9 +142,9 @@ nilai di [`penilaian.md`](penilaian.md), dan skenario uji di [`UAT.md`](UAT.md).
 |---|---|---|---|
 | 4.1 | Tabel inti PH/strong point | ✅ | `strong_point`, `penempatan_ph`, `jadwal_ph`, `jadwal_ph_personel`, `absensi_ph`; migrasi `0006` + `0017` + `0018` |
 | 4.2 | Titik hanya dimiliki Polda/Polres | ✅ | `POST/PATCH /ph/strong-point` menolak level `satker`; satker di bawahnya otomatis memakai titik induk (`induk_titik_ids`) |
-| 4.3 | Jadwal disusun per bulan | ✅ | Form jadwal: satker, tanggal/rentang, sesi, jam, regu, anggota; titik ditentukan otomatis dari penempatan anggota; filter bulan (tanggal 1–akhir bulan) |
+| 4.3 | Jadwal disusun per bulan | ✅ | Form jadwal: satker, tanggal/rentang, sesi, jam, regu, anggota; titik dipilih otomatis bila anggota hanya punya satu penempatan, atau dipilih per anggota bila punya beberapa titik; filter bulan (tanggal 1–akhir bulan) |
 | 4.4 | Salin jadwal bulan sebelumnya | ✅ | `POST /ph/jadwal/salin`; tanggal dipetakan berdasarkan hari + urutan minggu; `timpa=true` mengganti jadwal tanpa absensi |
-| 4.5 | Penempatan anggota tetap | ✅ | `GET/POST /ph/penempatan`: unik per anggota, satu anggota = satu titik; modal langsung satker (termasuk unit Polda/Polres) → titik → checkbox anggota |
+| 4.5 | Penempatan anggota tetap (boleh multi-titik) | ✅ | `GET/POST /ph/penempatan`, `PUT /ph/penempatan/{id}`, `DELETE /ph/penempatan/{id}[/{strong_point_id}]`: satu anggota dapat memiliki beberapa titik; modal satker → titik → checkbox anggota, edit anggota memilih beberapa titik sekaligus |
 | 4.6 | Sesi pagi & sore dengan jam per sesi | ✅ | Satu jadwal = satu sesi + satu titik; jam default form 07:00–09:00 / 16:00–18:00, dapat diubah |
 | 4.7 | Check-in/out wajib lokasi & radius | ✅ | Haversine sisi server; di luar radius 422 |
 | 4.8 | Satu check-in & satu check-out per jadwal | ✅ | Ganda 409; check-in dibuka −30 menit dan ditutup di `jam_selesai`; check-out maks. `jam_selesai + 60 menit` |
@@ -175,7 +175,12 @@ nilai di [`penilaian.md`](penilaian.md), dan skenario uji di [`UAT.md`](UAT.md).
 | 4.33 | Rekap Strong Point per tanggal | ✅ | Sub-tab **Ringkasan** / **Matriks Harian**; filter default tanggal 1 s.d. hari ini (maks. 31 hari) + tombol **Bulan Ini**; matriks: baris personel berjadwal, kolom tanggal, sel berisi sesi/jam/titik, melakukan, telat, pulang cepat, TC, TA; data dari `GET /ph/rekap/harian`; tombol **Export PDF Matriks** memakai `/ph/rekap/harian/ekspor`; personel tanpa jadwal pada filter tidak ditampilkan |
 | 4.34 | Detail rekap strong point per personel | ✅ | Klik nama personel di **Ringkasan** atau **Matriks Harian** → `?tab=rekap&personel_id=...`; kartu ringkasan (jadwal, hadir, hanya check-in, tidak SP, total telat, total pulang cepat) + tabel rincian per jadwal (tanggal, sesi/jam, titik/regu, check-in/out, telat, pulang cepat, status Lengkap/TC/TA); tombol **Export PDF Detail** (`/ph/rekap/personel/{id}/ekspor`) dan **Kembali** kembali ke rekap |
 | 4.35 | Rekap Harian Strong Point | ✅ | Tab **Rekap Harian** (`?tab=harian`) dengan filter tanggal (default hari ini, maks. hari ini) + satker; sub-tab **Ringkasan** berisi 8 kartu (personel, sesi jadwal, strong point, sesi hadir, sesi belum/TA, sesi TC, total telat, total pulang cepat), klik kartu membuka daftar personel, dan daftar **Personel Strong Point Hari Ini** (satu baris per personel per sesi: sesi/jam, titik/regu, check-in/out, telat, pulang cepat, badge Lengkap/TC/TA; klik nama → detail per personel); telat/pulang cepat >60 menit tampil sebagai jam:menit (90 → **1:30**); sub-tab **Peta** menampilkan titik strong point + radius, marker check-in lengkap (hijau) / TC (kuning), basemap Jalan/Satelit, dan legenda |
-| 4.36 | Peta absensi di Dashboard | ✅ | `PetaDashboard.svelte` di halaman `/dashboard`: marker absensi berwarna status (kecuali personel yang sudah check-in strong point), marker check-in strong point lengkap/TC, titik dinas + radius, dan titik strong point + radius; checkbox per lapisan (Absensi, Check-in strong point, Titik dinas, Titik strong point), basemap Jalan/Satelit, popup detail, dan `fitBounds` otomatis |
+| 4.36 | Peta absensi di Dashboard | ✅ | `PetaDashboard.svelte` di halaman `/dashboard`: marker absensi berwarna status (kecuali personel yang sudah check-in strong point), marker check-in strong point lengkap/TC, titik dinas + radius, dan titik strong point + radius; checkbox per lapisan (Absensi, Check-in strong point, Titik dinas, Titik strong point), basemap Jalan/Satelit, popup detail, `fitBounds` otomatis, tombol **Layar Penuh** (Fullscreen API; Esc atau tombol **Keluar** untuk kembali), serta indikator **Memuat tile peta…** dan pesan kegagalan tile |
+| 4.37 | Pembatasan akses admin satker/Polres | ✅ | `admin_satker_polda`, `admin_polres`, `admin_satker_polres` dapat mengelola master data (Satker & Jam Kerja, Titik Dinas, Data Personel), jadwal/penempatan, dan titik strong point **hanya dalam cakupan satkernya**; dashboard, tracking, sub-tab peta, dan kolom lokasi disembunyikan; backend menolak `/dashboard/kehadiran` dan `/lokasi/terakhir` untuk role ini |
+| 4.38 | Role pimpinan khusus peta & ringkasan | ✅ | Role `pimpinan` (tanpa cakupan): menu hanya Dashboard dan Tracking; halaman dashboard menampilkan kartu ringkasan + peta tanpa tabel detail, tracking menampilkan kartu + peta tanpa tabel; helper `profilAkses()`/`bolehAksesPeta()`/`halamanBeranda()` |
+| 4.39 | Radius titik dinas & strong point | ✅ | Default **20 m**; hanya `admin_sistem` (superuser/admin global) dan `admin_polda` yang dapat mengatur/mengubah radius menjadi lebih/kurang; input radius dinonaktifkan untuk role lain dan backend menolak perubahan radius (create oleh role lain hanya boleh radius bawaan 20 m) |
+| 4.40 | Titik strong point per satker | ✅ | Admin ber-scope dapat membuat titik milik satkernya; satker tanpa titik sendiri otomatis memakai titik induk Polda/Polres (`induk_titik_ids`), sedangkan satker yang sudah punya titik sendiri memakai titik itu bersama titik induk |
+| 4.41 | Foto wajah personel multi-unggah | ✅ | **Data Personel → Foto**: unggah banyak foto JPG/PNG (maks. 5 MB/foto, 10/unggahan, 20/personel), thumbnail + hapus; kolom **Foto Wajah** pada tabel menampilkan satu foto perwakilan (terbaru) atau label **Belum**; semua admin dalam cakupan personel; tabel `personel_foto_wajah` (migrasi `0025`), endpoint `GET/POST /personel/{id}/foto-wajah` + `DELETE .../{foto_id}`; disiapkan untuk face classification |
 
 ## 5. Pengingat jadwal tanpa FCM
 
@@ -244,7 +249,7 @@ nilai di [`penilaian.md`](penilaian.md), dan skenario uji di [`UAT.md`](UAT.md).
 
 | # | Item | Status | Catatan |
 |---|---|---|---|
-| 8.1 | `openapi.json` memuat seluruh endpoint baru | ✅ | 96 path; termasuk `/absensi/konteks`, `/absensi/matriks`, `/absensi/matriks/ekspor`, `/ph/penempatan`, `/ph/jadwal/salin`, `/ph/jadwal/status`, `/dashboard/kehadiran`, filter `dari`/`sampai` |
+| 8.1 | `openapi.json` memuat seluruh endpoint baru | ✅ | 106 path; termasuk `/absensi/konteks`, `/absensi/matriks`, `/absensi/matriks/ekspor`, `/ph/penempatan` (+`PUT`/`DELETE` per titik), `/ph/jadwal/salin`, `/ph/jadwal/status`, `/dashboard/kehadiran`, `/personel/{id}/foto-wajah`, filter `dari`/`sampai` |
 | 8.2 | `docs/HANDOFF.md` diperbarui | ✅ | struktur, peran, PH, akun, DB uji |
 | 8.3 | `docs/PRD.md` diperbarui | ✅ | peran ber-scope, FR PH, notifikasi lokal |
 | 8.4 | `docs/penilaian.md` diperbarui | ✅ | hari PH dikecualikan |
