@@ -525,7 +525,10 @@ export const PANGKAT_ASN = [
 	'PEMBINA UTAMA (IV/E)'
 ];
 
-export const PANGKAT_SEMUA = [...PANGKAT_POLRI, ...PANGKAT_ASN];
+/** Pangkat PPPK dari golongan terendah (III) sampai tertinggi (IX). */
+export const PANGKAT_PPPK = ['PPPK/III', 'PPPK/V', 'PPPK/VII', 'PPPK/IX'];
+
+export const PANGKAT_SEMUA = [...PANGKAT_POLRI, ...PANGKAT_ASN, ...PANGKAT_PPPK];
 
 const LABEL_PANGKAT: Record<string, string> = {
 	BHARADA: 'Bhayangkara Dua (Bharada)',
@@ -566,7 +569,11 @@ const LABEL_PANGKAT: Record<string, string> = {
 	'PEMBINA TINGKAT I (IV/B)': 'Pembina Tingkat I (Gol. IV/b)',
 	'PEMBINA UTAMA MUDA (IV/C)': 'Pembina Utama Muda (Gol. IV/c)',
 	'PEMBINA UTAMA MADYA (IV/D)': 'Pembina Utama Madya (Gol. IV/d)',
-	'PEMBINA UTAMA (IV/E)': 'Pembina Utama (Gol. IV/e)'
+	'PEMBINA UTAMA (IV/E)': 'Pembina Utama (Gol. IV/e)',
+	'PPPK/III': 'PPPK/III',
+	'PPPK/V': 'PPPK/V',
+	'PPPK/VII': 'PPPK/VII',
+	'PPPK/IX': 'PPPK/IX'
 };
 
 export function labelPangkat(pangkat: string): string {

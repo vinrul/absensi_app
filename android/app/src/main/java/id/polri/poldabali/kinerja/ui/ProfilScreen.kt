@@ -362,6 +362,27 @@ private fun DialogEditProfil(
                                 }
                             )
                         }
+                        HorizontalDivider(color = Warna.NavySoft)
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    "PPPK",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Warna.TeksLembut
+                                )
+                            },
+                            onClick = {},
+                            enabled = false
+                        )
+                        PANGKAT_PPPK.forEach { (nilai, label) ->
+                            DropdownMenuItem(
+                                text = { Text(label) },
+                                onClick = {
+                                    pangkat = nilai
+                                    pilihPangkat = false
+                                }
+                            )
+                        }
                     }
                 }
 

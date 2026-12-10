@@ -15,7 +15,7 @@
 		simpanPengguna,
 		session
 	} from '#lib/stores/session.svelte';
-	import { PANGKAT_ASN, PANGKAT_POLRI, PANGKAT_SEMUA, labelPangkat, type Pengguna } from '#lib/types';
+	import { PANGKAT_ASN, PANGKAT_POLRI, PANGKAT_PPPK, PANGKAT_SEMUA, labelPangkat, type Pengguna } from '#lib/types';
 
 	let versiAvatar = $state(0);
 	let memproses = $state(false);
@@ -258,6 +258,11 @@
 					</optgroup>
 					<optgroup label="ASN (PNS)">
 						{#each PANGKAT_ASN as item (item)}
+							<option value={item}>{labelPangkat(item)}</option>
+						{/each}
+					</optgroup>
+					<optgroup label="PPPK">
+						{#each PANGKAT_PPPK as item (item)}
 							<option value={item}>{labelPangkat(item)}</option>
 						{/each}
 					</optgroup>

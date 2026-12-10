@@ -44,7 +44,11 @@ const URUTAN_PANGKAT = [
 	'JURU TINGKAT I (I/D)',
 	'JURU (I/C)',
 	'JURU MUDA TINGKAT I (I/B)',
-	'JURU MUDA (I/A)'
+	'JURU MUDA (I/A)',
+	'PPPK/IX',
+	'PPPK/VII',
+	'PPPK/V',
+	'PPPK/III'
 ];
 
 const PANGKAT_NORMAL = new Map(

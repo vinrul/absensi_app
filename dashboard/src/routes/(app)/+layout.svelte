@@ -32,6 +32,7 @@
 		'admin_satker_polres'
 	];
 	const adminPenuhRole = ['admin_sistem', 'admin_polda'];
+	const adminAkunRole = ['admin_sistem', 'admin_polda', 'admin_polres'];
 	const adminSatkerRole = ['admin_satker_polda', 'admin_polres', 'admin_satker_polres'];
 	const pimpinanRole = [
 		'pimpinan',
@@ -98,7 +99,7 @@
 				{
 					href: '/admin',
 					label: 'Akun Admin',
-					roles: adminPenuhRole
+					roles: adminAkunRole
 				},
 				{ href: '/audit', label: 'Audit Log', roles: ['admin_sistem', 'admin_polda'] }
 			]
@@ -182,7 +183,8 @@
 				'/personel',
 				'/libur',
 				'/absensi/titik-dinas',
-				'/absensi/titik-apel'
+				'/absensi/titik-apel',
+				'/admin'
 			];
 			if (jalur.startsWith('/absensi/rekap')) {
 				const tab = page.url.searchParams.get('tab') ?? 'rekap';
@@ -326,7 +328,8 @@
 				'/personel',
 				'/libur',
 				'/absensi/titik-dinas',
-				'/absensi/titik-apel'
+				'/absensi/titik-apel',
+				'/admin'
 			];
 			const bolehJalur =
 				jalurSekarang === '/profil' ||

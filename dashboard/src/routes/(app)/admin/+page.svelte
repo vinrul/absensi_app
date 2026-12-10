@@ -6,6 +6,7 @@
 	import Badge from '#lib/components/Badge.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Modal from '#lib/components/Modal.svelte';
+	import Pagination from '#lib/components/Pagination.svelte';
 
 	type FormAdmin = {
 		id: string | null;
@@ -35,7 +36,7 @@
 
 	let data = $state<AdminAkun[]>([]);
 	let satkerList = $state<Satker[]>([]);
-	let meta = $state({ page: 1, per_page: 10, total: 0 });
+	let meta = $state({ page: 1, per_page: 25, total: 0 });
 	let cari = $state('');
 	let memuat = $state(true);
 	let error = $state<string | null>(null);
@@ -89,8 +90,14 @@
 	);
 
 	const poldaId = $derived(satkerList.find((s) => s.level === 'polda')?.id ?? '');
-
-	const totalHalaman = $derived(Math.max(1, Math.ceil(meta.total / meta.per_page)));
+	const khususPolres = $derived(
+		!superAdmin &&
+			(session.user?.roles.includes('admin_polres') ?? false) &&
+			!(session.user?.roles.includes('admin_polda') ?? false)
+	);
+	const namaScopeAktor = $derived(
+		satkerList.find((s) => s.id === scopeAktor)?.nama ?? 'polres Anda'
+	);
 
 	function kosong(): FormAdmin {
 		return {
@@ -234,14 +241,9 @@
 		const role = row.role?.role ?? '—';
 		return ROLE_LABEL[role] ?? role;
 	}
-
-	function ubahHalaman(delta: number) {
-		meta.page = Math.min(totalHalaman, Math.max(1, meta.page + delta));
-		void muat();
-	}
 </script>
 
-<div class="space-y-4">
+	<div class="space-y-4">
 	<div class="flex flex-wrap items-end justify-between gap-3">
 		<div>
 			<h1 class="text-xl font-semibold text-slate-800">Akun Admin</h1>
@@ -253,6 +255,13 @@
 			<Icon name="plus" size={16} /> Tambah Admin
 		</button>
 	</div>
+
+	{#if khususPolres}
+		<p class="rounded-lg bg-sky-50 px-4 py-2 text-sm text-sky-800 ring-1 ring-sky-200">
+			Sebagai Admin Polres, Anda hanya dapat membuat akun <strong>Admin Satker Polres</strong>
+			untuk satker di bawah <strong>{namaScopeAktor}</strong>.
+		</p>
+	{/if}
 
 	{#if info}
 		<p class="rounded-lg bg-emerald-50 px-4 py-2 text-sm text-emerald-700 ring-1 ring-emerald-200">{info}</p>
@@ -327,22 +336,16 @@
 				</tbody>
 			</table>
 		</div>
-		<div class="flex items-center justify-between border-t border-slate-100 px-4 py-3 text-sm">
-			<span class="text-slate-500">Total {meta.total} akun</span>
-			<div class="flex items-center gap-2">
-				<button class="btn btn-ghost px-2 py-1" disabled={meta.page <= 1} onclick={() => ubahHalaman(-1)}>
-					Sebelumnya
-				</button>
-				<span class="text-slate-600">{meta.page} / {totalHalaman}</span>
-				<button
-					class="btn btn-ghost px-2 py-1"
-					disabled={meta.page >= totalHalaman}
-					onclick={() => ubahHalaman(1)}
-				>
-					Berikutnya
-				</button>
-			</div>
-		</div>
+		<Pagination
+			page={meta.page}
+			bind:perPage={meta.per_page}
+			total={meta.total}
+			label="akun admin"
+			onchange={(p) => {
+				meta.page = p;
+				void muat();
+			}}
+		/>
 	</div>
 </div>
 
@@ -381,6 +384,12 @@
 						{/each}
 					</select>
 				</div>
+				{#if scopeOptions.length === 0}
+					<p class="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700 ring-1 ring-amber-200 sm:col-span-2">
+						Belum ada satker aktif dalam cakupan Anda. Tambahkan satker terlebih dahulu di
+						menu <strong>Satker & Jam Kerja</strong>.
+					</p>
+				{/if}
 			{/if}
 			{#if !form.id}
 				<div>
@@ -403,7 +412,7 @@
 		{/if}
 		<div class="flex justify-end gap-2">
 			<button type="button" class="btn btn-ghost" onclick={() => (formTerbuka = false)}>Batal</button>
-			<button type="submit" class="btn btn-primary">Simpan</button>
+			<button type="submit" class="btn btn-primary" disabled={form.role !== 'admin_sistem' && !form.scope_satker_id}>Simpan</button>
 		</div>
 	</form>
 </Modal>

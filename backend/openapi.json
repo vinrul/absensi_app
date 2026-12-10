@@ -799,7 +799,7 @@
           { "name": "unit", "in": "query", "schema": { "type": "string" } },
           { "name": "q", "in": "query", "schema": { "type": "string" } },
           { "name": "pangkat", "in": "query", "schema": { "type": "string" } },
-          { "name": "urut", "in": "query", "schema": { "type": "string", "enum": ["nama", "pangkat_desc"] } }
+          { "name": "urut", "in": "query", "schema": { "type": "string", "enum": ["nama", "pangkat_desc", "foto"] } }
         ],
         "responses": { "200": { "description": "Daftar personel" } }
       },
@@ -859,6 +859,13 @@
           }
         },
         "responses": { "200": { "description": "Diperbarui" }, "403": { "description": "Di luar cakupan admin" } }
+      },
+      "delete": {
+        "tags": ["master"],
+        "summary": "Hapus personel (admin)",
+        "description": "Soft delete: personel hilang dari daftar, sesi refresh dicabut, dan bawahan langsung dilepas. Riwayat absensi tetap tersimpan.",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": { "204": { "description": "Personel dihapus" }, "403": { "description": "Di luar cakupan admin" }, "404": { "description": "Personel tidak ditemukan" } }
       }
     },
     "/personel/{id}/roles": {

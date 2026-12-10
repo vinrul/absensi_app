@@ -30,7 +30,7 @@
 		{ value: 'files', label: 'Berkas' }
 	];
 
-	const perPage = 20;
+	let perPage = $state(25);
 
 	function tanggalHariIni() {
 		const bagian = new Intl.DateTimeFormat('en-CA', {
@@ -303,7 +303,7 @@
 				</tbody>
 			</table>
 		</div>
-		<Pagination page={page} perPage={perPage} total={total} label="catatan" onchange={muat} />
+		<Pagination page={page} bind:perPage={perPage} total={total} label="catatan" onchange={muat} />
 	</div>
 </div>
 

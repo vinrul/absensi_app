@@ -36,10 +36,10 @@ Checklist pekerjaan & sisa backlog: [`CHECKLIST.md`](CHECKLIST.md).
 | Periode bulan berjalan dibuat otomatis + dapat dibuka kembali | Kode & API tetap ada, tetapi **menu/navigasi dinonaktifkan**; laporan kini memakai rentang tanggal |
 | Kesiapan satker per periode | Kode & API tetap ada, tetapi **menu dinonaktifkan** |
 | Kalender hari libur nasional & khusus satker | tabel `hari_libur`, halaman **Hari Libur**, otomatis netral di penilaian |
-| CRUD personel + atasan + peran/cakupan + reset password | halaman **Data Personel**; form tanpa unit/email, pangkat/satker/atasan memakai **Combobox ber-pencarian** (22 tingkat Polri + 17 pangkat ASN) |
+| CRUD personel + atasan + peran/cakupan + reset password | halaman **Data Personel**; form tanpa unit/email, jabatan kosong secara default agar diisi manual, pangkat/satker/atasan memakai **Combobox ber-pencarian** (22 tingkat Polri + 17 pangkat ASN + 4 golongan PPPK: III, V, VII, IX); filter satker hierarkis (Polres → termasuk satker anaknya); tombol **Hapus** memakai dialog konfirmasi dan soft delete |
 | **Filter satker/personel ber-pencarian** | `Combobox.svelte` dipakai di Rekap Kehadiran, Rekap Harian, Verifikasi, Detail per Orang, filter Strong Point, serta modal Jadwal/Penempatan; anggota dapat dicari lewat nama/NRP |
-| Pagination seragam di seluruh modul daftar | komponen `Pagination.svelte`; lihat CHECKLIST §3.24 |
-| CRUD akun admin + username + cakupan + reset password | halaman **Akun Admin** (`/admin`) |
+| Pagination seragam di seluruh modul daftar | komponen `Pagination.svelte` (tombol besar, pilihan 25/50/100 per halaman, default 25); lihat CHECKLIST §3.24 |
+| CRUD akun admin + username + cakupan + reset password | halaman **Akun Admin** (`/admin`); Admin Polres juga dapat membuka dan hanya mengelola `admin_satker_polres` di satker bawah polresnya |
 | Modul PH / Strong Point terpisah | migrasi `0006` + `0017` + `0018` + `0023`; `/ph/*`; halaman **Strong Point** dengan tab Jadwal, Rekap, Penempatan Anggota, Titik |
 | **Strong Point v2** | Titik dapat dimiliki Polda/Polres/satker (satker tanpa titik sendiri memakai titik induk); **satu anggota dapat memiliki beberapa titik**; jadwal disusun per bulan; sesi pagi/sore dengan jam per sesi; telat & pulang cepat per sesi |
 | **Jadwal bulanan + fallback** | Filter jadwal per bulan (tanggal 1–akhir bulan); pengingat menyusun bulan depan; `POST /ph/jadwal/salin`; jika lupa, sistem menyalin jadwal bulan sebelumnya secara otomatis (ditandai di UI) |
@@ -73,6 +73,7 @@ Checklist pekerjaan & sisa backlog: [`CHECKLIST.md`](CHECKLIST.md).
 | Deteksi lokasi tiruan (fake GPS) | Android memeriksa `Location.isMock`/`isFromMockProvider` + peringatan Developer Options/mock app; server `APP__MOCK_LOCATION_POLICY=flag|reject` (default `flag`, produksi `reject`); antrean mencatat penolakan; panduan `docs/fake-gps.md` |
 | Strong Point: rekap + Export PDF | Rekap per rentang tanggal (default awal bulan s.d. hari ini, maks. 31 hari) dengan sub-tab **Ringkasan** (per personel) dan **Matriks Harian** (baris personel berjadwal, kolom tanggal; sel memuat sesi/jam/titik, melakukan, telat, pulang cepat, TC, TA); tab **Rekap Harian** (satu tanggal + satker) berisi kartu ringkasan (personel, sesi, titik, hadir, belum, TC, telat, pulang cepat; klik kartu → daftar personel) dan daftar **Personel Strong Point Hari Ini** (satu baris per personel per sesi: sesi/jam, titik/regu, check-in/out, telat, pulang cepat, badge Lengkap/TC/TA; klik nama → detail per personel; telat/pulang cepat >60 menit tampil sebagai jam:menit, mis. 90 → **1:30**) serta **Peta** (titik strong point + radius, marker check-in lengkap/TC, Jalan/Satelit); klik nama personel membuka **detail per personel** (`?tab=rekap&personel_id=`, kartu ringkasan + rincian per jadwal + tombol **Export PDF Detail** via `/ph/rekap/personel/{id}/ekspor`); tombol **Export PDF Matriks** memakai `/ph/rekap/harian/ekspor` (A4 landscape, dibagi per minggu, hanya personel yang berjadwal di minggu tsb); PDF `/ph/jadwal/ekspor` berupa tabel Tanggal/Sesi/Jam/Titik/Regu/Anggota dan `/ph/rekap/ekspor` (uji API + Chrome headless) |
 | Aplikasi Android (login, absensi GPS, offline, wizard rencana/hasil/output, persetujuan & verifikasi atasan, profil + foto + ganti password, penampil lampiran) | APK debug terbentuk |
+| **Pembaruan Android dari Play Store** | `util/PembaruanAplikasi.kt` memakai Play In-App Updates **IMMEDIATE** saat aplikasi dibuka; Play Store menampilkan layar pembaruan lalu aplikasi dimulai ulang. Hanya aktif untuk instalasi Play Store (debug/sideload diabaikan) |
 | Audit log mutasi | `GET /audit` (admin global & admin Polda) + halaman **Pengaturan → Audit Log** di dashboard; mencatat mis. `PATCH /api/v1/satker/<uuid>` dengan status respons |
 | Rate limit | login ke-4 dalam 1 menit → 429 |
 | **Ikon satker pada peta** | `POST/DELETE/GET /api/v1/satker/{id}/foto`; halaman Satker memiliki unggah/pratinjau/hapus ikon; dashboard dipisah menjadi tab **Peta Absensi** dan **Peta Strong Point**; marker memakai ikon satker atau marker bawaan |
@@ -583,7 +584,7 @@ macet. Strong point tidak memakai QR.
   verifikasi, perlu revisi, dan disetujui untuk akun demo.
 - **Profil & Pengaturan** (`ui/ProfilScreen.kt`): avatar bulat dari `GET /auth/foto/{id}`
   (dimuat ke `vm.fotoProfil`), **Ganti Foto Profil** lewat pemilih gambar sistem (JPG/PNG maks. 5 MB,
-  `POST /auth/foto`), **Edit Profil** (nama, pangkat lewat combobox 22 tingkat Polri + 17 pangkat ASN terendah→tertinggi,
+  `POST /auth/foto`), **Edit Profil** (nama, pangkat lewat combobox 22 tingkat Polri + 17 pangkat ASN + 4 golongan PPPK terendah→tertinggi,
   jabatan, telepon, email via `PATCH /auth/profile`), dan **Ganti Password**
   (`POST /auth/change-password`). Tiap kolom password punya ikon mata tampil/sembunyi (`IkonMata`,
   tanpa dependensi tambahan). Satker/NRP/peran tetap hanya admin. Ganti password memicu

@@ -168,7 +168,7 @@
 	let fotoDetail = $state<ItemGaleri | null>(null);
 	let petaDetail = $state<AbsensiHarian | null>(null);
 
-	const perPage = 10;
+	let perPage = $state(25);
 	const rekapTampil = $derived(
 		urutPangkat(
 			filter.rekap.pangkat
@@ -1838,7 +1838,7 @@
 			</div>
 			<Pagination
 				page={halamanRekapAman}
-				perPage={perPage}
+				bind:perPage={perPage}
 				total={rekapTampil.length}
 				label="personel"
 				onchange={(p) => (halamanRekap = p)}
@@ -1943,7 +1943,7 @@
 
 			<Pagination
 				page={halamanVerifikasi}
-				perPage={perPage}
+				bind:perPage={perPage}
 				total={daftarVerifikasi?.meta.total ?? 0}
 				label="tanggal"
 				onchange={(p) => muatVerifikasi(p)}
@@ -2130,7 +2130,7 @@
 
 				<Pagination
 					page={halamanDetail}
-					perPage={perPage}
+					bind:perPage={perPage}
 					total={detail?.meta.total ?? 0}
 					label="hari absensi"
 					onchange={(p) => muatDetail(p)}

@@ -279,7 +279,10 @@ pub struct ListFilter<'a> {
     pub q: Option<&'a str>,
     pub personel_id: Option<Uuid>,
     pub pangkat: Option<&'a str>,
+    /// Pangkat tertinggi lebih dulu.
     pub urut_pangkat: bool,
+    /// Personel yang sudah punya foto wajah lebih dulu.
+    pub urut_foto: bool,
     pub limit: i64,
     pub offset: i64,
 }
@@ -328,6 +331,10 @@ pub async fn list(
         "JURU (I/C)",
         "JURU MUDA TINGKAT I (I/B)",
         "JURU MUDA (I/A)",
+        "PPPK/IX",
+        "PPPK/VII",
+        "PPPK/V",
+        "PPPK/III",
     ];
     const SELECT: &str = r#"
         SELECT p.id, p.nrp, p.nama, p.pangkat, p.jabatan, p.unit, p.satker_id,
@@ -348,6 +355,11 @@ pub async fn list(
            AND ($4::uuid IS NULL OR p.id = $4)
            AND ($5::text IS NULL OR p.pangkat = $5)
          ORDER BY
+           CASE WHEN $10::boolean
+                THEN EXISTS (
+                      SELECT 1 FROM personel_foto_wajah f WHERE f.personel_id = p.id
+                     )
+           END DESC NULLS LAST,
            CASE WHEN $8::boolean
                 THEN array_position($9::text[], upper(p.pangkat))
            END ASC NULLS LAST,
@@ -381,6 +393,7 @@ pub async fn list(
         .bind(filter.offset)
         .bind(filter.urut_pangkat)
         .bind(&urutan)
+        .bind(filter.urut_foto)
         .fetch_all(pool)
         .await?;
 
@@ -626,6 +639,45 @@ pub async fn set_roles(
         .bind(role.scope_satker_id)
         .execute(&mut *tx)
         .await?;
+    }
+
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Hapus lunak personel: keluarkan dari daftar, cabut sesi, dan lepaskan
+/// personel yang menjadikannya atasan langsung. Riwayat absensi tetap tersimpan.
+pub async fn soft_delete(pool: &PgPool, id: Uuid) -> AppResult<()> {
+    let mut tx = pool.begin().await?;
+
+    sqlx::query(
+        "UPDATE personel SET atasan_id = NULL
+          WHERE atasan_id = $1 AND deleted_at IS NULL",
+    )
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
+
+    sqlx::query(
+        "UPDATE refresh_token SET revoked_at = now()
+          WHERE personel_id = $1 AND revoked_at IS NULL",
+    )
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
+
+    let hasil = sqlx::query(
+        "UPDATE personel
+            SET deleted_at = now(), is_active = false
+          WHERE id = $1 AND jenis_akun = 'personel' AND deleted_at IS NULL",
+    )
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
+
+    if hasil.rows_affected() == 0 {
+        tx.rollback().await?;
+        return Err(AppError::NotFound("Personel tidak ditemukan".into()));
     }
 
     tx.commit().await?;

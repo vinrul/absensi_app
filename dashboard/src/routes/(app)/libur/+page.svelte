@@ -32,7 +32,7 @@
 	let formTerbuka = $state(false);
 	let form = $state<FormLibur>(kosong());
 	let halaman = $state(1);
-	const perPage = 10;
+	let perPage = $state(25);
 
 	const admin = $derived(adalahAdmin());
 	const globalAdmin = $derived(adalahAdminGlobal());
@@ -262,7 +262,7 @@
 				</tbody>
 			</table>
 		</div>
-		<Pagination page={halamanAman} perPage={perPage} total={data.length} label="hari libur" onchange={(p) => (halaman = p)} />
+		<Pagination page={halamanAman} bind:perPage={perPage} total={data.length} label="hari libur" onchange={(p) => (halaman = p)} />
 	</div>
 </div>
 

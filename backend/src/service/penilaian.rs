@@ -94,6 +94,7 @@ pub async fn hitung_periode(
             personel_id: None,
             pangkat: None,
             urut_pangkat: false,
+            urut_foto: false,
             limit: 1000,
             offset: 0,
         },

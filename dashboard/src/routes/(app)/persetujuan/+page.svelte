@@ -12,7 +12,7 @@
 	let error = $state<string | null>(null);
 	let page = $state(1);
 	let total = $state(0);
-	const perPage = 10;
+	let perPage = $state(25);
 
 	let dipilih = $state<Rencana | null>(null);
 	let catatan = $state('');
@@ -112,7 +112,7 @@
 	</div>
 	{#if total > 0}
 		<div class="card overflow-hidden">
-			<Pagination page={page} perPage={perPage} total={total} label="rencana" onchange={(p) => muat(p)} />
+			<Pagination page={page} bind:perPage={perPage} total={total} label="rencana" onchange={(p) => muat(p)} />
 		</div>
 	{/if}
 </div>

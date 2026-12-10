@@ -50,20 +50,20 @@ nilai di [`penilaian.md`](penilaian.md), dan skenario uji di [`UAT.md`](UAT.md).
 
 | # | Item | Status | Catatan |
 |---|---|---|---|
-| 3.1 | Menu & halaman **Satker & Jam Kerja** | ✅ | `dashboard/src/routes/(app)/satker/+page.svelte` |
+| 3.1 | Menu & halaman **Satker & Jam Kerja** | ✅ | `dashboard/src/routes/(app)/satker/+page.svelte`; dilengkapi pencarian nama/kode/alamat dan filter level Polda/Polres/Satker, tombol Reset, serta pagination 25/50/100 |
 | 3.2 | Tambah satker baru (pilih induk & level) | ✅ | level `polda` hanya akar tunggal; kode unik |
 | 3.3 | Ubah satker, aktif/nonaktif | ✅ | |
 | 3.4 | Jam masuk & jam pulang per satker | ✅ | format `HH:MM`, divalidasi server |
 | 3.5 | Hari kerja per satker | ✅ | checkbox 1–7 (Senin–Minggu) |
-| 3.6 | Menu & halaman **Data Personel** | ✅ | `(app)/personel/+page.svelte`, hanya akun personel |
-| 3.7 | Tambah personel (NRP, nama, pangkat, jabatan, satker, atasan) | ✅ | pangkat/satker/atasan memakai **Combobox ber-pencarian** (22 tingkat Polri + 17 pangkat ASN, ketik untuk mencari tanpa scroll); unit & email tidak lagi diminta; pilihan satker mengikuti cakupan admin, termasuk node polres sendiri bila tidak ada satker anak |
-| 3.8 | Ubah personel & nonaktifkan | ✅ | |
+| 3.6 | Menu & halaman **Data Personel** | ✅ | `(app)/personel/+page.svelte`, hanya akun personel; filter satker bersifat hierarkis — memilih Polres ikut menampilkan personel di satker anaknya |
+| 3.7 | Tambah personel (NRP, nama, pangkat, jabatan, satker, atasan) | ✅ | pangkat/satker/atasan memakai **Combobox ber-pencarian** (22 tingkat Polri + 17 pangkat ASN + 4 golongan PPPK: III, V, VII, IX, ketik untuk mencari tanpa scroll); unit & email tidak lagi diminta; pilihan satker mengikuti cakupan admin, termasuk node polres sendiri bila tidak ada satker anak |
+| 3.8 | Ubah personel & nonaktifkan | ✅ | tombol **Hapus** dengan dialog konfirmasi; soft delete (`deleted_at`, `is_active=false`), sesi refresh dicabut, bawahan langsung dilepas, riwayat absensi tetap tersimpan; NRP/username dapat dipakai ulang | |
 | 3.9 | Atur peran + cakupan satker dari UI | ✅ | `GET|POST /personel/{id}/roles` |
 | 3.10 | Reset password personel | ✅ | `POST /personel/{id}/reset-password` |
 | 3.11 | Pencarian & filter satker | ✅ | filter unit dihapus dari form personel |
-| 3.12 | Halaman **Akun Admin** terpisah (username, peran, cakupan) | ✅ | `(app)/admin/+page.svelte`, `/admin` |
+| 3.12 | Halaman **Akun Admin** terpisah (username, peran, cakupan) | ✅ | `(app)/admin/+page.svelte`, `/admin`; dapat dibuka Admin Sistem, Admin Polda, dan Admin Polres (pilihan peran/cakupan dibatasi sesuai level) |
 | 3.13 | Admin Polda hanya dapat membuat admin_satker_polda | ✅ | validasi `boleh_membuat_role` |
-| 3.14 | Admin Polres hanya dapat membuat admin_satker_polres | ✅ | |
+| 3.14 | Admin Polres hanya dapat membuat admin_satker_polres | ✅ | dibatasi ke satker di bawah polresnya (UI + validasi backend) |
 | 3.15 | Reset password & nonaktifkan akun admin | ✅ | `POST /admin/{id}/reset-password` |
 | 3.16 | Zona waktu memakai combo box 3 opsi | ✅ | WIB/WITA/WIT divalidasi server |
 | 3.17 | Jam pulang Sabtu setengah hari (10:00/12:00) | ✅ | `satker.jam_pulang_sabtu`, dipakai penilaian |
@@ -73,7 +73,7 @@ nilai di [`penilaian.md`](penilaian.md), dan skenario uji di [`UAT.md`](UAT.md).
 | 3.21 | Admin satker menandai siap; admin global memantau semua | 🟡 | lihat 3.20 |
 | 3.22 | Halaman **Hari Libur** + kalender nasional/khusus satker | ✅ | tabel `hari_libur`, `/libur` |
 | 3.23 | Libur otomatis netral di penilaian absensi | ✅ | `service/penilaian.rs` + detail `hari_libur` |
-| 3.24 | Pagination seragam di semua modul daftar | ✅ | komponen `Pagination.svelte`; server-side: dashboard, penilaian, rencana, hasil, output, personel, admin, persetujuan, verifikasi & detail absensi; client-side: satker, libur, titik dinas, kesiapan, PH, rekap kehadiran |
+| 3.24 | Pagination seragam di semua modul daftar | ✅ | komponen `Pagination.svelte`; tombol navigasi diperbesar dan tersedia pilihan **25/50/100** data per halaman (default **25**); server-side: dashboard, penilaian, rencana, hasil, output, personel, admin, persetujuan, verifikasi & detail absensi; client-side: satker, libur, titik dinas, kesiapan, PH, rekap kehadiran |
 | 3.25 | Peta interaktif OpenStreetMap untuk tambah/edit titik dinas | ✅ | `PetaPicker.svelte` (Leaflet): tinggi `h-72 sm:h-96`, tombol **Peta/Satelit** (ArcGIS World Imagery), pencarian alamat **Nominatim** dengan debounce 700 ms (min. 3 huruf, cache, 1 req/detik), klik hasil → peta & koordinat terisi; modal titik dinas `max-w-5xl` |
 | 3.26 | Jam server palsu untuk development | ✅ | `cargo run --bin fake -- 20-11-2026 07:45`; endpoint `/dev/waktu` hanya aktif bila `APP__ALLOW_FAKE_TIME=true`; produksi memakai jam sistem |
 | 3.27 | Alur absensi Android satu pintu | ✅ | pilih status kehadiran → validasi peta/GPS → foto → kirim/simpan offline |
@@ -106,7 +106,7 @@ nilai di [`penilaian.md`](penilaian.md), dan skenario uji di [`UAT.md`](UAT.md).
 | 3.52 | Login web personel `personel_web` | ✅ | Hanya akun personel (termasuk atasan/pimpinan); admin 403; access token di memori + refresh cookie httpOnly `device_id=web-personel`; API 200 |
 | 3.53 | Absensi & Strong Point web personel | ✅ | Peta OSM, radius/titik dinas, 8 status, foto via kamera/file, antrean offline browser; strong point marker hijau tanpa titik dinas, geocode, daftar sesi hari ini, check-in/out per jadwal |
 | 3.54 | Wizard & persetujuan web personel | 🟡 | halaman Rencana/Hasil/Output/Persetujuan masih ada di disk, tetapi **tidak dijangkau navigasi**; fokus baru absensi + strong point |
-| 3.55 | Profil & nilai web personel | ✅ | Foto, edit nama/pangkat 22 tingkat Polri + 17 pangkat ASN/jabatan/telepon/email, ganti password dengan tombol mata; kartu nilai periode di Beranda **dihapus** |
+| 3.55 | Profil & nilai web personel | ✅ | Foto, edit nama/pangkat 22 tingkat Polri + 17 pangkat ASN + 4 golongan PPPK/jabatan/telepon/email, ganti password dengan tombol mata; kartu nilai periode di Beranda **dihapus** |
 | 3.56 | Kebijakan lokasi tiruan server | ✅ | `APP__MOCK_LOCATION_POLICY=flag|reject`; `flag` menyimpan + `perlu_verifikasi`, `reject` HTTP 422 untuk absensi dan strong point |
 | 3.57 | Deteksi & antrean fake GPS Android | ✅ | `Location.isMock`/`isFromMockProvider` + peringatan Developer Options/aplikasi mock; antrean menghitung item `ditolak` saat 422 mock |
 | 3.58 | Dokumentasi fake GPS | ✅ | `docs/fake-gps.md`: policy, ADB/Fake GPS, uji endpoint, antrean, batasan, matriks uji |
@@ -315,7 +315,7 @@ nilai di [`penilaian.md`](penilaian.md), dan skenario uji di [`UAT.md`](UAT.md).
 
 | # | Item | Status | Catatan |
 |---|---|---|---|
-| 10.1 | AAB release bertanda tangan | ✅ | `android/app/build/outputs/bundle/release/app-release.aab`; package `id.jagradewata.siapbali`, **versionCode 4 / versionName 1.2.0**, targetSdk 36; APK release di `android/app/build/outputs/apk/release/app-release.apk`; keduanya ditandatangani sertifikat upload (SHA-256 `46:04:75…`) |
+| 10.1 | AAB release bertanda tangan | ✅ | `android/app/build/outputs/bundle/release/app-release.aab`; package `id.jagradewata.siapbali`, **versionCode 5 / versionName 1.3.0**, targetSdk 36; APK release di `android/app/build/outputs/apk/release/app-release.apk`; keduanya ditandatangani sertifikat upload (SHA-256 `46:04:75…`); menyertakan Play In-App Updates mode IMMEDIATE |
 | 10.2 | Aset store listing | ✅ | `store/play/`: ikon 512×512, feature graphic 1024×500, 4 screenshot 720×1600; ikon/logo netral tanpa atribut instansi |
 | 10.3 | Kebijakan privasi & hapus data | ✅ | `dashboard/static/privacy-policy.html` & `hapus-data.html`; perlu deploy ke VPS |
 | 10.4 | Akun peninjau produksi | ✅ | NRP `99999999` (DITRESKRIMSUS); password disimpan di luar repo; APK release berhasil login ke produksi |

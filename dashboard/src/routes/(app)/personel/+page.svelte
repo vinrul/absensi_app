@@ -7,6 +7,7 @@
 	import Combobox from '#lib/components/Combobox.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Modal from '#lib/components/Modal.svelte';
+	import Pagination from '#lib/components/Pagination.svelte';
 
 	type FormPersonel = {
 		id: string | null;
@@ -89,10 +90,17 @@
 		{ value: 'PEMBINA UTAMA (IV/E)', label: 'Pembina Utama (Gol. IV/e)' }
 	];
 
+	const PANGKAT_PPPK = [
+		{ value: 'PPPK/III', label: 'PPPK/III' },
+		{ value: 'PPPK/V', label: 'PPPK/V' },
+		{ value: 'PPPK/VII', label: 'PPPK/VII' },
+		{ value: 'PPPK/IX', label: 'PPPK/IX' }
+	];
+
 	let data = $state<Personel[]>([]);
 	let semuaPersonel = $state<Personel[]>([]);
 	let satkerList = $state<Satker[]>([]);
-	let meta = $state({ page: 1, per_page: 10, total: 0 });
+	let meta = $state({ page: 1, per_page: 25, total: 0 });
 	let cari = $state('');
 	let filterSatker = $state('');
 	let filterPangkat = $state('');
@@ -107,6 +115,8 @@
 	let janjiPilihan: Promise<void> | null = null;
 	let resetTarget = $state<Personel | null>(null);
 	let resetPassword = $state('');
+	let hapusTarget = $state<Personel | null>(null);
+	let menghapus = $state(false);
 
 	let fotoTarget = $state<Personel | null>(null);
 	let fotoTerbuka = $state(false);
@@ -149,7 +159,8 @@
 	const opsiPangkat = $derived.by(() => {
 		const daftar = [
 			...PANGKAT_POLRI.map((p) => ({ ...p, grup: 'Polri' })),
-			...PANGKAT_ASN.map((p) => ({ ...p, grup: 'ASN (PNS)' }))
+			...PANGKAT_ASN.map((p) => ({ ...p, grup: 'ASN (PNS)' })),
+			...PANGKAT_PPPK.map((p) => ({ ...p, grup: 'PPPK' }))
 		];
 		if (form.pangkat && !daftar.some((p) => p.value === form.pangkat)) {
 			daftar.push({ value: form.pangkat, label: form.pangkat, grup: 'Data lama' });
@@ -186,7 +197,6 @@
 		}
 		return daftar;
 	});
-	const totalHalaman = $derived(Math.max(1, Math.ceil(meta.total / meta.per_page)));
 
 	function kosong(): FormPersonel {
 		return {
@@ -194,7 +204,7 @@
 			nrp: '',
 			nama: '',
 			pangkat: 'BRIPKA',
-			jabatan: 'Penyidik',
+			jabatan: '',
 			satker_id: '',
 			atasan_id: '',
 			phone: '',
@@ -478,6 +488,26 @@
 		}
 	}
 
+	async function hapusPersonel() {
+		const target = hapusTarget;
+		if (!target) return;
+		menghapus = true;
+		error = null;
+		info = null;
+		try {
+			await api(`/personel/${target.id}`, { method: 'DELETE' });
+			info = `Personel ${target.nama} dihapus.`;
+			hapusTarget = null;
+			const halaman = data.length === 1 && meta.page > 1 ? meta.page - 1 : meta.page;
+			await muat(halaman);
+			void muatPilihan().catch(() => {});
+		} catch (err) {
+			error = err instanceof ApiError ? err.message : 'Gagal menghapus personel';
+		} finally {
+			menghapus = false;
+		}
+	}
+
 	async function toggleAktif(row: Personel) {
 		try {
 			await api(`/personel/${row.id}`, {
@@ -695,7 +725,7 @@
 					<input id="cari" class="input" placeholder="Nama / NRP" bind:value={cari} onkeydown={(e) => e.key === 'Enter' && muat(1)} />
 				</div>
 				<div class="min-w-56">
-					<label class="label" for="fsatker">Satker</label>
+					<label class="label" for="fsatker">Satker (termasuk turunan)</label>
 					<select id="fsatker" class="input" bind:value={filterSatker} onchange={() => muat(1)}>
 						<option value="">Semua Satker</option>
 						{#each satkerOptions as s}<option value={s.id}>{s.nama}</option>{/each}
@@ -711,6 +741,9 @@
 						<optgroup label="ASN (PNS)">
 							{#each PANGKAT_ASN as p}<option value={p.value}>{p.label}</option>{/each}
 						</optgroup>
+						<optgroup label="PPPK">
+							{#each PANGKAT_PPPK as p}<option value={p.value}>{p.label}</option>{/each}
+						</optgroup>
 					</select>
 				</div>
 				<div class="min-w-56">
@@ -718,6 +751,7 @@
 					<select id="urut" class="input" bind:value={urutPersonel} onchange={() => muat(1)}>
 						<option value="pangkat_desc">Pangkat tertinggi–terendah</option>
 						<option value="nama">Nama A–Z</option>
+						<option value="foto">Foto: sudah upload</option>
 					</select>
 				</div>
 				<button class="btn btn-ghost border border-slate-300" onclick={() => muat(1)}>
@@ -793,6 +827,7 @@
 										<button class="btn btn-ghost px-2 py-1 text-xs {row.is_active ? 'text-rose-600' : 'text-emerald-600'}" onclick={() => toggleAktif(row)}>
 											{row.is_active ? 'Nonaktifkan' : 'Aktifkan'}
 										</button>
+										<button class="btn btn-ghost px-2 py-1 text-xs text-rose-700" onclick={() => (hapusTarget = row)}>Hapus</button>
 									</div>
 								{/if}
 							</td>
@@ -804,13 +839,13 @@
 			</table>
 		</div>
 
-		<div class="flex items-center justify-between border-t border-slate-200 px-4 py-2 text-xs text-slate-500">
-			<span>Halaman {meta.page} / {totalHalaman}</span>
-			<div class="flex gap-1">
-				<button class="btn btn-ghost px-2 py-1" disabled={meta.page <= 1} onclick={() => muat(meta.page - 1)}>‹</button>
-				<button class="btn btn-ghost px-2 py-1" disabled={meta.page >= totalHalaman} onclick={() => muat(meta.page + 1)}>›</button>
-			</div>
-		</div>
+		<Pagination
+			page={meta.page}
+			bind:perPage={meta.per_page}
+			total={meta.total}
+			label="personel"
+			onchange={(p) => muat(p)}
+		/>
 	</div>
 </div>
 
@@ -891,6 +926,30 @@
 			<div class="flex justify-end gap-2">
 				<button class="btn btn-ghost" onclick={() => (resetTarget = null)}>Batal</button>
 				<button class="btn btn-gold" onclick={simpanReset}>Reset</button>
+			</div>
+		</div>
+	{/if}
+</Modal>
+
+<Modal open={!!hapusTarget} title="Hapus Personel" onclose={() => { if (!menghapus) hapusTarget = null; }}>
+	{#if hapusTarget}
+		<div class="space-y-4 text-sm">
+			<p class="text-slate-600">
+				Hapus data personel <strong>{hapusTarget.nama}</strong> (NRP {hapusTarget.nrp})?
+			</p>
+			<p class="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 ring-1 ring-rose-200">
+				Personel akan hilang dari daftar dan tidak dapat login lagi. Riwayat absensi dan
+				data lain tetap tersimpan.
+			</p>
+			<div class="flex justify-end gap-2">
+				<button class="btn btn-ghost" disabled={menghapus} onclick={() => (hapusTarget = null)}>Batal</button>
+				<button
+					class="btn bg-rose-600 text-white hover:bg-rose-700"
+					disabled={menghapus}
+					onclick={hapusPersonel}
+				>
+					{menghapus ? 'Menghapus…' : 'Hapus'}
+				</button>
 			</div>
 		</div>
 	{/if}

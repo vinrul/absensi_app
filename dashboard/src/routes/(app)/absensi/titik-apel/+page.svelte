@@ -30,7 +30,7 @@
 	let cetakTerbuka = $state(false);
 	let cetakNonaktif = $state(false);
 	let mencetak = $state(false);
-	const perPage = 10;
+	let perPage = $state(25);
 
 	const totalHalaman = $derived(Math.max(1, Math.ceil(data.length / perPage)));
 	const halamanAman = $derived(Math.min(halaman, totalHalaman));
@@ -455,7 +455,7 @@ h1 { font-size: 14pt; line-height: 1.15; margin: 2.5mm 0 0; max-height: 11mm; ov
 		</table>
 		<Pagination
 			page={halamanAman}
-			perPage={perPage}
+			bind:perPage={perPage}
 			total={data.length}
 			label="titik apel"
 			onchange={(p) => (halaman = p)}

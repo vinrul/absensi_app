@@ -114,9 +114,9 @@ memperoleh akses pengelolaan titik apel.
 - Password minimal 8 karakter, kombinasi huruf & angka; `must_change_password` diset saat akun dibuat.
 - Pembatasan 5 percobaan login/menit/IP → HTTP 429 + `Retry-After`.
 - Profil personel dapat memuat **foto** (JPG/PNG maks. 5 MB) dan diubah sendiri untuk nama,
-  **pangkat** (combobox 22 tingkat Polri termasuk Brigpol, atau 17 pangkat ASN/PNS dari
-  Juru Muda I/a sampai Pembina Utama IV/e), **jabatan**, telepon,
-  serta email. Satker, NRP, jenis akun, dan peran tetap hanya dapat diubah admin.
+  **pangkat** (combobox 22 tingkat Polri termasuk Brigpol, 17 pangkat ASN/PNS dari
+  Juru Muda I/a sampai Pembina Utama IV/e, atau 4 golongan PPPK: III, V, VII, IX), **jabatan**,
+  telepon, serta email. Satker, NRP, jenis akun, dan peran tetap hanya dapat diubah admin.
 - Halaman **Profil & Pengaturan** Android menyediakan ganti foto, edit profil, dan ganti password.
   Kolom password memiliki ikon mata untuk menampilkan/menyembunyikan isian. Ganti password
   mencabut seluruh sesi sehingga pengguna harus login kembali.
@@ -406,6 +406,9 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
 - Halaman **Akun Admin** terpisah dari **Data Personel**.
 - Admin global dapat mengelola seluruh akun admin.
 - Admin Polda hanya dapat membuat/mengelola `admin_satker_polda` dalam cakupannya.
+- Admin Polres dapat membuka halaman **Akun Admin** dan hanya dapat membuat/mengelola
+  `admin_satker_polres` untuk satker di bawah polresnya; pilihan peran dan cakupan di UI
+  dibatasi otomatis.
 - Admin Polres hanya dapat membuat/mengelola `admin_satker_polres` dalam cakupannya.
 - Admin Satker tidak memiliki akses ke halaman Akun Admin.
 - Admin global terakhir tidak dapat dinonaktifkan atau diturunkan perannya.
@@ -451,16 +454,24 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
 ### FR-16 Data personel
 - Admin mengisi NRP, nama, pangkat, jabatan, satker, atasan langsung, telepon, dan kata sandi awal.
 - Pangkat, satker, dan atasan langsung dipilih lewat **combobox ber-pencarian** (ketik untuk
-  menyaring tanpa scroll); pangkat memuat 22 tingkat Polri atau 17 pangkat ASN/PNS.
+  menyaring tanpa scroll); pangkat memuat 22 tingkat Polri, 17 pangkat ASN/PNS, atau 4 golongan
+  PPPK (III, V, VII, IX).
 - Unit dan email tidak lagi diminta pada form personel; data lama tetap ditampilkan bila ada.
 - Atasan langsung wajib berada pada satker yang sama dan berstatus aktif.
+- Admin dapat menghapus personel dari daftar dengan dialog konfirmasi. Penghapusan bersifat
+  **soft delete**: personel tidak dapat login lagi dan hilang dari daftar, tetapi riwayat absensi
+  tetap tersimpan; sesi refresh dicabut dan bawahannya dilepas dari atasan tersebut. NRP/username
+  dapat dipakai ulang setelah data dihapus.
 - Pilihan satker mengikuti cakupan admin: satker sendiri, satker anak langsung, atau node
   polres/polda dalam cakupannya bila tidak ada satker anak (mis. Polres Dodik → node Polres
   Dodik). Backend menolak satker di luar cakupan admin.
+- Filter satker pada daftar personel bersifat hierarkis: memilih satker induk (mis. Polres)
+  ikut menampilkan personel di seluruh satker turunannya, dibatasi cakupan admin.
 - Peran admin tidak dapat diberikan lewat halaman Data Personel; gunakan halaman Akun Admin.
 - Daftar personel memiliki filter **pangkat** dan pilihan urutan **pangkat tertinggi–terendah**
-  (default) atau **nama A–Z**. Filter dan urutan diproses server agar pagination konsisten;
-  parameter API: `pangkat` dan `urut=pangkat_desc|nama`.
+  (default) atau **nama A–Z**. Tersedia juga urutan **foto** yang menaruh personel sudah
+  mengunggah foto wajah lebih dulu, lalu yang belum. Filter dan urutan diproses server agar
+  pagination konsisten; parameter API: `pangkat` dan `urut=pangkat_desc|nama|foto`.
 
 ### FR-17 Titik dinas berbasis peta
 - Admin dan atasan mengelola titik dinas per satker (nama, jenis kantor/luar, koordinat, radius).

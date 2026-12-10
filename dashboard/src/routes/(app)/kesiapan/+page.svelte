@@ -13,7 +13,7 @@
 	let error = $state<string | null>(null);
 	let info = $state<string | null>(null);
 	let halaman = $state(1);
-	const perPage = 10;
+	let perPage = $state(25);
 
 	const baris = $derived(data?.data ?? []);
 	const totalHalaman = $derived(Math.max(1, Math.ceil(baris.length / perPage)));
@@ -234,7 +234,7 @@
 					</tbody>
 				</table>
 			</div>
-			<Pagination page={halamanAman} perPage={perPage} total={baris.length} label="satker" onchange={(p) => (halaman = p)} />
+			<Pagination page={halamanAman} bind:perPage={perPage} total={baris.length} label="satker" onchange={(p) => (halaman = p)} />
 		</div>
 	{:else}
 		<div class="card p-6 text-sm text-slate-500">

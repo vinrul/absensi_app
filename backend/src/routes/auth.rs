@@ -66,6 +66,9 @@ const PANGKAT_ASN: &[&str] = &[
     "PEMBINA UTAMA (IV/E)",
 ];
 
+/// Pangkat PPPK dari golongan terendah (III) sampai tertinggi (IX).
+const PANGKAT_PPPK: &[&str] = &["PPPK/III", "PPPK/V", "PPPK/VII", "PPPK/IX"];
+
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/login", post(login))
@@ -451,9 +454,10 @@ pub async fn update_profile(
     if let Some(pangkat) = pangkat
         && !PANGKAT_POLRI.contains(&pangkat)
         && !PANGKAT_ASN.contains(&pangkat)
+        && !PANGKAT_PPPK.contains(&pangkat)
     {
         return Err(AppError::Unprocessable(
-            "Pangkat tidak termasuk tingkatan Polri atau ASN".into(),
+            "Pangkat tidak termasuk tingkatan Polri, ASN, atau PPPK".into(),
         ));
     }
 

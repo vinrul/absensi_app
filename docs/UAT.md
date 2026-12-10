@@ -40,6 +40,7 @@ Akun demo: lihat tabel di `docs/CHECKLIST.md` §6 (admin global `superuser / Sup
 | A20 | Pilih zona waktu dari combo box (WIB/WITA/WIT) | Tersimpan; zona di luar daftar ditolak 422 | ✅ | API |
 | A21 | Set Sabtu sebagai hari kerja + jam pulang 10:00/12:00 | Tersimpan; penilaian Sabtu memakai jam pulang tersebut | ✅ | API |
 | A22 | Buka dashboard saat periode bulan ini belum ada | Periode bulan berjalan dibuat otomatis, status `open` | ✅ | API |
+| A23 | Data Personel → **Hapus** → Batal, lalu Hapus lagi → konfirmasi | Dialog konfirmasi buatan aplikasi muncul; Batal menutup dialog tanpa perubahan; konfirmasi menghapus personel dari daftar, riwayat absensi tetap ada, dan NRP dapat dipakai ulang | ✅ | Chrome headless + API |
 | A23 | Tutup periode lalu buka kembali dengan alasan | Status `closed` → `open`; alasan tersimpan | ✅ | API |
 | A24 | Admin Polda mencoba menutup/membuka periode | 403 (hanya admin global) | ✅ | API |
 | A25 | Buka halaman Kesiapan Periode | 21 satker tampil dengan jumlah personel & status | ✅ | API |
@@ -177,7 +178,7 @@ Akun demo: lihat tabel di `docs/CHECKLIST.md` §6 (admin global `superuser / Sup
 | C40 | Tab Output → **+ Baru** → pilih hasil terverifikasi → data output | Jenis 8 pilihan, judul/uraian/tanggal/URL; tombol **Simpan Draf** dan **Kirim ke Atasan** tersedia | ✅ | emulator |
 | C41 | Simpan draf output → Ubah → tambah PDF → **Kirim ke Atasan** | Berkas terunggah, status menjadi Dalam Verifikasi, pesan sukses tampil | ✅ | emulator + API |
 | C42 | Profil → **Ganti Foto Profil** → pilih gambar | Avatar bulat berubah sesuai gambar; foto disimpan ke `upload_dir/foto/<id>/` | ✅ | emulator + API |
-| C43 | Profil → **Edit Profil** → ubah pangkat lewat combobox & jabatan → Simpan | Combobox berisi 22 pangkat Polri (termasuk Brigpol) + 17 pangkat ASN dari Juru Muda I/a sampai Pembina Utama IV/e; pilihan baru tampil di kartu profil (`BRIPTU · … Madya`), telepon/email tetap tersimpan | ✅ | emulator + API |
+| C43 | Profil → **Edit Profil** → ubah pangkat lewat combobox & jabatan → Simpan | Combobox berisi 22 pangkat Polri (termasuk Brigpol) + 17 pangkat ASN dari Juru Muda I/a sampai Pembina Utama IV/e + 4 golongan PPPK (III, V, VII, IX); pilihan baru tampil di kartu profil (`BRIPTU · … Madya`), telepon/email tetap tersimpan | ✅ | emulator + API |
 | C44 | Profil → **Ganti Password** → kosongkan lalu Simpan | Validasi “Password lama wajib diisi”; konfirmasi tidak sama juga ditolak | ✅ | emulator |
 | C45 | Ganti password dengan data benar | Semua sesi dicabut, aplikasi kembali ke layar login; password lama tidak berlaku | ✅ | API |
 | C46 | Tekan ikon mata pada kolom password | Password berubah dari titik-titik menjadi teks biasa, lalu kembali tersembunyi saat ditekan lagi | ✅ | emulator |
@@ -286,5 +287,5 @@ Bukti: screenshot / log
 | W10 | Wizard Hasil 3 langkah & Output 3 langkah | Pilih rencana disetujui/hasil terverifikasi, isi data, unggah bukti, simpan draft/ajukan | ✅ | build + endpoint Android |
 | W11 | Atasan membuka Persetujuan Rencana | Dua rencana tampil; detail + lampiran; Setujui/Minta Revisi/Tolak dengan catatan wajib untuk non-setuju | ✅ | Chrome headless (daftar) + endpoint Android |
 | W12 | Atasan membuka Verifikasi Hasil/Output | Slider skor tampil; keputusan valid/revisi tersimpan | ✅ | build + endpoint Android |
-| W13 | Profil: unggah foto, edit profil, ganti password | Avatar berubah; pangkat dari 22 tingkat Polri + 17 pangkat ASN; tiga kolom password punya tombol mata; sukses ganti password kembali ke login | ✅ | build + endpoint Android |
+| W13 | Profil: unggah foto, edit profil, ganti password | Avatar berubah; pangkat dari 22 tingkat Polri + 17 pangkat ASN + 4 golongan PPPK; tiga kolom password punya tombol mata; sukses ganti password kembali ke login | ✅ | build + endpoint Android |
 | W14 | Tampilan pada lebar 500 px | Tidak ada elemen terpotong; bottom navigation tetap terlihat; kartu responsif | ✅ | Chrome headless |

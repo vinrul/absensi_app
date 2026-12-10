@@ -113,7 +113,7 @@ async fn sendiri_dan_anak_langsung(pool: &PgPool, root: Uuid) -> AppResult<Vec<U
     .await?)
 }
 
-async fn subtree(pool: &PgPool, root: Uuid) -> AppResult<Vec<Uuid>> {
+pub async fn subtree(pool: &PgPool, root: Uuid) -> AppResult<Vec<Uuid>> {
     const SQL: &str = r#"
         WITH RECURSIVE pohon AS (
             SELECT id FROM satker WHERE id = $1 AND deleted_at IS NULL

@@ -61,6 +61,7 @@ import id.polri.poldabali.kinerja.ui.ProfilScreen
 import id.polri.poldabali.kinerja.ui.WizardIzinScreen
 import id.polri.poldabali.kinerja.ui.theme.KinerjaTheme
 import id.polri.poldabali.kinerja.ui.theme.Warna
+import id.polri.poldabali.kinerja.util.PembaruanAplikasi
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -68,6 +69,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             KinerjaTheme { Aplikasi() }
         }
+        PembaruanAplikasi.saatDibuka(this)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Melanjutkan alur pembaruan bila activity sempat ditinggalkan.
+        PembaruanAplikasi.saatKembali(this)
     }
 }
 

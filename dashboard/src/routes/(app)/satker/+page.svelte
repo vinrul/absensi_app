@@ -42,7 +42,9 @@
 	let info = $state<string | null>(null);
 	let formTerbuka = $state(false);
 	let halaman = $state(1);
-	const perPage = 10;
+	let perPage = $state(25);
+	let cari = $state('');
+	let filterLevel = $state('');
 
 	const admin = $derived(adalahAdmin());
 	const globalAdmin = $derived(adalahAdminGlobal());
@@ -95,12 +97,27 @@
 		})
 	);
 
-	const urut = $derived(
-		[...data].sort((a, b) => {
-			const rank = { polda: 0, polres: 1, satker: 2 };
-			return rank[a.level] - rank[b.level] || a.nama.localeCompare(b.nama);
-		})
-	);
+	const urut = $derived.by(() => {
+		const kata = cari.trim().toLowerCase();
+		return [...data]
+			.filter((s) => {
+				if (filterLevel && s.level !== filterLevel) return false;
+				if (!kata) return true;
+				const induk = data.find((p) => p.id === s.parent_id);
+				return (
+					s.nama.toLowerCase().includes(kata) ||
+					s.kode.toLowerCase().includes(kata) ||
+					(s.alamat ?? '').toLowerCase().includes(kata) ||
+					labelLevel(s.level).toLowerCase().includes(kata) ||
+					(induk?.nama ?? '').toLowerCase().includes(kata)
+				);
+			})
+			.sort((a, b) => {
+				const rank = { polda: 0, polres: 1, satker: 2 };
+				return rank[a.level] - rank[b.level] || a.nama.localeCompare(b.nama);
+			});
+	});
+	const adaFilter = $derived(Boolean(cari.trim() || filterLevel));
 	const totalHalaman = $derived(Math.max(1, Math.ceil(urut.length / perPage)));
 	const halamanAman = $derived(Math.min(halaman, totalHalaman));
 	const urutHalaman = $derived(urut.slice((halamanAman - 1) * perPage, halamanAman * perPage));
@@ -314,6 +331,45 @@
 	{#if error}<p class="rounded-lg bg-rose-50 px-4 py-2 text-sm text-rose-700 ring-1 ring-rose-200">{error}</p>{/if}
 
 	<div class="card overflow-hidden">
+		<div class="flex flex-wrap items-end gap-3 border-b border-slate-200 px-4 py-3">
+			<div class="min-w-56 flex-1">
+				<label class="label" for="cari">Cari</label>
+				<input
+					id="cari"
+					class="input"
+					placeholder="Nama, kode, atau alamat satker"
+					bind:value={cari}
+					oninput={() => (halaman = 1)}
+				/>
+			</div>
+			<div class="min-w-40">
+				<label class="label" for="filter-level">Level</label>
+				<select
+					id="filter-level"
+					class="input"
+					bind:value={filterLevel}
+					onchange={() => (halaman = 1)}
+				>
+					<option value="">Semua level</option>
+					<option value="polda">Polda</option>
+					<option value="polres">Polres</option>
+					<option value="satker">Satker</option>
+				</select>
+			</div>
+			{#if adaFilter}
+				<button
+					class="btn btn-ghost border border-slate-300"
+					onclick={() => {
+						cari = '';
+						filterLevel = '';
+						halaman = 1;
+					}}
+				>
+					Reset
+				</button>
+			{/if}
+			<span class="ml-auto text-xs text-slate-500">{urut.length} satker</span>
+		</div>
 		<div class="overflow-x-auto">
 			<table class="w-full">
 				<thead class="bg-slate-50">
@@ -375,12 +431,12 @@
 							</td>
 						</tr>
 					{:else}
-						<tr><td class="td text-center text-slate-500" colspan="9">{memuat ? 'Memuat…' : 'Belum ada satker.'}</td></tr>
+						<tr><td class="td text-center text-slate-500" colspan="9">{memuat ? 'Memuat…' : adaFilter ? 'Tidak ada satker yang cocok dengan pencarian/filter.' : 'Belum ada satker.'}</td></tr>
 					{/each}
 				</tbody>
 			</table>
 		</div>
-		<Pagination page={halamanAman} perPage={perPage} total={urut.length} label="satker" onchange={(p) => (halaman = p)} />
+		<Pagination page={halamanAman} bind:perPage={perPage} total={urut.length} label="satker" onchange={(p) => (halaman = p)} />
 	</div>
 </div>
 

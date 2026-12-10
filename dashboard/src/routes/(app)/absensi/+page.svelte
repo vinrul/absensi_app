@@ -15,7 +15,7 @@
 	let info = $state<string | null>(null);
 	let memproses = $state(false);
 	let halaman = $state(1);
-	const perPage = 10;
+	let perPage = $state(25);
 
 	const totalHalaman = $derived(Math.max(1, Math.ceil(data.length / perPage)));
 	const halamanAman = $derived(Math.min(halaman, totalHalaman));
@@ -210,6 +210,6 @@
 				</tbody>
 			</table>
 		</div>
-		<Pagination page={halamanAman} perPage={perPage} total={data.length} label="riwayat" onchange={(p) => (halaman = p)} />
+		<Pagination page={halamanAman} bind:perPage={perPage} total={data.length} label="riwayat" onchange={(p) => (halaman = p)} />
 	</div>
 </div>

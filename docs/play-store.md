@@ -3,7 +3,7 @@
 Panduan ini merangkum kesiapan teknis, aset yang sudah dibuat, langkah di Play Console,
 serta keputusan yang harus diambil sebelum unggahan pertama.
 
-> Status terakhir: 9 Desember 2026. AAB release bertanda tangan **versionCode 4 / versionName 1.2.0** sudah dibuat (APK release juga tersedia); aset store
+> Status terakhir: 10 Desember 2026. AAB release bertanda tangan **versionCode 5 / versionName 1.3.0** sudah dibuat (APK release juga tersedia) dan menyertakan pembaruan otomatis Play In-App Updates; aset store
 > listing, kebijakan privasi, dan akun peninjau produksi sudah disiapkan.
 
 ---
@@ -14,11 +14,11 @@ serta keputusan yang harus diambil sebelum unggahan pertama.
 |---|---|
 | Nama tampilan | **SIAP Bali** |
 | Application ID | `id.jagradewata.siapbali` |
-| Version code / name | `1` / `1.0.0` |
+| Version code / name | `5` / `1.3.0` |
 | minSdk / targetSdk | 26 / 36 |
 | Kanal login | Android (`client=android`) |
 | Server produksi | `https://absensi.jagradewata.id/api/v1/` |
-| AAB siap unggah | `android/app/build/outputs/bundle/release/app-release.aab` (±31 MB) |
+| AAB siap unggah | `android/app/build/outputs/bundle/release/app-release.aab` (±33,7 MB) |
 | APK uji release | `android/app/build/outputs/apk/release/app-release.apk` |
 | Sertifikat upload | `E:/new_disposisi/siopa.jks` (lewat `android/keystore.properties`) |
 
@@ -405,6 +405,11 @@ Jika `curl` masih mengembalikan HTML SPA (bukan teks kebijakan), berarti berkas 
 ## 9. Setelah tayang
 
 - Pantau **Play Console → Quality → Android vitals** untuk crash/ANR.
+- **Pembaruan otomatis**: aplikasi memakai Play In-App Updates mode **IMMEDIATE** dan memeriksa
+  versi baru setiap kali dibuka. Bila tersedia, Play Store menampilkan layar pembaruan penuh lalu
+  aplikasi dimulai ulang. Fitur ini hanya bekerja untuk aplikasi yang dipasang dari Play Store
+  (bukan APK sideload atau build debug); Android tidak mengizinkan pemasangan sepenuhnya senyap
+  dari dalam aplikasi.
 - Naikkan `versionCode` dan `versionName` di `android/app/build.gradle.kts` untuk setiap rilis.
 - Jangan pernah menghapus/kehilangan keystore upload; jika hilang, ajukan reset upload key
   melalui Play Console.

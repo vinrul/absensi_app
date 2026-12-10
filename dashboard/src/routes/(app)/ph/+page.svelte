@@ -168,7 +168,7 @@
 	let formJadwal = $state<FormJadwal>(kosongJadwal());
 	let halamanJadwal = $state(1);
 	let halamanRekap = $state(1);
-	const perPage = 10;
+	let perPage = $state(25);
 
 	let detail = $state<JadwalPh | null>(null);
 	let absensiDetail = $state<AbsensiPh[]>([]);
@@ -1656,7 +1656,7 @@
 			</div>
 			<Pagination
 				page={halamanJadwalAman}
-				perPage={perPage}
+				bind:perPage={perPage}
 				total={jadwal.length}
 				label="jadwal"
 				onchange={(p) => (halamanJadwal = p)}
@@ -2127,7 +2127,7 @@
 			</div>
 				<Pagination
 					page={halamanRekapAman}
-					perPage={perPage}
+					bind:perPage={perPage}
 					total={rekap.length}
 					label="rekap PH"
 					onchange={(p) => (halamanRekap = p)}

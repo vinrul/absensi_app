@@ -7,6 +7,7 @@
 	import Badge from '#lib/components/Badge.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Modal from '#lib/components/Modal.svelte';
+	import Pagination from '#lib/components/Pagination.svelte';
 
 	interface Komponen {
 		indikator: string;
@@ -20,13 +21,12 @@
 	let satkerId = $state('');
 	let kategori = $state<Kategori | ''>('');
 	let data = $state<Penilaian[]>([]);
-	let meta = $state({ page: 1, per_page: 10, total: 0 });
+	let meta = $state({ page: 1, per_page: 25, total: 0 });
 	let memuat = $state(true);
 	let error = $state<string | null>(null);
 
 	let dipilih = $state<{ data: Penilaian; komponen: Komponen[] } | null>(null);
 
-	const totalHalaman = $derived(Math.max(1, Math.ceil(meta.total / meta.per_page)));
 
 	function nada(value: Kategori) {
 		if (value === 'sangat_baik') return 'green';
@@ -164,17 +164,13 @@
 			</table>
 		</div>
 
-		<div class="flex items-center justify-between border-t border-slate-200 px-4 py-3 no-print">
-			<p class="text-xs text-slate-500">Halaman {meta.page} dari {totalHalaman}</p>
-			<div class="flex gap-2">
-				<button class="btn btn-ghost border border-slate-300 px-2 py-1" disabled={meta.page <= 1} onclick={() => muat(meta.page - 1)}>
-					<Icon name="left" size={16} />
-				</button>
-				<button class="btn btn-ghost border border-slate-300 px-2 py-1" disabled={meta.page >= totalHalaman} onclick={() => muat(meta.page + 1)}>
-					<Icon name="right" size={16} />
-				</button>
-			</div>
-		</div>
+		<Pagination
+			page={meta.page}
+			bind:perPage={meta.per_page}
+			total={meta.total}
+			label="penilaian"
+			onchange={(p) => muat(p)}
+		/>
 	</div>
 </div>
 

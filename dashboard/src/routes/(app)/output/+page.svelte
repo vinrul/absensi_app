@@ -10,7 +10,7 @@
 	import Pagination from '#lib/components/Pagination.svelte';
 
 	let data = $state<Output[]>([]);
-	let meta = $state({ page: 1, per_page: 10, total: 0 });
+	let meta = $state({ page: 1, per_page: 25, total: 0 });
 	let memuat = $state(true);
 	let mengekspor = $state(false);
 	let error = $state<string | null>(null);
@@ -354,7 +354,7 @@
 				{/each}
 			</tbody>
 		</table>
-		<Pagination page={meta.page} perPage={meta.per_page} total={meta.total} label="output" onchange={(p) => muat(p)} />
+		<Pagination page={meta.page} bind:perPage={meta.per_page} total={meta.total} label="output" onchange={(p) => muat(p)} />
 	</div>
 </div>
 

@@ -34,8 +34,8 @@ android {
         applicationId = "id.jagradewata.siapbali"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.2.0"
+        versionCode = 5
+        versionName = "1.3.0"
 
         // Default debug memakai emulator. Untuk HP fisik, build dengan
         // -PalamatDebug=http://<ip-pc>:8080/api/v1/ atau http://127.0.0.1:8080/api/v1/
@@ -127,4 +127,5 @@ dependencies {
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
+    implementation(libs.play.app.update)
 }

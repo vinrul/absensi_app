@@ -316,8 +316,8 @@ Catatan penting:
 - **Akun admin terpisah**: admin memakai username (tanpa NRP), hanya login dashboard web,
   dan dikelola di halaman **Akun Admin**; personel (termasuk pimpinan) memakai NRP dan
   dikelola di halaman **Data Personel**. Form personel meminta NRP, nama, pangkat (combobox
-  22 tingkat Polri termasuk Brigpol, atau 17 pangkat ASN/PNS), jabatan, satker, dan atasan —
-  tanpa unit/email.
+  22 tingkat Polri termasuk Brigpol, 17 pangkat ASN/PNS, atau 4 golongan PPPK: III, V, VII, IX),
+  jabatan, satker, dan atasan — tanpa unit/email.
 - **Pagination seragam**: semua tabel daftar di dashboard memakai komponen `Pagination`
   (10 baris per halaman); modul besar memakai pagination server-side.
 - **Master & jam kerja**: tambah/ubah satker, zona waktu (WIB/WITA/WIT), jam masuk/pulang,
@@ -408,8 +408,8 @@ Catatan penting:
   jadwal PH tanpa absensi tampil **PH + TA**. Absen masuk/pulang pada tanggal yang sama digabung
   satu baris.
 - **Profil & pengaturan Android**: foto profil (JPG/PNG), edit nama/pangkat (combobox 22 tingkat
-  Polri termasuk Brigpol + 17 pangkat ASN/PNS)/jabatan/telepon/email, ganti password, dan
-  antrean offline. Alamat server ditentukan otomatis dari tipe build (debug `10.0.2.2`, rilis
+  Polri termasuk Brigpol + 17 pangkat ASN/PNS + 4 golongan PPPK: III, V, VII, IX)/jabatan/telepon/email,
+  ganti password, dan antrean offline. Alamat server ditentukan otomatis dari tipe build (debug `10.0.2.2`, rilis
   `absensi.jagradewata.id`); input alamat server di layar login sudah dihapus. Form personel
   dashboard memakai **Combobox ber-pencarian** untuk pangkat, satker, dan atasan langsung;
   filter satker/personel pada Rekap Absensi dan Strong Point juga memakai combobox ber-pencarian.
@@ -436,6 +436,9 @@ Catatan penting:
   favicon web, dan ikon launcher, dengan nama aplikasi Android **SIAP Bali**. Judul **SIAP Bali**
   memakai subjudul **Sistem Informasi Absensi Personel Bali** di login Android dan dashboard.
   Password pada login Android dapat ditampilkan/disembunyikan lewat ikon mata.
+- **Pembaruan Android**: saat aplikasi dibuka, Play In-App Updates (mode **IMMEDIATE**) memeriksa
+  versi terbaru; bila ada, Play Store langsung menampilkan layar pembaruan dan aplikasi dimulai
+  ulang. Hanya berlaku untuk instalasi dari Play Store, bukan APK sideload/debug.
 - **Jam server palsu (development)**: `cargo run --bin fake -- DD-MM-YYYY HH:MM` mengubah jam yang
   dipakai backend untuk absensi; endpoint hanya aktif bila `APP__ALLOW_FAKE_TIME=true`.
 - **Operasional**: audit log setiap mutasi, rate limit login 5/menit/IP, RBAC ber-scope,

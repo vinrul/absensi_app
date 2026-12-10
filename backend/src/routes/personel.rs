@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use axum::Json;
 use axum::Router;
 use axum::extract::{Multipart, Path, Query, State};
+use axum::http::StatusCode;
 use axum::routing::{delete, get, post};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -26,7 +27,12 @@ const MAX_FOTO_WAJAH_PER_UNGGAH: usize = 10;
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/", get(list_personel).post(create_personel))
-        .route("/{id}", get(get_personel).patch(update_personel))
+        .route(
+            "/{id}",
+            get(get_personel)
+                .patch(update_personel)
+                .delete(hapus_personel),
+        )
         .route("/{id}/roles", get(list_roles).post(set_roles))
         .route("/{id}/reset-password", post(reset_password))
         .route(
@@ -113,7 +119,8 @@ pub struct ListQuery {
     pub unit: Option<String>,
     pub q: Option<String>,
     pub pangkat: Option<String>,
-    /// `pangkat_desc` mengurutkan pangkat tertinggi ke terendah; default nama A–Z.
+    /// `pangkat_desc` mengurutkan pangkat tertinggi ke terendah, `foto`
+    /// menaruh personel yang sudah punya foto wajah lebih dulu; default nama A–Z.
     pub urut: Option<String>,
 }
 
@@ -136,7 +143,13 @@ pub async fn list_personel(
                 "Anda tidak berhak melihat satker tersebut".into(),
             ));
         }
-        scope = vec![filter];
+        // Filter pada satker induk ikut menampilkan personel di seluruh
+        // turunannya, tetapi tetap dibatasi cakupan akses aktor.
+        let turunan = akses::subtree(&state.pool, filter).await?;
+        scope = turunan
+            .into_iter()
+            .filter(|id| scope.contains(id))
+            .collect();
     }
 
     let (page, per_page, offset) = pagination(query.page, query.per_page);
@@ -144,6 +157,7 @@ pub async fn list_personel(
     let q = query.q.as_deref().filter(|v| !v.is_empty());
     let pangkat = query.pangkat.as_deref().filter(|v| !v.is_empty());
     let urut_pangkat = query.urut.as_deref() == Some("pangkat_desc");
+    let urut_foto = query.urut.as_deref() == Some("foto");
 
     // Personel biasa hanya boleh melihat dirinya sendiri.
     let hanya_admin = user.is_admin_any() || user.is_pimpinan_any() || user.is_atasan();
@@ -158,6 +172,7 @@ pub async fn list_personel(
             personel_id,
             pangkat,
             urut_pangkat,
+            urut_foto,
             limit: per_page,
             offset,
         },
@@ -448,6 +463,31 @@ pub async fn update_personel(
     .await?;
 
     Ok(Json(detail(&state, id).await?))
+}
+
+pub async fn hapus_personel(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+) -> AppResult<StatusCode> {
+    let existing = personel::find_by_id(&state.pool, id)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Personel tidak ditemukan".into()))?;
+    if existing.jenis_akun != JenisAkun::Personel {
+        return Err(AppError::NotFound("Personel tidak ditemukan".into()));
+    }
+
+    if !user.is_admin_any()
+        || !akses::boleh_kelola_personel_id(&state.pool, user.role_scopes(), existing.satker_id)
+            .await?
+    {
+        return Err(AppError::Forbidden(
+            "Anda tidak berhak menghapus personel ini".into(),
+        ));
+    }
+
+    personel::soft_delete(&state.pool, id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn list_roles(

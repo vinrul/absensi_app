@@ -371,7 +371,15 @@ val PANGKAT_ASN: List<Pair<String, String>> = listOf(
     "PEMBINA UTAMA (IV/E)" to "Pembina Utama (Gol. IV/e)"
 )
 
-val PANGKAT_SEMUA: List<Pair<String, String>> = PANGKAT_POLRI + PANGKAT_ASN
+/** Pangkat PPPK dari golongan terendah (III) sampai tertinggi (IX). */
+val PANGKAT_PPPK: List<Pair<String, String>> = listOf(
+    "PPPK/III" to "PPPK/III",
+    "PPPK/V" to "PPPK/V",
+    "PPPK/VII" to "PPPK/VII",
+    "PPPK/IX" to "PPPK/IX"
+)
+
+val PANGKAT_SEMUA: List<Pair<String, String>> = PANGKAT_POLRI + PANGKAT_ASN + PANGKAT_PPPK
 
 fun labelPangkat(pangkat: String): String =
     PANGKAT_SEMUA.firstOrNull { it.first == pangkat }?.second ?: pangkat

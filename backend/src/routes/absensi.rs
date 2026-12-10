@@ -1162,6 +1162,7 @@ async fn muat_data_matriks(
             personel_id,
             pangkat: None,
             urut_pangkat: false,
+            urut_foto: false,
             limit: 10_000,
             offset: 0,
         },
