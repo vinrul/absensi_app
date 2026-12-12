@@ -54,9 +54,15 @@ pub fn build(state: AppState) -> Router {
         .with_state(state.clone())
         // Audit di dalam, pembatas laju di luar: permintaan yang ditolak
         // karena limit tidak perlu dicatat sebagai mutasi.
-        .layer(from_fn_with_state(state.clone(), audit::catat_mutasi))
-        .layer(from_fn_with_state(state.clone(), rate_limit::batasi_laju))
-        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES));
+        .layer(from_fn_with_state(state.clone(), audit::catat_mutasi));
+
+    let api = if state.settings.rate_limit_enabled {
+        api.layer(from_fn_with_state(state.clone(), rate_limit::batasi_laju))
+    } else {
+        api
+    };
+
+    let api = api.layer(DefaultBodyLimit::max(MAX_BODY_BYTES));
 
     let cors = build_cors(&state);
 

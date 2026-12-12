@@ -243,7 +243,7 @@ nilai di [`penilaian.md`](penilaian.md), dan skenario uji di [`UAT.md`](UAT.md).
 | 7.3 | Lampiran mentah dicek kepemilikan/cakupan | ✅ | `GET /lampiran/raw/{key}` |
 | 7.4 | Hapus lampiran dicek pemilik/admin | ✅ | |
 | 7.5 | Password di-hash Argon2id | ✅ | |
-| 7.6 | Rate limit login | ✅ | 5/menit/IP |
+| 7.6 | Rate limit login | 🟡 | Dapat dinonaktifkan sementara lewat `APP__RATE_LIMIT_ENABLED`; default saat ini **nonaktif**. Bila diaktifkan: 5 login/menit/IP dan 120 permintaan umum/menit/IP |
 | 7.7 | UI audit log di dashboard | ✅ | **Pengaturan → Audit Log**: filter tanggal, entitas, pelaku; tabel waktu/pelaku/aksi/entitas/status/IP; modal detail before/after & user agent |
 | 7.8 | HTTPS + cookie `Secure` di produksi | ⬜ | lihat backlog P1 |
 

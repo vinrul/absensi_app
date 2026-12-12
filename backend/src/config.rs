@@ -41,12 +41,23 @@ pub struct Settings {
     pub allow_fake_time: bool,
     /// `flag` (tandai) atau `reject` (tolak) lokasi tiruan.
     pub mock_location_policy: MockLocationPolicy,
+    /// Aktifkan pembatas laju per IP. Bisa dimatikan sementara lewat
+    /// `APP__RATE_LIMIT_ENABLED=false`; default saat ini nonaktif.
+    pub rate_limit_enabled: bool,
 }
 
 fn var(key: &str) -> Option<String> {
     std::env::var(format!("APP__{key}"))
         .ok()
         .filter(|v| !v.trim().is_empty())
+}
+
+fn parse_flag(value: Option<&str>, default: bool) -> bool {
+    value.map(|v| v == "true" || v == "1").unwrap_or(default)
+}
+
+fn flag_var(key: &str, default: bool) -> bool {
+    parse_flag(var(key).as_deref(), default)
 }
 
 impl Settings {
@@ -98,13 +109,23 @@ impl Settings {
             mock_location_policy: MockLocationPolicy::parse(
                 &var("MOCK_LOCATION_POLICY").unwrap_or_else(|| "flag".into()),
             )?,
+            rate_limit_enabled: flag_var("RATE_LIMIT_ENABLED", false),
         })
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::MockLocationPolicy;
+    use super::{MockLocationPolicy, parse_flag};
+
+    #[test]
+    fn flag_rate_limit_default_nonaktif() {
+        assert!(!parse_flag(None, false));
+        assert!(!parse_flag(Some("false"), false));
+        assert!(!parse_flag(Some("0"), false));
+        assert!(parse_flag(Some("true"), false));
+        assert!(parse_flag(Some("1"), false));
+    }
 
     #[test]
     fn policy_mock_default_dan_parsing() {

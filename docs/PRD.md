@@ -112,7 +112,9 @@ memperoleh akses pengelolaan titik apel.
   tetap dapat memutuskan rencana bawahannya).
 - Access token 15 menit; refresh token 30 hari dengan rotasi; logout mencabut token.
 - Password minimal 8 karakter, kombinasi huruf & angka; `must_change_password` diset saat akun dibuat.
-- Pembatasan 5 percobaan login/menit/IP → HTTP 429 + `Retry-After`.
+- Pembatasan 5 percobaan login/menit/IP → HTTP 429 + `Retry-After`. Dapat dinonaktifkan
+  sementara lewat `APP__RATE_LIMIT_ENABLED=false`; **default konfigurasi saat ini nonaktif**,
+  aktifkan kembali dengan `APP__RATE_LIMIT_ENABLED=true`.
 - Profil personel dapat memuat **foto** (JPG/PNG maks. 5 MB) dan diubah sendiri untuk nama,
   **pangkat** (combobox 22 tingkat Polri termasuk Brigpol, 17 pangkat ASN/PNS dari
   Juru Muda I/a sampai Pembina Utama IV/e, atau 4 golongan PPPK: III, V, VII, IX), **jabatan**,

@@ -75,7 +75,7 @@ Checklist pekerjaan & sisa backlog: [`CHECKLIST.md`](CHECKLIST.md).
 | Aplikasi Android (login, absensi GPS, offline, wizard rencana/hasil/output, persetujuan & verifikasi atasan, profil + foto + ganti password, penampil lampiran) | APK debug terbentuk |
 | **Pembaruan Android dari Play Store** | `util/PembaruanAplikasi.kt` memakai Play In-App Updates **IMMEDIATE** saat aplikasi dibuka; Play Store menampilkan layar pembaruan lalu aplikasi dimulai ulang. Hanya aktif untuk instalasi Play Store (debug/sideload diabaikan) |
 | Audit log mutasi | `GET /audit` (admin global & admin Polda) + halaman **Pengaturan → Audit Log** di dashboard; mencatat mis. `PATCH /api/v1/satker/<uuid>` dengan status respons |
-| Rate limit | login ke-4 dalam 1 menit → 429 |
+| Rate limit | **Dinonaktifkan sementara**; aktifkan dengan `APP__RATE_LIMIT_ENABLED=true`. Bila aktif: login 5/menit/IP, umum 120/menit/IP |
 | **Ikon satker pada peta** | `POST/DELETE/GET /api/v1/satker/{id}/foto`; halaman Satker memiliki unggah/pratinjau/hapus ikon; dashboard dipisah menjadi tab **Peta Absensi** dan **Peta Strong Point**; marker memakai ikon satker atau marker bawaan |
 | **Peta rekap bernomor** | Rekap absensi harian dan strong point harian memiliki panel **Personel di Peta** (nomor, nama, pangkat, status); marker bernomor; daftar/matriks rekap diurutkan pangkat tertinggi → terendah |
 | Dokumentasi API | `/docs` (106 path), `/api-docs/openapi.json` |
@@ -202,8 +202,9 @@ mengirim `client=personel_web` dan menyegarkan sesi lewat cookie httpOnly.
 11. **PostgreSQL 18**: mount volume harus di `/var/lib/postgresql` (bukan `.../data`).
 12. **Audit log berbasis middleware**, bukan dipanggil per handler: setiap POST/PUT/PATCH/DELETE
     dicatat `{metode} {path}` + status. Detail semantik (before/after) belum diisi.
-13. **Rate limit** berbasis memori per IP (login 5/menit, umum 120/menit). Untuk >1 instans API,
-    ganti dengan Redis.
+13. **Rate limit** berbasis memori per IP (login 5/menit, umum 120/menit). Dapat dimatikan
+    sementara lewat `APP__RATE_LIMIT_ENABLED=true|false`; **default saat ini false**. Untuk
+    >1 instans API, ganti dengan Redis.
 14. **Nilai indikator tanpa data = 0.** Absensi memakai hari kerja yang sudah lewat saja
     (periode berjalan tidak menghukum hari yang belum terjadi).
 15. **Organisasi 3 level.** `satker_level` = `polda` → `polres` → `satker`; satker boleh

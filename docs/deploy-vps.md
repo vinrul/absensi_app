@@ -179,6 +179,7 @@ APP__RUN_MIGRATIONS=true
 APP__COOKIE_SECURE=true
 APP__ALLOW_FAKE_TIME=false
 APP__MOCK_LOCATION_POLICY=reject
+APP__RATE_LIMIT_ENABLED=false
 APP__CORS_ORIGINS=https://absensi.jagradewata.id,https://personel.jagradewata.id
 APP__CHROME_PATH=/usr/bin/google-chrome
 EOF
@@ -202,6 +203,8 @@ Catatan:
 - `APP__COOKIE_SECURE=true` wajib karena seluruh akses memakai HTTPS.
 - `APP__MOCK_LOCATION_POLICY=reject` menolak absensi/strong point yang terdeteksi memakai
   lokasi tiruan. Rincian: [`fake-gps.md`](fake-gps.md).
+- `APP__RATE_LIMIT_ENABLED=false` menonaktifkan pembatas laju per IP untuk sementara. Set
+  `true` bila ingin mengaktifkan kembali (login 5/menit, umum 120/menit).
 - `APP__CORS_ORIGINS` tidak dipakai browser pada deployment ini karena SPA memanggil `/api`
   satu domain lewat nginx; nilai ini berguna bila nanti ada klien lintas origin.
 - `APP__CHROME_PATH` hanya diperlukan bila lokasi Chrome tidak terdeteksi otomatis.
