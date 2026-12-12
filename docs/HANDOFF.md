@@ -12,6 +12,7 @@ check-out titik dinas berhasil, rekap harian/matriks memuat `via_apel` + `titik_
 PDF memakai label **DK-Apel**).
 
 Checklist pekerjaan & sisa backlog: [`CHECKLIST.md`](CHECKLIST.md).
+Rencana aplikasi iOS (SwiftUI, unlisted App Store): [`ios/README.md`](ios/README.md).
 
 ---
 
