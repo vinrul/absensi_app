@@ -117,7 +117,18 @@ targetnya aplikasi native.
 - Aktifkan **Developer Mode** di iPhone (Settings → Privacy & Security → Developer Mode).
 - Percayai sertifikat developer di Settings → General → VPN & Device Management.
 
-### 4.3 Backend lokal (opsional)
+### 4.3 Backend pengujian
+
+**Default: backend VPS** (kondisi paling dekat dengan produksi):
+
+- Base URL: `https://absensi.jagradewata.id/api/v1/`
+- Akun uji: NRP/username `99999991`, password `Polri#2026` (login iOS memakai
+  `client: "ios"`).
+- Tidak perlu pengecualian ATS karena HTTPS.
+- Backend VPS harus sudah memuat kode dengan kanal `ios`. Gejala bila belum:
+  `422 unknown variant 'ios'`; deploy dulu commit kanal iOS.
+
+Backend lokal (opsional, hanya bila perlu mengubah server):
 
 - Jalankan backend di Mac: `cd backend && cargo run --bin kinerja-api` (butuh PostgreSQL
   dan `.env`).
@@ -238,8 +249,10 @@ ios/
 Gunakan `xcconfig` atau Info.plist:
 
 - `API_BASE_URL`:
-  - Debug: `http://localhost:8080/api/v1/`
+  - Debug: `https://absensi.jagradewata.id/api/v1/` (default pengujian)
   - Release: `https://absensi.jagradewata.id/api/v1/`
+  - Override lokal (opsional, hanya bila menjalankan backend di Mac):
+    `http://localhost:8080/api/v1/`
 - Jangan pernah menaruh token di `UserDefaults`.
 - ATS: jangan aktifkan `NSAllowsArbitraryLoads` di release. Untuk debug HTTP lokal,
   gunakan pengecualian yang hanya ada di konfigurasi Debug.
@@ -761,7 +774,7 @@ Jangan menambahkan `NSLocationAlwaysAndWhenInUseUsageDescription` di v1.
 ```
 Aplikasi ini untuk personel Polda Bali yang telah memiliki akun.
 Akun dibuat oleh admin satker; tidak ada pendaftaran mandiri.
-Demo: NRP 85000001 / password (isi sesuai akun reviewer).
+Demo: NRP 99999991 / Polri#2026 (akun uji VPS).
 Kamera dipakai untuk scan QR titik dinas dan selfie absensi.
 Lokasi hanya diambil saat pengguna menekan absen; tidak ada background tracking.
 Data disimpan di server internal https://absensi.jagradewata.id.
@@ -779,6 +792,7 @@ Data disimpan di server internal https://absensi.jagradewata.id.
 ## 14. Checklist sebelum submit
 
 - [ ] Semua fitur MVP berjalan di iPhone fisik.
+- [ ] Backend VPS sudah memuat kanal `ios`; login `client=ios` berhasil.
 - [ ] Login demo berhasil; tidak ada data sensitif di screenshot.
 - [ ] Privacy policy & support URL aktif.
 - [ ] App Privacy & Privacy Manifest terisi.
@@ -817,7 +831,8 @@ Sebutkan risiko dan pertanyaan yang belum terjawab. Berhenti setelah rencana.
 Lanjutkan dari rencana. Buat project Xcode `ios/SiapBali.xcodeproj` (SwiftUI, iOS 17+,
 iPhone, portrait). Tambahkan struktur folder di docs/ios/README.md §5.1.
 Implementasikan:
-- AppEnvironment + konfigurasi API_BASE_URL Debug/Release,
+- AppEnvironment + konfigurasi API_BASE_URL Debug/Release
+  `https://absensi.jagradewata.id/api/v1/`,
 - ApiClient (URLSession, Codable snake_case, error envelope, refresh 401 sekali dengan actor),
 - SessionStore Keychain,
 - AuthRepository (login/logout/me/refresh),
@@ -830,7 +845,8 @@ Jalankan xcodebuild build/test dan perbaiki error. Laporkan hasil singkat.
 
 ```text
 Implementasikan layar Login, Wizard Izin, dan Beranda sesuai docs/ios/README.md §8.1–8.3.
-Gunakan client "ios" dan device_id stabil. Tampilkan jam server dari GET /waktu.
+Gunakan client "ios", device_id stabil, dan akun uji VPS 99999991 / Polri#2026.
+Tampilkan jam server dari GET /waktu.
 Beranda memuat GET /absensi/hari-ini dan GET /absensi/konteks.
 Tambahkan navigasi bawah Beranda/Absensi/Strong.
 Build dan jalankan di simulator. Laporkan screenshot/nama file serta error yang tersisa.
