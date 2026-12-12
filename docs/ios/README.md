@@ -134,6 +134,37 @@ targetnya aplikasi native.
 - Commit `project.pbxproj`; jangan commit `xcuserdata`.
 - Jangan membuat `package-lock.json`; repo ini memakai Bun untuk web.
 
+### 4.5 Alur kerja Windows ↔ MacBook
+
+Tujuan: kode ditulis di Windows, build/test di Mac, satu repo dan satu riwayat Git.
+
+Bisa dikerjakan di Windows:
+
+- file Swift, JSON, aset, dokumentasi, backend, dan web;
+- commit/push/pull Git.
+
+Wajib di macOS (Xcode):
+
+- membuat/membuka project Xcode, build, simulator, dan run di iPhone;
+- signing, archive, upload TestFlight/App Store.
+
+Agar aman:
+
+- Buat project Xcode **sekali** di Mac dengan **synchronized folders** (default Xcode 16+),
+  atau pakai XcodeGen (`project.yml`). Dengan begitu, file `.swift` baru yang dibuat dari
+  Windows otomatis ikut target setelah `git pull`.
+- Jangan mengedit `project.pbxproj` dari Windows; perubahan target/capability dilakukan di Mac.
+- Jangan commit `DerivedData/`, `xcuserdata/`, `ios/build/`, atau artefak build lain.
+
+Alur harian:
+
+1. Windows: implementasi fitur, commit, push (branch `ios/...`).
+2. Mac: `git pull`, buka project, build/test di simulator dan iPhone, perbaiki error,
+   commit, push.
+3. Windows: `git pull`.
+4. Satu penulis per area (iOS vs backend/web) agar konflik kecil; jangan rebase/force-push
+   branch yang sedang dipakai Mac.
+
 ## 5. Arsitektur iOS yang disarankan
 
 ### 5.1 Struktur folder
@@ -634,6 +665,7 @@ Sesuaikan nama simulator dengan yang tersedia (`xcrun simctl list devices`).
 
 ## 12. Git & workflow
 
+- Alur lintas mesin (Windows ↔ Mac) ada di §4.5; project Xcode hanya dibuat/diubah di Mac.
 - Branch: `ios/feat-login`, `ios/feat-absensi`, dst.
 - Selalu `git pull` sebelum mulai di Mac.
 - Jangan mengubah file Android/backend/web tanpa koordinasi.
