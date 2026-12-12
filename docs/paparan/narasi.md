@@ -4,7 +4,7 @@ Poin bicara singkat per slide. Angka dan tampilan mengikuti data demo
 4 Desember 2026 (seed development lengkap).
 
 ## 1. Sampul
-- SIAP Bali = Sistem Informasi Absensi Personel Bali.
+- SIAP Bali = Sistem Informasi Absensi Parame Bali.
 - Paparan menjelaskan alur kerja nyata, bukan hanya daftar fitur.
 - Tiga kanal: Android, web personel, dan dashboard.
 

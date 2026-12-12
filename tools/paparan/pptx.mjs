@@ -402,7 +402,7 @@ function statCard(slide, x, y, w, h, value, label, accent) {
 	}
 
 	line(s, M, 6.95, CW, 0, { color: '2A4A73', width: 0.75 });
-	txt(s, 'SIAP Bali · Sistem Informasi Absensi Personel Bali', M, 7.02, 8, 0.22, {
+	txt(s, 'SIAP Bali · Sistem Informasi Absensi Parame Bali', M, 7.02, 8, 0.22, {
 		size: 7.4,
 		color: '94ADC9',
 		fit: 'none'
@@ -414,7 +414,7 @@ function statCard(slide, x, y, w, h, value, label, accent) {
 		fit: 'none'
 	});
 	s.addNotes(
-		'SIAP Bali adalah Sistem Informasi Absensi Personel Bali. Paparan ini menjelaskan alur kerja nyata: dari personel di lapangan sampai laporan pimpinan. Tiga kanal yang dipakai adalah Android, web personel, dan dashboard.'
+		'SIAP Bali adalah Sistem Informasi Absensi Parame Bali. Paparan ini menjelaskan alur kerja nyata: dari personel di lapangan sampai laporan pimpinan. Tiga kanal yang dipakai adalah Android, web personel, dan dashboard.'
 	);
 }
 
@@ -1365,7 +1365,7 @@ function statCard(slide, x, y, w, h, value, label, accent) {
 
 	s.addImage({ path: `${IMG}/logo-512.png`, x: M, y: 5.6, w: 0.85, h: 0.84 });
 	txt(s, 'SIAP Bali', 1.55, 5.72, 4, 0.3, { size: 14, bold: true, color: WHITE });
-	txt(s, 'Sistem Informasi Absensi Personel Bali', 1.55, 6.04, 5, 0.24, {
+	txt(s, 'Sistem Informasi Absensi Parame Bali', 1.55, 6.04, 5, 0.24, {
 		size: 8.2,
 		color: 'B9CBE2'
 	});

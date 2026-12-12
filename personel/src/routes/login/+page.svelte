@@ -58,7 +58,7 @@
 				<img src="/siap_bali_rev.png" alt="Logo SIAP Bali" class="h-16 w-auto" />
 			</div>
 			<h1 class="mt-4 text-2xl font-bold tracking-tight">SIAP Bali</h1>
-			<p class="mt-1 text-sm text-brand-100">Sistem Informasi Absensi Personel Bali</p>
+			<p class="mt-1 text-sm text-brand-100">Sistem Informasi Absensi Parame Bali</p>
 			<span
 				class="mt-3 rounded-full bg-white/15 px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-brand-50 ring-1 ring-white/20"
 			>

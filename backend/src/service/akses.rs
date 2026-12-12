@@ -17,11 +17,13 @@ use crate::repo::satker::{self, SatkerRow};
 /// Menentukan apakah sebuah jenis akun boleh login pada kanal tertentu.
 ///
 /// Admin adalah pengelola sistem dan hanya boleh masuk lewat dashboard web.
-/// Android dan web personel hanya menerima akun personel (termasuk pimpinan/atasan).
+/// Android, iOS, dan web personel hanya menerima akun personel (termasuk pimpinan/atasan).
 pub fn kanal_login_diizinkan(jenis_akun: JenisAkun, kanal: KanalLogin) -> bool {
     match kanal {
         KanalLogin::Web => true,
-        KanalLogin::Android | KanalLogin::PersonelWeb => jenis_akun == JenisAkun::Personel,
+        KanalLogin::Android | KanalLogin::PersonelWeb | KanalLogin::Ios => {
+            jenis_akun == JenisAkun::Personel
+        }
     }
 }
 
@@ -396,6 +398,11 @@ mod tests {
     }
 
     #[test]
+    fn admin_ditolak_login_ios() {
+        assert!(!kanal_login_diizinkan(JenisAkun::Admin, KanalLogin::Ios));
+    }
+
+    #[test]
     fn personel_boleh_login_web_dan_android() {
         assert!(kanal_login_diizinkan(JenisAkun::Personel, KanalLogin::Web));
         assert!(kanal_login_diizinkan(
@@ -406,6 +413,7 @@ mod tests {
             JenisAkun::Personel,
             KanalLogin::PersonelWeb
         ));
+        assert!(kanal_login_diizinkan(JenisAkun::Personel, KanalLogin::Ios));
     }
 
     #[test]

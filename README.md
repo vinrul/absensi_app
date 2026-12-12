@@ -70,8 +70,8 @@ Akun demo (seed):
 > password demo (termasuk `superuser`) dan nonaktifkan akun yang tidak dipakai.
 
 Admin memakai **username** dan hanya dapat login lewat dashboard web. Pimpinan memakai **NRP** dan
-dapat login dashboard web maupun Android. **Atasan langsung dan personel** memakai Android atau
-**aplikasi web personel** (`personel/`); dashboard menolak login mereka dengan 403.
+dapat login dashboard web maupun Android/iOS. **Atasan langsung dan personel** memakai Android,
+iOS, atau **aplikasi web personel** (`personel/`); dashboard menolak login mereka dengan 403.
 
 Bila database tidak perlu diisi data demo dan hanya memerlukan akun admin global, jalankan
 `backend/sql/seed_admin_global.sql` (idempoten):
@@ -82,7 +82,8 @@ psql "$APP__DATABASE_URL" -f backend/sql/seed_admin_global.sql
 
 Aplikasi web personel memakai kanal login `personel_web`: hanya akun personel (termasuk
 atasan/pimpinan) yang diterima. Access token disimpan di memori dan refresh memakai cookie
-httpOnly (`device_id = "web-personel"`).
+httpOnly (`device_id = "web-personel"`). Aplikasi iOS memakai kanal `ios` dengan
+`device_id = "ios-<uuid>"` dan menyimpan token di Keychain.
 
 Deteksi lokasi tiruan diatur server: `APP__MOCK_LOCATION_POLICY=flag` untuk development
 (simpan + `perlu_verifikasi`) dan `reject` untuk produksi (HTTP 422). Panduan lengkap:
@@ -436,7 +437,7 @@ Catatan penting:
 - **Branding**: logo **SIAP Bali** di login (terpusat), sidebar, kop laporan/PDF, aplikasi Android,
   favicon web, dan ikon launcher, dengan nama aplikasi Android **SIAP Bali**. Web personel memakai
   `personel/static/siap_bali_rev.png` di login/wizard/header dan judul halaman **SIAP Bali**.
-  Judul **SIAP Bali** memakai subjudul **Sistem Informasi Absensi Personel Bali** di login Android
+  Judul **SIAP Bali** memakai subjudul **Sistem Informasi Absensi Parame Bali** di login Android
   dan dashboard. Password pada login Android dapat ditampilkan/disembunyikan lewat ikon mata.
 - **Pembaruan Android**: saat aplikasi dibuka, Play In-App Updates (mode **IMMEDIATE**) memeriksa
   versi terbaru; bila ada, Play Store langsung menampilkan layar pembaruan dan aplikasi dimulai

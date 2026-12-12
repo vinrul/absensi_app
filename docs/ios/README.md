@@ -49,7 +49,8 @@ Backend produksi: `https://absensi.jagradewata.id/api/v1/`.
   fake GPS, pengingat lokal. Versi Play Store 1.3.0.
 - **Web personel** sudah lengkap: alur yang sama (status → scan QR → GPS → selfie →
   kirim), strong point, antrean offline, branding SIAP Bali.
-- **Backend** sudah menyediakan seluruh endpoint yang dibutuhkan Android/web.
+- **Backend** sudah menyediakan seluruh endpoint yang dibutuhkan Android/web,
+  termasuk kanal login `client=ios` untuk aplikasi iOS.
 - **iOS** belum dimulai: belum ada `ios/`, belum ada Xcode project.
 - Rate limit API sedang **dinonaktifkan** (`APP__RATE_LIMIT_ENABLED=false`).
 
@@ -258,15 +259,10 @@ atau `CodingKeys` eksplisit.
 | POST | `/auth/change-password` | `{old_password, new_password}`; server mencabut semua refresh token |
 | POST | `/auth/logout` | Mencabut refresh token |
 
-**Kanal login:** backend saat ini hanya mengenal `web`, `android`, `personel_web`
-(`backend/src/domain/enums.rs` → `KanalLogin`). Untuk iOS:
-
-1. Backend harus ditambah `KanalLogin::Ios` dan diizinkan untuk akun personel di
-   `backend/src/service/akses.rs`.
-2. `openapi.json` dan test kanal login diperbarui.
-3. iOS mengirim `client: "ios"`.
-4. Sementara backend belum diubah, **hanya untuk uji lokal** boleh memakai
-   `client: "android"`; jangan jadikan perilaku produksi.
+**Kanal login:** backend sudah mengenal `web`, `android`, `personel_web`, dan `ios`
+(`backend/src/domain/enums.rs` → `KanalLogin`). Aplikasi iOS mengirim `client: "ios"`;
+kanal ini hanya menerima akun personel (termasuk pimpinan/atasan), sedangkan akun admin
+ditolak 403. Jangan memakai `client: "android"` di produksi.
 
 **device_id:** UUID stabil per instalasi, disimpan di Keychain, mis. `ios-<UUID>`.
 Jangan memakai nama model perangkat saja.
@@ -415,7 +411,7 @@ Aturan:
 ### 8.1 Login
 
 - Input NRP (numerik) dan password; tombol mata untuk menampilkan password.
-- Logo SIAP Bali, judul **SIAP Bali**, subjudul **Sistem Informasi Absensi Personel Bali**.
+- Logo SIAP Bali, judul **SIAP Bali**, subjudul **Sistem Informasi Absensi Parame Bali**.
 - Panggil `POST /auth/login` dengan `client=ios`, `device_id`.
 - Simpan access + refresh token di Keychain.
 - Jika `must_change_password`, buka layar ganti password.
@@ -854,16 +850,19 @@ Siapkan archive/TestFlight:
 Jangan mengubah kode fitur kecuali bug yang menghalangi build/review.
 ```
 
-### Prompt backend (jalankan di Windows/agent backend)
+### Prompt backend (sudah dikerjakan)
+
+Kanal `ios` sudah ditambahkan di backend (lihat `docs/HANDOFF.md`). Prompt ini hanya
+untuk verifikasi ulang bila ada perubahan:
 
 ```text
-Tambahkan kanal login iOS tanpa mengubah perilaku web/android:
-- backend/src/domain/enums.rs: tambah KanalLogin::Ios.
-- backend/src/service/akses.rs: izinkan Ios untuk akun Personel, tolak admin.
-- backend/openapi.json: tambah enum/description.
-- tambah unit test: admin ditolak di Ios, personel diterima.
+Verifikasi kanal login iOS tanpa mengubah perilaku web/android:
+- backend/src/domain/enums.rs: KanalLogin::Ios tersedia.
+- backend/src/service/akses.rs: Ios hanya untuk akun Personel; admin ditolak.
+- backend/openapi.json: enum client memuat ios.
+- test: admin ditolak di Ios, personel diterima.
 - cargo fmt --check; cargo clippy --all-targets -- -D warnings; cargo test.
-Laporkan file yang berubah dan hasil test.
+Laporkan hasil. Jangan ubah perilaku kanal lain.
 ```
 
 ## 16. Definition of Done (MVP)
@@ -883,7 +882,8 @@ Laporkan file yang berubah dan hasil test.
 
 ## 17. Risiko & open questions
 
-1. **Kanal `ios` belum ada di backend** — harus ditambah sebelum produksi.
+1. **Kanal `ios`** — sudah ditambahkan di backend; pastikan build/deploy terbaru sudah
+   dipasang sebelum uji login iOS.
 2. **Unlisted App Distribution** — proses dan syarat dapat berubah; konfirmasi ke Apple.
 3. **Background tracking** — iOS jauh lebih ketat; tunda ke fase 2 dan siapkan
    justifikasi bila nanti diperlukan.

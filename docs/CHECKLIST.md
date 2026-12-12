@@ -24,7 +24,7 @@ nilai di [`penilaian.md`](penilaian.md), dan skenario uji di [`UAT.md`](UAT.md).
 | 1.8 | Tampil/sembunyikan password dengan ikon mata | ✅ | `IkonMata.kt`, `trailingIcon` pada field password |
 | 1.9 | Favicon & apple-touch-icon web | ✅ | `dashboard/static` memakai logo pin + centang; `personel/static` memakai turunan `siap_bali_rev.png` (**favicon 64×64** transparan, **apple-touch-icon 180×180** latar putih) |
 | 1.10 | Nama aplikasi Android **SIAP Bali** | ✅ | `android/app/src/main/res/values/strings.xml` → `app_name`; tampil di launcher dan task switcher |
-| 1.11 | Logo transparan & judul **SIAP Bali** | ✅ | Dashboard login/sidebar dan Android login/top bar tanpa kotak putih; judul **SIAP Bali** dengan subjudul **Sistem Informasi Absensi Personel Bali**; input alamat server Android dihapus, default build debug `10.0.2.2`, rilis `absensi.jagradewata.id` |
+| 1.11 | Logo transparan & judul **SIAP Bali** | ✅ | Dashboard login/sidebar dan Android login/top bar tanpa kotak putih; judul **SIAP Bali** dengan subjudul **Sistem Informasi Absensi Parame Bali**; input alamat server Android dihapus, default build debug `10.0.2.2`, rilis `absensi.jagradewata.id` |
 
 ## 2. Struktur organisasi & peran
 
@@ -44,7 +44,8 @@ nilai di [`penilaian.md`](penilaian.md), dan skenario uji di [`UAT.md`](UAT.md).
 | 2.12 | RBAC diterapkan di seluruh modul | ✅ | absensi, rekap, dashboard, penilaian, laporan, audit, lampiran, PH |
 | 2.13 | Akun admin dan personel dipisahkan secara logis (`jenis_akun`) | ✅ | migrasi `0007_jenis_akun.sql` |
 | 2.14 | Admin memakai username (tanpa NRP), personel memakai NRP | ✅ | constraint `personel_identitas_check` |
-| 2.15 | Login Android hanya untuk akun personel (termasuk pimpinan) | ✅ | `client=android` + `KanalLogin`; admin 403 |
+| 2.15 | Login Android/iOS hanya untuk akun personel (termasuk pimpinan) | ✅ | `client=android`/`client=ios` + `KanalLogin`; admin 403 |
+| 2.16 | Kanal login iOS di backend | ✅ | `KanalLogin::Ios`; `client=ios` hanya menerima akun personel, admin 403; enum `openapi.json` + unit test; 48 test backend lulus |
 
 ## 3. Dashboard admin (kekurangan yang dilaporkan)
 
@@ -136,7 +137,7 @@ nilai di [`penilaian.md`](penilaian.md), dan skenario uji di [`UAT.md`](UAT.md).
 | 3.83 | Titik apel global + QR | ✅ | Migrasi `0026_titik_apel.sql`: tabel `titik_apel` + `absensi.titik_apel_id`; halaman **Master Data → Titik Apel** (CRUD + cetak kartu QR `SIAPBALI:APEL:<kode>`, radius default **20 m**); hanya superuser, Admin Polda, dan Admin Polres; check-in apel tetap berstatus **Dinas Kantor** dengan penanda `via_apel` |
 | 3.84 | Scan QR dulu untuk Dinas Kantor | ✅ | Android: status `dinas_kantor` → **Scan QR → Lokasi GPS → Selfie → Kirim** (check-in & check-out); QR apel hanya diterima saat check-in, check-out wajib di titik dinas; PH pagi memblokir DK/Apel, PH sore tidak |
 | 3.85 | Scan QR & selfie web personel | ✅ | `personel/`: langkah **Status → Scan QR → Lokasi GPS → Selfie → Kirim** (check-in & check-out), sama seperti Android; status checkout/selesai ditentukan `GET /absensi/konteks`; kamera belakang via `getUserMedia`, deteksi `BarcodeDetector` + fallback `jsqr`, input kode manual 12 karakter; QR titik dinas dicocokkan dengan titik terdekat, QR apel check-in divalidasi lewat `GET /titik-apel/kode/{kode}` dan memakai radius apel; selfie memakai kamera browser `capture="user"` |
-| 3.86 | Branding web personel SIAP Bali | ✅ | Judul halaman/header memakai **SIAP Bali** (bukan Absensi Kinerja); logo `personel/static/siap_bali_rev.png` (223×256, ±127 KB) di login, wizard izin, dan header; subtitle login diperbaiki menjadi **Sistem Informasi Absensi Personel Bali** |
+| 3.86 | Branding web personel SIAP Bali | ✅ | Judul halaman/header memakai **SIAP Bali** (bukan Absensi Kinerja); logo `personel/static/siap_bali_rev.png` (223×256, ±127 KB) di login, wizard izin, dan header; subtitle login memakai **Sistem Informasi Absensi Parame Bali** |
 | 3.84 | Foto wajah personel (multi-upload) | ✅ | **Data Personel → Foto** membuka modal unggah banyak foto JPG/PNG (maks. 5 MB/foto, 10/unggahan, total 20/personel); thumbnail + hapus per foto; tabel `personel_foto_wajah`, endpoint `GET/POST /personel/{id}/foto-wajah` dan `DELETE .../{foto_id}`; disiapkan untuk face classification tahap berikutnya |
 
 ## 4. Modul Strong Point v2 (terpisah dari absensi harian)

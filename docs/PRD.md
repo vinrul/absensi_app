@@ -103,10 +103,11 @@ memperoleh akses pengelolaan titik apel.
 
 ### FR-01 Autentikasi
 - Login admin memakai **username**; login personel memakai **NRP**. Pesan gagal seragam.
-- Parameter `client` (`web`/`android`) menentukan kanal. Akun admin hanya boleh `web`;
-  `client=android` hanya menerima akun personel (pimpinan/atasan termasuk).
+- Parameter `client` (`web`/`android`/`personel_web`/`ios`) menentukan kanal. Akun admin hanya
+  boleh `web`; `client=android`, `client=ios`, dan `client=personel_web` hanya menerima akun
+  personel (pimpinan/atasan termasuk).
 - Dashboard web hanya menerima akun yang memiliki **role admin atau pimpinan**. Akun dengan
-  role atasan/personel saja ditolak (403) dan diarahkan memakai aplikasi Android. Bila satu akun
+  role atasan/personel saja ditolak (403) dan diarahkan memakai aplikasi Android atau iOS. Bila satu akun
   memiliki beberapa role, akses dashboard terbuka karena adanya role pimpinan/admin; kemampuan
   di dalam dashboard mengikuti gabungan role tersebut (mis. pimpinan yang juga atasan langsung
   tetap dapat memutuskan rencana bawahannya).

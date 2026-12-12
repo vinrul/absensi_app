@@ -31,7 +31,7 @@ Rencana aplikasi iOS (SwiftUI, unlisted App Store): [`ios/README.md`](ios/README
 | Struktur 3 level (polda → polres → satker) + 12 peran ber-scope | `service/akses.rs`, migrasi `0003`/`0005` |
 | **Matriks akses dashboard baru** | `admin_sistem`/`admin_polda` penuh; `admin_satker_polda`, `admin_polres`, `admin_satker_polres` dapat mengelola master data, jadwal, penempatan, dan titik strong point **dalam cakupan satkernya**, tetapi tanpa dashboard/peta/tracking; role `pimpinan` hanya dashboard (kartu ringkasan + peta) dan tracking; pimpinan ber-scope/atasan memakai perilaku lama. Guard ada di `+layout.svelte` (termasuk navigasi client-side), halaman rekap menyembunyikan sub-tab peta, dan backend menolak `/dashboard/kehadiran` + `/lokasi/terakhir` untuk admin satker/Polres |
 | Akun admin terpisah secara logis (`jenis_akun=admin`, username, tanpa NRP) | migrasi `0007`, halaman **Akun Admin** |
-| Login berkanal: admin hanya web, Android hanya akun personel | `routes/auth.rs`, `KanalLogin` |
+| Login berkanal: admin hanya web, Android/iOS hanya akun personel | `routes/auth.rs`, `KanalLogin` |
 | CRUD satker + jam kerja + hari kerja (zona waktu & Sabtu setengah hari) | halaman **Satker & Jam Kerja** |
 | Titik dinas dengan peta OpenStreetMap interaktif (tambah/edit, radius, koordinat) | `PetaPicker.svelte` (Leaflet), halaman **Titik Dinas**; **radius default 20 m (migrasi `0024`); hanya admin global atau admin Polda yang dapat mengubahnya**; role lain memakai radius bawaan 20 m |
 | Periode bulan berjalan dibuat otomatis + dapat dibuka kembali | Kode & API tetap ada, tetapi **menu/navigasi dinonaktifkan**; laporan kini memakai rentang tanggal |
@@ -55,7 +55,7 @@ Rencana aplikasi iOS (SwiftUI, unlisted App Store): [`ios/README.md`](ios/README
 | Aplikasi Android dua tab + riwayat harian | bottom nav **Beranda / Absensi** (tab Strong dihapus); wizard status → lokasi → selfie → kirim; riwayat bulan berjalan memakai **filter tanggal mulai/selesai** (default tanggal 1 s.d. akhir bulan) dan menggabungkan absensi masuk/pulang, status, serta sesi strong point (jadwal + realisasi) dalam satu baris per tanggal |
 | Selfie absensi & dokumentasi strong point | Selfie wajib untuk status presensi, dideteksi MediaPipe di perangkat lalu diperkecil; dokumentasi strong point tetap opsional. Unggahan base64 Android disimpan sebagai `foto_path`; galeri dashboard lewat `/absensi/foto` dan `/ph/foto`; berkas `/api/v1/files/{key}` dengan cek pemilik/cakupan satker |
 | Pengingat jadwal PH tanpa FCM (WorkManager) | `sync/Pengingat.kt`, H-1 19:00; jadwal tanpa jam diingatkan pagi hari, jadwal berjam tetap 60 menit sebelum |
-| Logo **SIAP Bali** di dashboard, cetak/PDF, web personel, Android (login terpusat), favicon, dan ikon launcher | logo transparan tanpa kotak putih di login/sidebar/top bar; judul **SIAP Bali** dengan subjudul **Sistem Informasi Absensi Personel Bali**; web personel memakai `personel/static/siap_bali_rev.png` (berikut favicon 64×64 dan apple-touch-icon 180×180), judul halaman juga **SIAP Bali**, bukan Absensi Kinerja; password dapat ditampilkan/disembunyikan; nama aplikasi Android `SIAP Bali` (`app_name`); alamat server Android otomatis per build (debug `10.0.2.2`, rilis `absensi.jagradewata.id`) |
+| Logo **SIAP Bali** di dashboard, cetak/PDF, web personel, Android (login terpusat), favicon, dan ikon launcher | logo transparan tanpa kotak putih di login/sidebar/top bar; judul **SIAP Bali** dengan subjudul **Sistem Informasi Absensi Parame Bali**; web personel memakai `personel/static/siap_bali_rev.png` (berikut favicon 64×64 dan apple-touch-icon 180×180), judul halaman juga **SIAP Bali**, bukan Absensi Kinerja; password dapat ditampilkan/disembunyikan; nama aplikasi Android `SIAP Bali` (`app_name`); alamat server Android otomatis per build (debug `10.0.2.2`, rilis `absensi.jagradewata.id`) |
 | Publikasi Google Play | AAB release bertanda tangan + aset store (`store/play/`) + kebijakan privasi/hapus data + akun peninjau produksi; panduan lengkap `docs/play-store.md` |
 | Auth (JWT + refresh rotasi), RBAC per satker | cek e2e: personel hanya melihat data sendiri, dashboard 403; login dashboard hanya role admin/pimpinan (atasan/personel ditolak 403) |
 | Absensi + geofence + antrean offline | e2e: dalam radius 200, luar radius 422, duplikat 409 |
@@ -169,9 +169,10 @@ Untuk database produksi tanpa data demo, buat hanya akun admin global lewat
 `backend/sql/seed_admin_global.sql` (idempoten, menyetel sandi `Superuser#2026` dan role
 `admin_sistem`).
 
-Admin hanya dapat login lewat dashboard (`client=web`). Android dan web personel hanya menerima
+Admin hanya dapat login lewat dashboard (`client=web`). Android, iOS, dan web personel hanya menerima
 akun personel (termasuk pimpinan/atasan); akun admin ditolak dengan HTTP 403. Web personel
-mengirim `client=personel_web` dan menyegarkan sesi lewat cookie httpOnly.
+mengirim `client=personel_web` dan menyegarkan sesi lewat cookie httpOnly; iOS mengirim
+`client=ios` dan menyimpan refresh token di Keychain.
 
 ---
 
@@ -296,10 +297,10 @@ mengirim `client=personel_web` dan menyegarkan sesi lewat cookie httpOnly.
 20. **Satu tabel identitas, dua jenis akun.** `personel.jenis_akun` membedakan `admin` dan
     `personel`. Admin memakai `username` (tanpa NRP), personel memakai NRP (tanpa username).
     Ini menjaga seluruh foreign key audit/verifikasi tetap valid tanpa tabel polimorfik.
-21. **Kanal login ditegakkan di server.** `client=android` hanya menerima `jenis_akun=personel`
-    (termasuk pimpinan/atasan); akun admin ditolak 403. Jangan hanya menyembunyikan tombol
-    di aplikasi. Untuk `client=web`, dashboard hanya menerima akun dengan role **admin atau
-    pimpinan**; role atasan/personel saja ditolak 403 (gunakan Android). Jika satu akun memiliki
+21. **Kanal login ditegakkan di server.** `client=android` dan `client=ios` hanya menerima
+    `jenis_akun=personel` (termasuk pimpinan/atasan); akun admin ditolak 403. Jangan hanya
+    menyembunyikan tombol di aplikasi. Untuk `client=web`, dashboard hanya menerima akun dengan
+    role **admin atau pimpinan**; role atasan/personel saja ditolak 403 (gunakan Android/iOS). Jika satu akun memiliki
     beberapa role (mis. pimpinan + atasan + personel), login tetap diizinkan karena ada role
     pimpinan; kemampuan di dashboard mengikuti **gabungan role** tersebut. Role admin tetap
     melihat Master Data meski juga pimpinan; sembunyikan Master Data hanya untuk pimpinan murni
@@ -615,7 +616,8 @@ antrean/rollout tidak macet. Strong point tidak memakai QR.
 ## 5. Peta API (ringkas)
 
 Base `/api/v1`. Semua butuh `Authorization: Bearer` kecuali login/refresh.
-Login menerima `username` (admin), `nrp` (personel), dan `client` (`web`/`android`).
+Login menerima `username` (admin), `nrp` (personel), dan `client`
+(`web`/`android`/`personel_web`/`ios`).
 
 ```
 POST   /auth/login | /auth/refresh | /auth/logout | /auth/change-password

@@ -36,7 +36,7 @@
 			if (!bolehMasukDashboard(user)) {
 				await logout().catch(() => {});
 				error =
-					'Dashboard hanya untuk akun pimpinan dan admin. Personel dan atasan langsung menggunakan aplikasi Android.';
+					'Dashboard hanya untuk akun pimpinan dan admin. Personel dan atasan langsung menggunakan aplikasi Android atau iOS.';
 				return;
 			}
 			await goto(halamanBeranda(), { replaceState: true });

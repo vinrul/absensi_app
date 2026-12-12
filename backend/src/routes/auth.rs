@@ -89,7 +89,7 @@ pub struct LoginRequest {
     pub username: Option<String>,
     pub password: String,
     pub device_id: Option<String>,
-    /// `web` (default) atau `android`.
+    /// `web` (default), `android`, `personel_web`, atau `ios`.
     pub client: Option<KanalLogin>,
 }
 
@@ -246,7 +246,7 @@ pub async fn login(
     }
     if matches!(kanal, KanalLogin::Web) && !akses::boleh_login_dashboard(&roles) {
         return Err(AppError::Forbidden(
-            "Dashboard hanya untuk akun pimpinan dan admin. Personel dan atasan langsung menggunakan aplikasi Android."
+            "Dashboard hanya untuk akun pimpinan dan admin. Personel dan atasan langsung menggunakan aplikasi Android atau iOS."
                 .into(),
         ));
     }

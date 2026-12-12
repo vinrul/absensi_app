@@ -55,7 +55,7 @@ impl JenisAkun {
 
 /// Kanal login yang dikirim klien.
 ///
-/// Akun admin hanya boleh masuk lewat `web`; aplikasi Android dan web personel
+/// Akun admin hanya boleh masuk lewat `web`; aplikasi Android, iOS, dan web personel
 /// hanya menerima akun personel (termasuk pimpinan/atasan).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
@@ -64,6 +64,7 @@ pub enum KanalLogin {
     Web,
     Android,
     PersonelWeb,
+    Ios,
 }
 
 // Peran dashboard. `Pimpinan` (tanpa cakupan) khusus kartu ringkasan + peta;
@@ -352,6 +353,12 @@ pg_enum!(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn kanal_login_ios_dari_json() {
+        let kanal: KanalLogin = serde_json::from_str("\"ios\"").expect("ios harus valid");
+        assert_eq!(kanal, KanalLogin::Ios);
+    }
 
     #[test]
     fn dinas_luar_wajib_checkout_dan_tetap_sekali_sehari() {
