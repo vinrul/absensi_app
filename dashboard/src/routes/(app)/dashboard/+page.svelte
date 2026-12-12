@@ -299,7 +299,7 @@
 						</tr>
 					</thead>
 					<tbody class="divide-y divide-slate-100">
-						{#each absensi as row (row.personel_id + row.tanggal)}
+						{#each absensi as row (row.personel_id + row.tanggal + row.satker_id)}
 							<tr class="hover:bg-slate-50/70">
 								<td class="td">
 									<p class="font-medium text-slate-800">{row.personel_nama}</p>
