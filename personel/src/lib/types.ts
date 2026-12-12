@@ -83,6 +83,20 @@ export interface AbsensiHariIni {
 	pulang: Absensi | null;
 }
 
+export interface KonteksAbsensi {
+	tanggal: string;
+	jam: string;
+	aksi: 'checkin' | 'checkout' | 'selesai';
+	jenis: JenisAbsen | null;
+	status_terkunci: StatusKehadiran | null;
+	catatan: string | null;
+	buka_kantor: string;
+	tutup_kantor: string;
+	ada_jadwal_strong: boolean;
+	ada_jadwal_strong_pagi: boolean;
+	strong_terbuka: boolean;
+}
+
 export interface Geofence {
 	titik_nama: string | null;
 	jarak_m: number | null;

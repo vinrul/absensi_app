@@ -84,7 +84,7 @@
 	onMount(muat);
 </script>
 
-<svelte:head><title>Verifikasi Hasil — Absensi Kinerja</title></svelte:head>
+<svelte:head><title>Verifikasi Hasil — SIAP Bali</title></svelte:head>
 
 <div class="space-y-3">
 	<a href="/hasil" class="btn btn-hantu -ml-2 px-2 py-1"><Icon name="left" size={16} /> Kembali</a>

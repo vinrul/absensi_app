@@ -43,7 +43,7 @@
 	}
 </script>
 
-<svelte:head><title>Masuk — Absensi Kinerja</title></svelte:head>
+<svelte:head><title>Masuk — SIAP Bali</title></svelte:head>
 
 <div class="relative flex min-h-dvh flex-col overflow-hidden">
 	<div
@@ -55,10 +55,10 @@
 	<main class="relative z-10 mx-auto flex w-full max-w-md flex-1 flex-col px-5 py-8">
 		<div class="flex flex-col items-center text-center text-white">
 			<div class="rounded-2xl bg-white p-2 shadow-lg">
-				<img src="/logo-siap-bali.png" alt="Logo SIAP Bali" class="h-16 w-auto" />
+				<img src="/siap_bali_rev.png" alt="Logo SIAP Bali" class="h-16 w-auto" />
 			</div>
-			<h1 class="mt-4 text-2xl font-bold tracking-tight">Absensi Kinerja</h1>
-			<p class="mt-1 text-sm text-brand-100">Personel Polda Bali dan Polres jajaran</p>
+			<h1 class="mt-4 text-2xl font-bold tracking-tight">SIAP Bali</h1>
+			<p class="mt-1 text-sm text-brand-100">Sistem Informasi Absensi Personel Bali</p>
 			<span
 				class="mt-3 rounded-full bg-white/15 px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-brand-50 ring-1 ring-white/20"
 			>

@@ -28,7 +28,7 @@
 	onMount(muat);
 </script>
 
-<svelte:head><title>Detail Output — Absensi Kinerja</title></svelte:head>
+<svelte:head><title>Detail Output — SIAP Bali</title></svelte:head>
 
 <div class="space-y-3">
 	<a href="/output" class="btn btn-hantu -ml-2 px-2 py-1"><Icon name="left" size={16} /> Kembali</a>

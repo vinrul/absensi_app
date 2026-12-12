@@ -67,7 +67,7 @@
 	onMount(muat);
 </script>
 
-<svelte:head><title>Output — Absensi Kinerja</title></svelte:head>
+<svelte:head><title>Output — SIAP Bali</title></svelte:head>
 
 <div class="space-y-3">
 	{#if pesan}<Pesan jenis="sukses" pesan={pesan} />{/if}

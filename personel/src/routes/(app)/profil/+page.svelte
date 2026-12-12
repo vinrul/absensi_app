@@ -174,7 +174,7 @@
 	});
 </script>
 
-<svelte:head><title>Profil &amp; Pengaturan — Absensi Kinerja</title></svelte:head>
+<svelte:head><title>Profil &amp; Pengaturan — SIAP Bali</title></svelte:head>
 
 <div class="space-y-3">
 	<a href="/beranda" class="btn btn-hantu -ml-2 px-2 py-1"><Icon name="left" size={16} /> Kembali</a>

@@ -161,7 +161,7 @@
 	onMount(muat);
 </script>
 
-<svelte:head><title>{modeUbah ? 'Ubah Output' : 'Output Baru'} — Absensi Kinerja</title></svelte:head>
+<svelte:head><title>{modeUbah ? 'Ubah Output' : 'Output Baru'} — SIAP Bali</title></svelte:head>
 
 <div class="space-y-4">
 	<WizardHeader

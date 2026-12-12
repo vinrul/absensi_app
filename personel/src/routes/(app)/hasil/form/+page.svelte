@@ -144,7 +144,7 @@
 	onMount(muat);
 </script>
 
-<svelte:head><title>{modeUbah ? 'Ubah Hasil' : 'Hasil Baru'} — Absensi Kinerja</title></svelte:head>
+<svelte:head><title>{modeUbah ? 'Ubah Hasil' : 'Hasil Baru'} — SIAP Bali</title></svelte:head>
 
 <div class="space-y-4">
 	<WizardHeader

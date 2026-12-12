@@ -35,7 +35,7 @@
 	onMount(muat);
 </script>
 
-<svelte:head><title>Detail Rencana — Absensi Kinerja</title></svelte:head>
+<svelte:head><title>Detail Rencana — SIAP Bali</title></svelte:head>
 
 <div class="space-y-3">
 	<a href="/rencana" class="btn btn-hantu -ml-2 px-2 py-1">

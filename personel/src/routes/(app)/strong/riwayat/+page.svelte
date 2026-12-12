@@ -65,7 +65,7 @@
 	});
 </script>
 
-<svelte:head><title>Riwayat Strong Point — Absensi & Strong Point</title></svelte:head>
+<svelte:head><title>Riwayat Strong Point — SIAP Bali</title></svelte:head>
 
 <div class="space-y-3">
 	<a href="/strong" class="btn btn-hantu -ml-2 px-2 py-1"><Icon name="left" size={16} /> Kembali</a>

@@ -58,7 +58,7 @@
 	});
 </script>
 
-<svelte:head><title>Riwayat Absensi — Absensi Kinerja</title></svelte:head>
+<svelte:head><title>Riwayat Absensi — SIAP Bali</title></svelte:head>
 
 <div class="space-y-3">
 	<a href="/absensi" class="btn btn-hantu -ml-2 px-2 py-1">

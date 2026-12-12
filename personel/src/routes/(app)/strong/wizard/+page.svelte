@@ -226,7 +226,7 @@
 	});
 </script>
 
-<svelte:head><title>Wizard Strong Point — Absensi Kinerja</title></svelte:head>
+<svelte:head><title>Wizard Strong Point — SIAP Bali</title></svelte:head>
 
 <div class="space-y-4">
 	<WizardHeader

@@ -157,8 +157,8 @@ memperoleh akses pengelolaan titik apel.
   dapat mencetak kartu QR per titik atau massal. QR dinas berisi `SIAPBALI:TITIK:<kode>`;
   QR apel berisi `SIAPBALI:APEL:<kode>` (kode 12 karakter stabil dari UUID), dicetak 4 kartu
   per A4. Aplikasi Android memakai urutan **scan QR → ambil lokasi GPS → selfie → kirim**,
-  sedangkan aplikasi web personel memakai **validasi lokasi GPS → scan QR → selfie → kirim**;
-  keduanya untuk absensi **Dinas Kantor** (check-in dan check-out). QR titik dinas harus cocok
+  sedangkan aplikasi web personel memakai **pilih status → scan QR → validasi lokasi GPS →
+  selfie → kirim**; keduanya untuk absensi **Dinas Kantor** (check-in dan check-out). QR titik dinas harus cocok
   dengan titik dinas terdekat; QR titik apel hanya diterima untuk **check-in** dan memakai radius
   titik apel. Check-out wajib di titik dinas (QR apel ditolak 422). Absensi apel tetap berstatus
   Dinas Kantor dengan penanda `via_apel`, dan rekap menampilkan **DK-Apel**. Status lain dan strong

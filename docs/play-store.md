@@ -140,8 +140,10 @@ dan pita yang menyerupai atribut instansi. Aset dipisahkan:
 
 - **Materi Play Store** (ikon dan feature graphic) memakai `siap_bali_rev.png`: logo tanpa lambang
   instansi, dengan teks "Parame".
-- **Aplikasi Android, dashboard, dan web personel** tetap memakai logo netral pin + centang
+- **Aplikasi Android dan dashboard** tetap memakai logo netral pin + centang
   (`logo-siap-bali.png`) dan istilah **Personel**; aset ini tidak diunggah ke listing.
+- **Web personel** memakai `siap_bali_rev.png` di halaman login dan header aplikasi, dengan
+  judul **SIAP Bali**; aset ini tidak diunggah ke listing.
 - Feature graphic dan keempat screenshot dibuat ulang dengan data seed netral
   (nama satker "Satuan Pusat" / "Direktorat Reserse", tanpa nama instansi).
 - Aplikasi tetap tidak mengklaim afiliasi pemerintah; jawaban **Government apps** tetap **No**.

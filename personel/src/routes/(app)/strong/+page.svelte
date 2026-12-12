@@ -89,7 +89,7 @@
 	});
 </script>
 
-<svelte:head><title>Strong Point — Absensi & Strong Point</title></svelte:head>
+<svelte:head><title>Strong Point — SIAP Bali</title></svelte:head>
 
 <div class="space-y-3">
 	{#if pesan}<Pesan jenis="sukses" pesan={pesan} />{/if}

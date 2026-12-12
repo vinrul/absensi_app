@@ -423,20 +423,21 @@ Catatan penting:
   **Belum** pada kolom **Foto Wajah**. Disimpan di `personel_foto_wajah` dan disiapkan untuk
   pencocokan wajah (face classification) tahap berikutnya.
 - **Aplikasi web personel & atasan** (`personel/`): SPA mobile-first dengan bottom navigation
-  **Beranda, Absensi, Strong**. Mencakup absensi GPS + scan QR titik dinas/apel (kamera belakang,
-  fallback jsQR, input kode manual) + peta OSM, status kehadiran, dokumentasi foto/selfie,
-  antrean offline di browser, daftar sesi strong point hari ini + wizard (marker hijau,
-  koordinat, akurasi, reverse-geocode), serta profil (foto, edit, ganti password dengan tombol
-  mata). Halaman kinerja lama tidak dijangkau navigasi.
+  **Beranda, Absensi, Strong**. Mencakup absensi dengan alur **status → scan QR titik
+  dinas/apel → lokasi GPS → selfie → kirim** (kamera belakang, fallback jsQR, input kode
+  manual) + peta OSM, antrean offline di browser, daftar sesi strong point hari ini + wizard
+  (marker hijau, koordinat, akurasi, reverse-geocode), serta profil (foto, edit, ganti password
+  dengan tombol mata). Halaman kinerja lama tidak dijangkau navigasi.
 - **Dashboard baru**: filter tanggal + satker, kartu total/hadir/belum absen/telat/sesi strong
   point/cuti-izin-sakit, tabel strong point dan absensi hari itu. Sidebar: Dashboard, Master Data,
   Absensi, Strong Point (Jadwal/Rekap/Penempatan/Titik), Akun Admin.
 - **Kalender hari libur**: libur nasional/cuti bersama dan libur khusus satker; tanggal libur
   otomatis dikeluarkan dari perhitungan absensi harian.
 - **Branding**: logo **SIAP Bali** di login (terpusat), sidebar, kop laporan/PDF, aplikasi Android,
-  favicon web, dan ikon launcher, dengan nama aplikasi Android **SIAP Bali**. Judul **SIAP Bali**
-  memakai subjudul **Sistem Informasi Absensi Personel Bali** di login Android dan dashboard.
-  Password pada login Android dapat ditampilkan/disembunyikan lewat ikon mata.
+  favicon web, dan ikon launcher, dengan nama aplikasi Android **SIAP Bali**. Web personel memakai
+  `personel/static/siap_bali_rev.png` di login/wizard/header dan judul halaman **SIAP Bali**.
+  Judul **SIAP Bali** memakai subjudul **Sistem Informasi Absensi Personel Bali** di login Android
+  dan dashboard. Password pada login Android dapat ditampilkan/disembunyikan lewat ikon mata.
 - **Pembaruan Android**: saat aplikasi dibuka, Play In-App Updates (mode **IMMEDIATE**) memeriksa
   versi terbaru; bila ada, Play Store langsung menampilkan layar pembaruan dan aplikasi dimulai
   ulang. Hanya berlaku untuk instalasi dari Play Store, bukan APK sideload/debug.

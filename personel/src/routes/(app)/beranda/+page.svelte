@@ -116,7 +116,7 @@
 	onMount(muat);
 </script>
 
-<svelte:head><title>Beranda — Absensi & Strong Point</title></svelte:head>
+<svelte:head><title>Beranda — SIAP Bali</title></svelte:head>
 
 <div class="space-y-3">
 	{#if pesan}<Pesan jenis="sukses" pesan={pesan} />{/if}
