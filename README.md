@@ -423,8 +423,9 @@ Catatan penting:
   **Belum** pada kolom **Foto Wajah**. Disimpan di `personel_foto_wajah` dan disiapkan untuk
   pencocokan wajah (face classification) tahap berikutnya.
 - **Aplikasi web personel & atasan** (`personel/`): SPA mobile-first dengan bottom navigation
-  **Beranda, Absensi, Strong**. Mencakup absensi GPS + peta OSM, status kehadiran, dokumentasi
-  foto, antrean offline di browser, daftar sesi strong point hari ini + wizard (marker hijau,
+  **Beranda, Absensi, Strong**. Mencakup absensi GPS + scan QR titik dinas/apel (kamera belakang,
+  fallback jsQR, input kode manual) + peta OSM, status kehadiran, dokumentasi foto/selfie,
+  antrean offline di browser, daftar sesi strong point hari ini + wizard (marker hijau,
   koordinat, akurasi, reverse-geocode), serta profil (foto, edit, ganti password dengan tombol
   mata). Halaman kinerja lama tidak dijangkau navigasi.
 - **Dashboard baru**: filter tanggal + satker, kartu total/hadir/belum absen/telat/sesi strong

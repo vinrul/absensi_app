@@ -99,6 +99,17 @@ export interface TitikDinas {
 	radius_m: number;
 	jarak_m: number | null;
 	is_active: boolean;
+	kode?: string;
+}
+
+export interface TitikApel {
+	id: string;
+	kode: string;
+	nama: string;
+	latitude: number;
+	longitude: number;
+	radius_m: number;
+	is_active: boolean;
 }
 
 export interface TitikTerdekatResponse {
@@ -124,6 +135,8 @@ export interface AbsensiRequest {
 	is_offline: boolean;
 	device_id: string | null;
 	foto_base64: string | null;
+	kode_titik?: string | null;
+	kode_apel?: string | null;
 }
 
 export interface AbsensiAntrean extends AbsensiRequest {

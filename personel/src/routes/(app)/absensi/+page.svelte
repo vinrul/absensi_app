@@ -4,13 +4,15 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Peta from '#lib/components/Peta.svelte';
 	import Pesan from '#lib/components/Pesan.svelte';
+	import PemindaiQr from '#lib/components/PemindaiQr.svelte';
 	import {
 		LABEL_STATUS_KEHADIRAN,
 		meter,
 		warnaStatus
 	} from '#lib/format';
-	import { ambilLokasi, fotoKeBase64, type Posisi } from '#lib/lokasi';
+	import { ambilLokasi, fotoKeBase64, jarakMeter, type Posisi } from '#lib/lokasi';
 	import { bacaAntreanAbsensi, sinkronkanAntrean, tambahAntreanAbsensi } from '#lib/offline';
+	import { susunKodeQr, uraiKodeQr, type JenisKodeQr, type KodeQr } from '#lib/qr';
 	import { session } from '#lib/stores/session.svelte';
 	import type {
 		Absensi,
@@ -20,6 +22,7 @@
 		AbsensiResponse,
 		JenisAbsen,
 		StatusKehadiran,
+		TitikApel,
 		TitikDinas,
 		TitikTerdekatResponse
 	} from '#lib/types';
@@ -35,7 +38,7 @@
 		{ nilai: 'tanpa_keterangan', label: 'Tanpa Keterangan', ikon: 'alert' }
 	];
 
-	let tahap = $state<'awal' | 'lokasi' | 'status'>('awal');
+	let tahap = $state<'awal' | 'lokasi' | 'scan' | 'status'>('awal');
 	let jenis = $state<JenisAbsen>('masuk');
 	let statusPilihan = $state<StatusKehadiran | null>(null);
 	let posisi = $state<Posisi | null>(null);
@@ -55,8 +58,17 @@
 	let antrean = $state<AbsensiAntrean[]>([]);
 	let riwayat = $state<Absensi[]>([]);
 	let permintaanTersimpan = $state<AbsensiRequest | null>(null);
+	let kodeTitik = $state<string | null>(null);
+	let kodeApel = $state<string | null>(null);
+	let titikApel = $state<TitikApel | null>(null);
+	let apelKodeOffline = $state(false);
+	let memuatApel = $state(false);
+	let pindaiTerbuka = $state(false);
+	let galatQr = $state<string | null>(null);
+	let kodeManual = $state('');
+	let jenisKodeManual = $state<JenisKodeQr>('titik');
+	let permintaanApel = 0;
 
-	const dalamRadius = $derived(titik?.terdekat.dalam_radius === true);
 	const titikTerdekat = $derived(
 		(titik?.titik ?? []).reduce<TitikDinas | null>(
 			(terkecil, item) =>
@@ -66,15 +78,69 @@
 			null
 		)
 	);
+	const jarakApel = $derived(
+		posisi && titikApel
+			? jarakMeter(posisi.latitude, posisi.longitude, titikApel.latitude, titikApel.longitude)
+			: null
+	);
+	const apelDalamRadius = $derived(
+		jarakApel !== null && titikApel !== null && jarakApel <= titikApel.radius_m
+	);
+	const dalamRadiusTitik = $derived(titik?.terdekat.dalam_radius === true);
+	const dalamRadius = $derived(
+		kodeApel !== null ? apelKodeOffline || apelDalamRadius : dalamRadiusTitik
+	);
+	const radiusTerverifikasi = $derived(
+		statusPilihan === 'dinas_kantor' && kodeApel !== null
+			? apelKodeOffline || apelDalamRadius
+			: dalamRadiusTitik
+	);
+	const kodeQr = $derived(kodeApel ?? kodeTitik);
+	const jenisQr = $derived<JenisKodeQr | null>(
+		kodeApel !== null ? 'apel' : kodeTitik !== null ? 'titik' : null
+	);
+	const titikQr = $derived(
+		kodeTitik === null
+			? null
+			: ((titik?.titik ?? []).find((item) => item.kode === kodeTitik) ?? null)
+	);
+	const qrValid = $derived(
+		jenisQr === 'apel'
+			? titikApel !== null || apelKodeOffline
+			: jenisQr === 'titik'
+				? titikTerdekat === null ||
+					!titikTerdekat.kode ||
+					titikTerdekat.kode === kodeTitik
+				: false
+	);
+	const titikAktif = $derived<TitikDinas | null>(
+		titikApel
+			? {
+					id: titikApel.id,
+					nama: titikApel.nama,
+					jenis: 'kantor',
+					latitude: titikApel.latitude,
+					longitude: titikApel.longitude,
+					radius_m: titikApel.radius_m,
+					jarak_m: jarakApel,
+					is_active: titikApel.is_active,
+					kode: titikApel.kode
+				}
+			: titikTerdekat
+	);
 	const butuhRadius = $derived(
 		statusPilihan === 'dinas_kantor' || statusPilihan === 'piket'
+	);
+	const perluQr = $derived(
+		statusPilihan === 'dinas_kantor' && !offline && !statusServerOffline
 	);
 	const wajibSelfie = $derived(
 		statusPilihan !== null && !['cuti', 'izin', 'sakit'].includes(statusPilihan)
 	);
 	const bolehKirim = $derived(
 		statusPilihan !== null &&
-			!(butuhRadius && !dalamRadius && !offline && !statusServerOffline) &&
+			!(butuhRadius && !radiusTerverifikasi && !offline && !statusServerOffline) &&
+			(!perluQr || qrValid) &&
 			(!wajibSelfie || fotoBase64 !== null)
 	);
 
@@ -120,6 +186,7 @@
 		galat = null;
 		gagalOnline = false;
 		offline = statusServerOffline;
+		bersihkanQr();
 		tahap = 'lokasi';
 		await muatAwal();
 		if (!posisi) await perbaruiLokasi();
@@ -131,13 +198,140 @@
 		statusPilihan = dalamRadius ? 'dinas_kantor' : null;
 		offline = statusServerOffline;
 		galat = null;
-		tahap = 'status';
+		galatQr = null;
+		if (jenisDipilih === 'pulang' && kodeApel !== null) {
+			permintaanApel += 1;
+			kodeApel = null;
+			titikApel = null;
+			apelKodeOffline = false;
+			galatQr = 'QR titik apel hanya untuk check-in. Pindai QR titik dinas untuk check-out.';
+		}
+		tahap = statusServerOffline ? 'status' : 'scan';
 	}
 
 	function kembali() {
 		galat = null;
 		if (tahap === 'status') tahap = 'lokasi';
+		else if (tahap === 'scan') tahap = statusPilihan !== null ? 'status' : 'lokasi';
 		else tahap = 'awal';
+	}
+
+	function bersihkanQr() {
+		permintaanApel += 1;
+		kodeTitik = null;
+		kodeApel = null;
+		titikApel = null;
+		apelKodeOffline = false;
+		memuatApel = false;
+		galatQr = null;
+		kodeManual = '';
+		jenisKodeManual = 'titik';
+		pindaiTerbuka = false;
+	}
+
+	function bukaPindai() {
+		galatQr = null;
+		pindaiTerbuka = true;
+	}
+
+	function tutupPindai() {
+		pindaiTerbuka = false;
+	}
+
+	async function terapkanQr(hasil: KodeQr) {
+		pindaiTerbuka = false;
+		permintaanApel += 1;
+		const token = permintaanApel;
+		kodeTitik = null;
+		kodeApel = null;
+		titikApel = null;
+		apelKodeOffline = false;
+		memuatApel = false;
+		galatQr = null;
+
+		if (hasil.jenis === 'apel' && jenis === 'pulang') {
+			galatQr = 'QR titik apel hanya untuk check-in. Check-out dilakukan di titik dinas.';
+			return;
+		}
+
+		if (hasil.jenis === 'titik') {
+			kodeTitik = hasil.kode;
+			const terdekat = titikTerdekat;
+			if (terdekat?.kode && terdekat.kode !== hasil.kode) {
+				kodeTitik = null;
+				galatQr = `QR bukan untuk titik dinas terdekat (${terdekat.nama}). Pindai QR yang terpasang di titik ini.`;
+				return;
+			}
+			pesan = 'QR titik dinas terbaca.';
+			return;
+		}
+
+		kodeApel = hasil.kode;
+		memuatApel = true;
+		try {
+			const apel = await api<TitikApel>(`/titik-apel/kode/${hasil.kode}`);
+			if (token !== permintaanApel) return;
+			titikApel = apel;
+			pesan = `QR titik apel ${apel.nama} terbaca.`;
+		} catch (err) {
+			if (token !== permintaanApel) return;
+			if (err instanceof ApiError && err.status === 0) {
+				apelKodeOffline = true;
+				pesan = 'QR titik apel terbaca. Titik akan divalidasi server saat terhubung.';
+			} else {
+				kodeApel = null;
+				galatQr =
+					err instanceof ApiError
+						? err.message
+						: 'QR titik apel tidak dapat diverifikasi. Coba lagi.';
+			}
+		} finally {
+			if (token === permintaanApel) memuatApel = false;
+		}
+	}
+
+	function prosesIsiQr(isi: string) {
+		pindaiTerbuka = false;
+		const hasil = uraiKodeQr(isi);
+		if (!hasil) {
+			kodeTitik = null;
+			kodeApel = null;
+			titikApel = null;
+			apelKodeOffline = false;
+			galatQr = 'QR tidak dikenali. Pindai QR resmi titik dinas atau titik apel SIAP Bali.';
+			return;
+		}
+		void terapkanQr(hasil);
+	}
+
+	function terapkanKodeManual() {
+		const hasil = susunKodeQr(jenisKodeManual, kodeManual);
+		if (!hasil) {
+			galatQr = 'Kode QR harus 12 karakter heksadesimal (0-9, A-F).';
+			return;
+		}
+		void terapkanQr(hasil);
+	}
+
+	function lanjutScan() {
+		statusPilihan = dalamRadius ? 'dinas_kantor' : null;
+		galat = null;
+		tahap = 'status';
+	}
+
+	function lewatiScan() {
+		statusPilihan = null;
+		galat = null;
+		galatQr = null;
+		tahap = 'status';
+	}
+
+	function pilihStatus(nilai: StatusKehadiran) {
+		statusPilihan = nilai;
+		galat = null;
+		if (nilai === 'dinas_kantor' && !offline && !statusServerOffline && !qrValid) {
+			tahap = 'scan';
+		}
 	}
 
 	async function pilihFoto(event: Event) {
@@ -184,7 +378,9 @@
 			is_mock_suspect: false,
 			is_offline: offline,
 			device_id: 'web-personel',
-			foto_base64: fotoBase64
+			foto_base64: fotoBase64,
+			kode_titik: statusPilihan === 'dinas_kantor' ? kodeTitik : null,
+			kode_apel: statusPilihan === 'dinas_kantor' ? kodeApel : null
 		};
 	}
 
@@ -205,6 +401,7 @@
 			memproses = false;
 			pesan = 'Absensi disimpan di perangkat dan dapat dikirim saat sinyal tersedia.';
 			hapusFoto();
+			bersihkanQr();
 			tahap = 'awal';
 			return;
 		}
@@ -222,6 +419,7 @@
 				hasil.geofence.jarak_m !== null ? ` (${meter(hasil.geofence.jarak_m)} dari titik dinas)` : ''
 			}.`;
 			hapusFoto();
+			bersihkanQr();
 			tahap = 'awal';
 			await muatAwal();
 		} catch (err) {
@@ -365,7 +563,7 @@
 				latitude={posisi?.latitude ?? null}
 				longitude={posisi?.longitude ?? null}
 				akurasi={posisi?.akurasi ?? null}
-				titik={titikTerdekat}
+				titik={titikAktif}
 				warna="hijau"
 				tinggi="h-60"
 			/>
@@ -391,12 +589,20 @@
 					<dd>{posisi?.akurasi ? `± ${Math.round(posisi.akurasi)} m` : '-'}</dd>
 				</div>
 				<div class="baris-info">
-					<dt>Jarak ke Titik Dinas</dt>
-					<dd>{titik?.terdekat.jarak_m !== null && titik ? meter(titik.terdekat.jarak_m) : 'Menghitung…'}</dd>
+					<dt>{titikApel ? 'Jarak ke Titik Apel' : 'Jarak ke Titik Dinas'}</dt>
+					<dd>
+						{titikApel
+							? jarakApel !== null
+								? meter(jarakApel)
+								: '-'
+							: titik?.terdekat.jarak_m !== null && titik
+								? meter(titik.terdekat.jarak_m)
+								: 'Menghitung…'}
+					</dd>
 				</div>
 				<div class="baris-info">
-					<dt>Titik Dinas</dt>
-					<dd>{titikTerdekat?.nama ?? titik?.terdekat.titik_nama ?? '-'}</dd>
+					<dt>{titikApel ? 'Titik Apel' : 'Titik Dinas'}</dt>
+					<dd>{titikAktif?.nama ?? titik?.terdekat.titik_nama ?? '-'}</dd>
 				</div>
 			</dl>
 
@@ -442,11 +648,12 @@
 						? 'text-amber-800'
 						: 'text-rose-800'}">
 					{#if dalamRadius}
-						Anda berada dalam radius {titik?.terdekat.radius_m ?? 20} meter dari titik dinas.
+						Anda berada dalam radius {titikApel?.radius_m ?? titik?.terdekat.radius_m ?? 20} meter dari
+						{titikApel ? 'titik apel' : 'titik dinas'}.
 					{:else if statusServerOffline}
 						Titik dinas belum dapat diverifikasi karena server tidak terjangkau. Absensi akan disimpan offline dan diverifikasi saat sinkronisasi.
 					{:else}
-						Anda berada di luar radius titik dinas. Status Dinas Kantor/Piket tidak dapat dipilih.
+						Anda berada di luar radius titik dinas/apel. Status Dinas Kantor/Piket tidak dapat dipilih.
 					{/if}
 				</p>
 			</div>
@@ -478,6 +685,137 @@
 		{:else}
 			<Pesan jenis="info" pesan="Ambil lokasi terlebih dahulu untuk melanjutkan absensi." />
 		{/if}
+	{:else if tahap === 'scan'}
+		<button type="button" class="btn btn-hantu -ml-2 px-2 py-1" onclick={kembali}>
+			<Icon name="left" size={16} /> Kembali
+		</button>
+
+		<div>
+			<h1 class="text-xl font-bold tracking-tight text-ink-900">
+				Scan QR {jenis === 'masuk' ? 'Check-in' : 'Check-out'}
+			</h1>
+			<p class="text-xs text-ink-500">
+				Dinas Kantor wajib memindai QR titik dinas atau titik apel sebelum selfie.
+			</p>
+		</div>
+
+		<div class="kartu space-y-3 p-4">
+			<div class="flex items-start justify-between gap-3">
+				<div>
+					<p class="judul-bagian">QR Terbaca</p>
+					<p class="teks-kecil">
+						{#if memuatApel}
+							Memverifikasi QR titik apel…
+						{:else if kodeQr}
+							{jenisQr === 'apel' ? 'Titik Apel' : 'Titik Dinas'} · {kodeQr}
+						{:else}
+							Belum ada QR yang dipindai
+						{/if}
+					</p>
+				</div>
+				{#if qrValid}
+					<span class="chip bg-emerald-100 text-emerald-700">Terbaca</span>
+				{/if}
+			</div>
+
+			{#if titikApel}
+				<dl>
+					<div class="baris-info">
+						<dt>Titik Apel</dt>
+						<dd>{titikApel.nama}</dd>
+					</div>
+					<div class="baris-info">
+						<dt>Jarak / Radius</dt>
+						<dd>{jarakApel !== null ? meter(jarakApel) : '-'} / {titikApel.radius_m} m</dd>
+					</div>
+				</dl>
+				{#if posisi && !apelDalamRadius}
+					<Pesan
+						jenis="galat"
+						pesan={`Anda berada di luar radius titik apel (${titikApel.radius_m} m). Absensi Dinas Kantor via apel tidak dapat dikirim dari lokasi ini.`}
+					/>
+				{/if}
+			{:else if titikQr}
+				<dl>
+					<div class="baris-info">
+						<dt>Titik Dinas</dt>
+						<dd>{titikQr.nama}</dd>
+					</div>
+					<div class="baris-info">
+						<dt>Jarak</dt>
+						<dd>{meter(titikQr.jarak_m)}</dd>
+					</div>
+				</dl>
+			{/if}
+
+			{#if galatQr}
+				<Pesan jenis="galat" pesan={galatQr} />
+			{/if}
+
+			<button
+				type="button"
+				class="btn btn-utama w-full py-3"
+				onclick={bukaPindai}
+				disabled={memuatApel}
+			>
+				<Icon name="scan" size={18} />
+				{kodeQr ? 'Scan Ulang' : 'Buka Kamera Scan'}
+			</button>
+
+			<details class="rounded-xl bg-ink-50 p-3">
+				<summary class="cursor-pointer text-xs font-bold text-ink-700">Masukkan kode manual</summary>
+				<div class="mt-3 space-y-2">
+					<div class="grid grid-cols-2 gap-2">
+						<button
+							type="button"
+							class="btn px-2 py-1.5 text-xs {jenisKodeManual === 'titik'
+								? 'bg-brand-600 text-white'
+								: 'bg-white text-ink-700 ring-1 ring-ink-200'}"
+							onclick={() => (jenisKodeManual = 'titik')}
+						>
+							Titik Dinas
+						</button>
+						<button
+							type="button"
+							class="btn px-2 py-1.5 text-xs {jenisKodeManual === 'apel'
+								? 'bg-brand-600 text-white'
+								: 'bg-white text-ink-700 ring-1 ring-ink-200'}"
+							onclick={() => (jenisKodeManual = 'apel')}
+						>
+							Titik Apel
+						</button>
+					</div>
+					<input
+						class="input font-mono uppercase"
+						maxlength="12"
+						placeholder="12 karakter, mis. A1B2C3D4E5F6"
+						bind:value={kodeManual}
+					/>
+					<button
+						type="button"
+						class="btn btn-kedua w-full"
+						onclick={terapkanKodeManual}
+						disabled={memuatApel}
+					>
+						Gunakan Kode
+					</button>
+				</div>
+			</details>
+
+			{#if qrValid && !memuatApel}
+				<button type="button" class="btn btn-utama w-full py-3" onclick={lanjutScan}>
+					<Icon name="right" size={17} /> Lanjut
+				</button>
+			{/if}
+			<button
+				type="button"
+				class="btn btn-kedua w-full"
+				onclick={lewatiScan}
+				disabled={memuatApel}
+			>
+				Pilih Status Lain Tanpa QR
+			</button>
+		</div>
 	{:else}
 		<button type="button" class="btn btn-hantu -ml-2 px-2 py-1" onclick={kembali}>
 			<Icon name="left" size={16} /> Kembali
@@ -498,7 +836,7 @@
 					opsi.nilai
 						? 'border-brand-500 bg-brand-50 ring-2 ring-brand-500/20'
 						: 'border-ink-200 bg-white hover:border-brand-300'}"
-					onclick={() => (statusPilihan = opsi.nilai)}
+					onclick={() => pilihStatus(opsi.nilai)}
 				>
 					<span class="flex size-8 items-center justify-center rounded-lg bg-ink-50 text-ink-600">
 						<Icon name={opsi.ikon} size={16} />
@@ -511,10 +849,50 @@
 			{/each}
 		</div>
 
-		{#if butuhRadius && !dalamRadius && !offline && !statusServerOffline}
+		{#if statusPilihan === 'dinas_kantor' && !offline && !statusServerOffline}
+			<div class="kartu p-4">
+				<div class="flex items-center justify-between gap-3">
+					<div class="flex items-center gap-3">
+						<span class="flex size-9 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+							<Icon name="qr" size={18} />
+						</span>
+						<div>
+							<p class="text-sm font-bold text-ink-800">
+								{jenisQr === 'apel'
+									? 'QR Titik Apel'
+									: jenisQr === 'titik'
+										? 'QR Titik Dinas'
+										: 'Scan QR Dinas Kantor'}
+							</p>
+							<p class="text-xs text-ink-500">
+								{#if kodeQr}
+									{kodeQr} · {titikApel?.nama ?? titikQr?.nama ?? 'terbaca'}
+								{:else}
+									Dinas Kantor memerlukan QR titik dinas atau titik apel.
+								{/if}
+							</p>
+						</div>
+					</div>
+					<button
+						type="button"
+						class="btn btn-kedua px-3 py-1.5 text-xs"
+						onclick={() => (tahap = 'scan')}
+					>
+						{kodeQr ? 'Ganti' : 'Scan'}
+					</button>
+				</div>
+				{#if perluQr && !qrValid}
+					<p class="mt-2 text-xs font-semibold text-rose-700">
+						Scan QR terlebih dahulu untuk melanjutkan Dinas Kantor.
+					</p>
+				{/if}
+			</div>
+		{/if}
+
+		{#if butuhRadius && !radiusTerverifikasi && !offline && !statusServerOffline}
 			<Pesan
 				jenis="galat"
-				pesan="Status Dinas Kantor/Piket membutuhkan lokasi di dalam radius titik dinas. Pilih status lain atau perbarui lokasi."
+				pesan="Status Dinas Kantor/Piket membutuhkan lokasi di dalam radius titik dinas/apel. Pindai QR apel bila berada di titik apel, pilih status lain, atau perbarui lokasi."
 			/>
 		{/if}
 
@@ -588,5 +966,9 @@
 				Simpan Secara Offline
 			</button>
 		{/if}
+	{/if}
+
+	{#if pindaiTerbuka}
+		<PemindaiQr onhasil={prosesIsiQr} ontutup={tutupPindai} />
 	{/if}
 </div>

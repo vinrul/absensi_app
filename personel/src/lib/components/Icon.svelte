@@ -40,7 +40,9 @@
 		menu: 'M3 6h18M3 12h18M3 18h18',
 		chart: 'M3 3v18h18M7 15l4-4 3 3 5-6',
 		lock: 'M5 11h14v10H5V11ZM8 11V7a4 4 0 0 1 8 0v4',
-		calendar: 'M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z'
+		calendar: 'M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z',
+		qr: 'M3 3h7v7H3V3ZM14 3h7v7h-7V3ZM3 14h7v7H3v-7ZM14 14h3v3h-3v-3ZM21 14v3M18 21h3M21 18v3',
+		scan: 'M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M3 12h18'
 	};
 
 	const d = $derived(paths[name] ?? paths.info);

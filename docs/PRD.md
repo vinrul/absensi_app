@@ -156,18 +156,22 @@ memperoleh akses pengelolaan titik apel.
 - **Kartu QR titik dinas & titik apel (Dinas Kantor):** halaman **Titik Dinas** dan **Titik Apel**
   dapat mencetak kartu QR per titik atau massal. QR dinas berisi `SIAPBALI:TITIK:<kode>`;
   QR apel berisi `SIAPBALI:APEL:<kode>` (kode 12 karakter stabil dari UUID), dicetak 4 kartu
-  per A4. Aplikasi Android memakai urutan **scan QR → ambil lokasi GPS → selfie → kirim** untuk
-  absensi **Dinas Kantor** (check-in dan check-out). QR titik dinas harus cocok dengan titik
-  dinas terdekat; QR titik apel hanya diterima untuk **check-in** dan memakai radius titik apel.
-  Check-out wajib di titik dinas (QR apel ditolak 422). Absensi apel tetap berstatus Dinas
-  Kantor dengan penanda `via_apel`, dan rekap menampilkan **DK-Apel**. Status lain dan strong
+  per A4. Aplikasi Android memakai urutan **scan QR → ambil lokasi GPS → selfie → kirim**,
+  sedangkan aplikasi web personel memakai **validasi lokasi GPS → scan QR → selfie → kirim**;
+  keduanya untuk absensi **Dinas Kantor** (check-in dan check-out). QR titik dinas harus cocok
+  dengan titik dinas terdekat; QR titik apel hanya diterima untuk **check-in** dan memakai radius
+  titik apel. Check-out wajib di titik dinas (QR apel ditolak 422). Absensi apel tetap berstatus
+  Dinas Kantor dengan penanda `via_apel`, dan rekap menampilkan **DK-Apel**. Status lain dan strong
   point tidak memakai QR. Server memvalidasi kode bila dikirim; absensi offline dan klien lama
-  tanpa kode tetap diterima. Validasi lokasi GPS tetap menjadi penentu.
+  tanpa kode tetap diterima. Validasi lokasi GPS tetap menjadi penentu. Web personel memakai
+  `BarcodeDetector` bila tersedia (Chrome/Edge) dengan fallback `jsqr`, plus input kode manual
+  12 karakter.
 - Satu absen masuk dan satu absen pulang per personel per hari.
 - **Selfie wajib untuk status presensi** (dinas kantor, dinas luar, piket/shift, operasi/pam, PH).
   Android mendeteksi wajah dengan MediaPipe di perangkat, memotong area wajah, lalu memperkecil
-  foto (maks. 640 px, JPEG) sebelum mengirim base64. Server menolak HTTP 422 bila foto tidak
-  dilampirkan. Cuti/izin/sakit tidak memerlukan selfie.
+  foto (maks. 640 px, JPEG) sebelum mengirim base64. Web personel memakai kamera browser
+  (`capture="user"`, fallback file) dan memperkecil foto maks. 1280 px sebelum base64. Server
+  menolak HTTP 422 bila foto tidak dilampirkan. Cuti/izin/sakit tidak memerlukan selfie.
 - Deteksi wajah hanya membuktikan ada wajah pada foto, bukan bahwa wajah itu milik pemilik akun.
   Verifikasi identitas (pencocokan dengan selfie acuan) direncanakan sebagai tahap berikutnya;
   lihat `docs/selfie.md`.
