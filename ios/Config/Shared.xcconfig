@@ -1,0 +1,5 @@
+// Konfigurasi API dipisah menjadi scheme/host/path agar URL penuh
+// tidak ditulis di xcconfig (karakter // dibaca sebagai komentar).
+API_SCHEME = https
+API_HOST = absensi.jagradewata.id
+API_PATH = /api/v1

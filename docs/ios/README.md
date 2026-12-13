@@ -1,7 +1,12 @@
 # Handoff — Aplikasi iOS SIAP Bali (SwiftUI)
 
-> **Status:** rencana. Belum ada kode/project iOS di repo. Dokumen ini adalah sumber
-> kebenaran untuk agent yang mengerjakan aplikasi iOS di MacBook Air.
+> **Status:** Tahap 5 selesai (13 Desember 2026): alur absensi lengkap
+> (status → QR → lokasi/radius → selfie → kirim), QR titik/apel, Strong Point,
+> antrean offline dengan hapus per item, profil (ubah data/foto/password/logout),
+> serta riwayat absensi + strong point. 79 unit test lulus. Uji kamera/QR/GPS di
+> iPhone fisik dan TestFlight belum dilakukan pada sesi ini.
+> Dokumen ini adalah sumber kebenaran untuk agent yang mengerjakan aplikasi iOS di
+> MacBook Air.
 >
 > **Baca juga:** [`../../AGENTS.md`](../../AGENTS.md), [`../HANDOFF.md`](../HANDOFF.md),
 > [`../PRD.md`](../PRD.md), [`../CHECKLIST.md`](../CHECKLIST.md), [`../selfie.md`](../selfie.md),
@@ -38,7 +43,7 @@ SIAP Bali adalah aplikasi absensi dan strong point personel Polda Bali.
 | `dashboard/` | Dashboard admin & pimpinan | SvelteKit SPA |
 | `personel/` | Web personel & atasan | SvelteKit SPA, Tailwind, Leaflet |
 | `android/` | Aplikasi personel | Kotlin, Jetpack Compose |
-| `ios/` | **Aplikasi iOS (akan dibuat)** | Swift, SwiftUI |
+| `ios/` | **Aplikasi iOS (Tahap 5: absensi, Strong Point, profil, riwayat)** | Swift, SwiftUI, XcodeGen |
 
 Backend produksi: `https://absensi.jagradewata.id/api/v1/`.
 
@@ -51,7 +56,26 @@ Backend produksi: `https://absensi.jagradewata.id/api/v1/`.
   kirim), strong point, antrean offline, branding SIAP Bali.
 - **Backend** sudah menyediakan seluruh endpoint yang dibutuhkan Android/web,
   termasuk kanal login `client=ios` untuk aplikasi iOS.
-- **iOS** belum dimulai: belum ada `ios/`, belum ada Xcode project.
+- **iOS** sudah mencapai Tahap 5: login `client=ios`, `device_id=ios-<UUID>` stabil,
+  token di Keychain, `must_change_password`, wizard izin, Beranda dengan jam server WITA,
+  alur absensi (status → QR → lokasi/radius → selfie → kirim), QR titik/apel,
+  Strong Point, antrean offline (termasuk hapus per item), profil (ubah data/foto/
+  ganti password/logout), dan riwayat absensi + strong point. Selfie dipotong ke area
+  wajah lalu diperkecil ke maksimal 640 px JPEG; ikon aplikasi memakai `siap_bali_rev.png`
+  tanpa alpha. 79 unit test lulus.
+- **Uji perangkat:** simulator iPhone 15 Pro iOS 17.2 lulus build/test; build Debug
+  terbaru sudah terpasang dan berjalan di **iPhone 13 fisik**. Mode gelap dipaksa
+  `Light` agar teks input tetap terbaca. Kamera, QR, dan GPS perlu uji manual lanjutan.
+- **TestFlight:** archive Release + export IPA App Store sukses. App record **SIAP Bali**
+  (ID `6846654876`) sudah dibuat dan build `1.0.0 (1)` berhasil diunggah 13 Desember 2026
+  pukul 15.42 WITA (delivery `81529fe9-c55f-4af3-893f-363bf7d189ec`), status awal
+  **PROCESSING**. Versi App Store di app record masih `1.0`; samakan menjadi `1.0.0`
+  sebelum submit. Runbook: [`app-store.md`](app-store.md); metadata siap salin:
+  [`app-store-metadata.md`](app-store-metadata.md).
+- **Akun uji VPS `99999991`** memiliki `must_change_password=true`, sehingga login dari
+  aplikasi berhenti di layar Ganti Password. Password diminta ke admin satker dan tidak
+  disimpan di repo. Akun demo App Review adalah `99999992`; password diisi langsung di
+  App Store Connect.
 - Rate limit API sedang **dinonaktifkan** (`APP__RATE_LIMIT_ENABLED=false`).
 
 ## 3. Alur bisnis yang harus ditiru
@@ -110,6 +134,13 @@ targetnya aplikasi native.
    ```
 6. Folder iOS dibuat di `ios/` pada repo yang sama.
 
+Kondisi mesin saat ini (13 Desember 2026):
+
+- macOS 26.7.3 (25G342), MacBook Air M1, 8 GB RAM.
+- Xcode 27.2 (27B52), Swift 6.4.2, iOS SDK 27.2.
+- Runtime simulator iOS 17.2 dan iOS 27.2; build/test memakai iPhone 15 Pro (iOS 17.2).
+- Project digenerate dengan **XcodeGen 2.49.1** dari `ios/project.yml`.
+
 ### 4.2 iPhone fisik
 
 - Diperlukan untuk menguji kamera, QR, GPS, dan selfie. Simulator tidak bisa menguji
@@ -122,8 +153,12 @@ targetnya aplikasi native.
 **Default: backend VPS** (kondisi paling dekat dengan produksi):
 
 - Base URL: `https://absensi.jagradewata.id/api/v1/`
-- Akun uji: NRP/username `99999991`, password `Polri#2026` (login iOS memakai
-  `client: "ios"`).
+- Akun uji: NRP/username `99999991` (login iOS memakai `client: "ios"`). Password
+  diminta ke admin satker dan **tidak disimpan di repo**. Akun ini memiliki
+  `must_change_password=true`; aplikasi akan membuka layar Ganti Password sebelum
+  Beranda. Jangan mengganti password akun peninjau Play Store tanpa izin.
+- Akun demo App Review: NRP `99999992`; password disimpan terpisah dan diisi langsung
+  di App Store Connect.
 - Tidak perlu pengecualian ATS karena HTTPS.
 - Backend VPS harus sudah memuat kode dengan kanal `ios`. Gejala bila belum:
   `422 unknown variant 'ios'`; deploy dulu commit kanal iOS.
@@ -182,16 +217,24 @@ Alur harian:
 
 ```
 ios/
-├── SiapBali.xcodeproj/
+├── project.yml                 # sumber project XcodeGen
+├── Config/                     # xcconfig scheme/host/path API
+│   ├── Shared.xcconfig
+│   ├── Debug.xcconfig
+│   └── Release.xcconfig
+├── SiapBali.xcodeproj/         # hasil `xcodegen generate`
 ├── SiapBali/
 │   ├── App/
 │   │   ├── SiapBaliApp.swift
 │   │   └── AppEnvironment.swift
 │   ├── Core/
 │   │   ├── API/
+│   │   │   ├── APIConfiguration.swift       # scheme/host/path dari Info.plist
 │   │   │   ├── ApiClient.swift
 │   │   │   ├── ApiError.swift
-│   │   │   └── Endpoint.swift
+│   │   │   ├── AuthDto.swift
+│   │   │   ├── Endpoint.swift
+│   │   │   └── TokenRefresher.swift         # actor single-flight
 │   │   ├── Auth/
 │   │   │   ├── SessionStore.swift        # Keychain
 │   │   │   └── AuthRepository.swift
@@ -228,6 +271,30 @@ ios/
 └── SiapBaliUITests/
 ```
 
+Implementasi Tahap 2 menambahkan `App/AppSession.swift`, `App/MainTabView.swift`,
+`App/SplashView.swift`, `Core/Clock/ServerClock.swift`,
+`Core/Absensi/AbsensiRepository.swift`, `Core/API/AbsensiDto.swift`,
+`Core/Location/LocationPermissionRequester.swift`, `Support/Labels.swift`,
+dan `Features/Home/HomeViewModel.swift`.
+
+Tahap 3 menambahkan `Core/Offline/AbsensiQueue.swift`,
+`Core/Location/LocationService.swift`, `Core/QR/QrParser.swift`,
+`Core/QR/QrScannerView.swift`, `Core/Selfie/FaceDetector.swift`,
+`Core/Selfie/SelfieProcessor.swift`, `Core/Selfie/SelfieCameraView.swift`,
+`Core/Map/AttendanceMapView.swift`, `Features/Absensi/AbsensiViewModel.swift`,
+dan `Features/Absensi/AbsensiFlowView.swift`.
+
+Tahap 4 menambahkan `Core/API/StrongPointDto.swift`,
+`Core/StrongPoint/StrongPointRepository.swift`, `Core/StrongPoint/StrongPointQueue.swift`,
+`Support/WaktuWITA.swift`, `Features/StrongPoint/StrongPointViewModel.swift`,
+`Features/StrongPoint/StrongPointView.swift`, dan
+`Features/StrongPoint/StrongPointWizardView.swift`.
+
+Tahap 5 menambahkan `Support/FormatTanggal.swift`, `Support/FotoProfil.swift`,
+`Core/Media/AuthenticatedImage.swift`, `Features/Profile/ProfileViewModel.swift`,
+`Features/Profile/ProfileChangePasswordView.swift`, `Features/History/HistoryViewModel.swift`,
+dan `Features/Offline/OfflineQueueView.swift`.
+
 ### 5.2 Pola
 
 - **SwiftUI + MVVM ringan**: View + `@Observable` ViewModel (iOS 17+).
@@ -246,16 +313,22 @@ ios/
 
 ### 5.3 Konfigurasi environment
 
-Gunakan `xcconfig` atau Info.plist:
+Implementasi memakai `ios/Config/*.xcconfig`:
 
-- `API_BASE_URL`:
-  - Debug: `https://absensi.jagradewata.id/api/v1/` (default pengujian)
-  - Release: `https://absensi.jagradewata.id/api/v1/`
-  - Override lokal (opsional, hanya bila menjalankan backend di Mac):
-    `http://localhost:8080/api/v1/`
+- `Shared.xcconfig` mendefinisikan `API_SCHEME=https`, `API_HOST=absensi.jagradewata.id`,
+  dan `API_PATH=/api/v1`.
+- `Info.plist` memetakan ketiganya menjadi `API_SCHEME`, `API_HOST`, `API_PATH`.
+- `APIConfiguration` menyusun `baseURL` menjadi
+  `https://absensi.jagradewata.id/api/v1/`.
+- Debug dan Release saat ini memakai alamat produksi yang sama.
+
+Jangan menulis URL penuh `https://...` langsung di `.xcconfig`: karakter `//`
+dibaca sebagai komentar oleh Xcode. Untuk backend lokal, ubah `API_SCHEME` menjadi
+`http` dan `API_HOST` menjadi `localhost:8080` hanya di `Debug.xcconfig`, lalu
+tambahkan pengecualian ATS khusus Debug.
+
 - Jangan pernah menaruh token di `UserDefaults`.
-- ATS: jangan aktifkan `NSAllowsArbitraryLoads` di release. Untuk debug HTTP lokal,
-  gunakan pengecualian yang hanya ada di konfigurasi Debug.
+- ATS: jangan aktifkan `NSAllowsArbitraryLoads` di release.
 
 ## 6. Scope
 
@@ -541,12 +614,24 @@ Aturan aktif:
 - Kamera depan; pratinjau; deteksi wajah dengan Vision.
 - Selfie wajib untuk: `dinas_kantor`, `dinas_luar`, `piket`, `operasi`, `ph`.
   Opsional untuk `cuti`, `izin`, `sakit`.
-- Kompresi: sisi maksimal 640 px (atau 1280 px bila perlu), JPEG kualitas ~0.8,
-  base64 tanpa prefix.
+- Kompresi: crop area wajah dengan margin 45% lebar dan 55% tinggi, sisi maksimal
+  640 px, JPEG kualitas ~0.8, base64 tanpa prefix.
 - Ringkasan: aksi, status, titik, QR, koordinat.
 - Tombol **Kirim Absensi**; tombol **Simpan Offline** saat server tidak terjangkau.
 - Setelah sukses: kembali ke beranda, muat ulang `hari-ini`/`konteks`, tampilkan pesan
   jam absensi.
+
+**Catatan implementasi Tahap 3 (iOS):**
+
+- PH tidak muncul di daftar status; tombol **Buka Strong Point** mengarahkan ke tab
+  Strong. Sejak Tahap 4 tab Strong berisi daftar sesi dan wizard check-in/out.
+- Selfie memakai Vision (deteksi wajah live + pemeriksaan akhir), mirror, crop
+  area wajah dengan margin 45% horizontal/55% vertikal seperti Android, resize
+  maksimal 640 px, JPEG 0.8.
+- Antrean offline absensi harian dan Strong Point disimpan di dua file terpisah;
+  item disimpan otomatis saat pengiriman gagal karena jaringan, atau lewat tombol
+  **Simpan Offline**. Sinkron dilakukan saat app aktif dan lewat tombol di Beranda/tab Strong.
+- iOS tidak memiliki API publik fake GPS; `is_mock_suspect` selalu `false`.
 
 ### 8.5 Strong Point
 
@@ -560,12 +645,43 @@ Aturan aktif:
 - Tautkan dari status `ph` di layar absensi.
 - Riwayat strong point 30 hari (opsional v1.1).
 
+**Catatan implementasi Tahap 4 (iOS):**
+
+- `Features/StrongPoint/StrongPointViewModel.swift` memuat jadwal dan absensi hari ini,
+  menggabungkan item antrean offline, lalu menghitung tombol check-in/check-out.
+  Check-in hanya aktif pada `jam_mulai − 30 menit` s.d. `jam_selesai`; check-out aktif
+  setelah check-in pada tanggal jadwal. Server tetap otoritas akhir.
+- Radius divalidasi lokal dengan toleransi akurasi GPS (`jarak − akurasi ≤ radius_m`),
+  sama seperti `service/geofence.rs`; titik dan radius dipetakan dengan `MapKit`.
+- Selfie wajib untuk check-in maupun check-out memakai `SelfieCameraView` + Vision,
+  hasil crop wajah 640 px JPEG 0.8. Server saat ini menerima `foto_base64` opsional, tetapi klien
+  iOS selalu mengirimkannya.
+- Antrean memakai `StrongPointQueueStore` di Application Support
+  (`antrean-strong-point.json`), terpisah dari antrean absensi harian. 2xx menghapus item;
+  4xx selain 401 dihapus dan dihitung ditolak; 401/5xx/network dipertahankan.
+- Antrean dikosongkan saat logout/ganti password dan disinkronkan saat app aktif,
+  saat tab Strong dibuka, dan lewat tombol **Kirim Antrean Sekarang**.
+- Riwayat strong point 30 hari belum dibuat; daftar saat ini hanya memuat sesi hari ini.
+
 ### 8.6 Riwayat
 
 - `GET /absensi/saya?dari&sampai` (default awal bulan–hari ini).
 - Kelompokkan per tanggal; tampilkan masuk/pulang, status, telat, pulang cepat, foto.
 - Tampilkan sesi strong point pada tanggal yang sama bila data tersedia.
 - Format tanggal Indonesia (`id_ID`).
+
+**Catatan implementasi Tahap 5 (iOS):**
+
+- `HistoryView` + `HistoryViewModel` memuat tiga sumber: absensi harian, jadwal PH,
+  dan realisasi PH. `RiwayatBuilder` menggabungkan per tanggal, menyembunyikan baris
+  cermin `ph` dari absensi harian agar tidak dobel, dan menampilkan sesi strong point
+  beserta telat/pulang cepat.
+- Filter memakai `DatePicker` dengan zona WITA dan label Indonesia; tombol **Bulan Ini**
+  memakai tanggal server. Default rentang awal bulan s.d. hari ini sesuai spesifikasi.
+- Baris yang berasal dari apel diberi label **Dinas Kantor (Apel)**. Foto absensi belum
+  ditampilkan sebagai thumbnail di daftar; data `foto_url` tetap tersedia di DTO.
+- Unit test mencakup penggabungan absensi/PH, jadwal tanpa realisasi, path/query
+  `/absensi/saya`, dan format tanggal Indonesia.
 
 ### 8.7 Profil
 
@@ -577,6 +693,18 @@ Aturan aktif:
 - Ganti password (`POST /auth/change-password`); setelah sukses logout dan hapus antrean.
 - Logout; hapus token dan antrean.
 
+**Catatan implementasi Tahap 5 (iOS):**
+
+- `ProfileView` + `ProfileViewModel` menampilkan identitas, form nama/pangkat/jabatan/
+  telepon/email, validasi klien, dan menyimpan lewat `PATCH /auth/profile`.
+- Foto profil dipilih lewat `PhotosPicker`, dinormalisasi maksimal 1024 px JPEG, lalu
+  diunggah multipart. `AuthenticatedImage` mengambil `GET /auth/foto/{id}` dengan bearer
+  token dan me-reload cache setelah unggahan.
+- Ganti password dari Profil memakai sheet terpisah; sukses mencabut sesi dan mengosongkan
+  kedua antrean lewat `AppSession`.
+- Profil dapat dibuka dari ikon orang di toolbar Beranda. Di dalamnya ada tautan ke
+  Riwayat Absensi dan Kelola Antrean Offline.
+
 ### 8.8 Antrean offline
 
 - Simpan entri `AbsensiAntrean`/`AbsensiPhRequest` lengkap (termasuk base64 foto) di
@@ -586,9 +714,12 @@ Aturan aktif:
   - server tidak terjangkau saat kirim.
 - Sinkronkan saat app aktif/jaringan kembali/tombol kirim antrean.
 - Hapus item setelah 2xx; hitung item yang ditolak 422 (mock) sebagai `ditolak`.
+  Untuk Strong Point, 4xx selain 401 juga dihapus karena tidak akan pernah diterima.
 - Jangan menghapus antrean karena kegagalan jaringan biasa.
 - Kosongkan antrean saat logout/ganti password (sama seperti Android).
-- Tampilkan jumlah antrean di beranda.
+- Tampilkan jumlah antrean di beranda (absensi + Strong Point) dan di tab Strong.
+- Layar **Antrean Offline** memuat kedua antrean, mendukung kirim semua, dan hapus per
+  item dengan konfirmasi; dapat dibuka dari Beranda atau Profil.
 
 ### 8.9 Jam server
 
@@ -640,7 +771,12 @@ Aturan aktif:
 
 - `QrParser`: prefix, uppercase, 12 hex, kode invalid.
 - Haversine/radius: titik sama, 1 derajat lintang, batas radius.
-- API client: request/response snake_case, error envelope, refresh 401 sekali.
+- API client: request/response snake_case, error envelope, refresh 401 sekali,
+  `/waktu`, `/absensi/hari-ini`, `/absensi/konteks`.
+- Auth/session: login `client=ios`, penyimpanan Keychain, logout, routing
+  `must_change_password` dan wizard.
+- Beranda: pemuatan hari ini/konteks, kegagalan sebagian, status offline.
+- Jam server: offset, zona WITA, dan badge `palsu`.
 - Queue: tambah, simpan, muat, hapus, item ditolak.
 - Format tanggal/jam Indonesia.
 
@@ -665,16 +801,31 @@ Perintah build/test:
 ```bash
 xcodebuild -project ios/SiapBali.xcodeproj \
   -scheme SiapBali \
-  -destination 'platform=iOS Simulator,name=iPhone 16' \
+  -destination 'platform=iOS Simulator,name=iPhone 15 Pro,OS=17.2' \
   build
 
 xcodebuild -project ios/SiapBali.xcodeproj \
   -scheme SiapBali \
-  -destination 'platform=iOS Simulator,name=iPhone 16' \
+  -destination 'platform=iOS Simulator,name=iPhone 15 Pro,OS=17.2' \
   test
 ```
 
-Sesuaikan nama simulator dengan yang tersedia (`xcrun simctl list devices`).
+Smoke test login ke VPS (membutuhkan jaringan; berhenti di layar Ganti Password
+karena akun uji `must_change_password=true`). Kredensial dibaca dari environment
+agar password tidak tersimpan di repo:
+
+```bash
+export SIAP_VPS_NRP=99999991
+read -s SIAP_VPS_PASSWORD; export SIAP_VPS_PASSWORD
+xcodebuild -project ios/SiapBali.xcodeproj \
+  -scheme SiapBaliVps \
+  -destination 'platform=iOS Simulator,name=iPhone 17' \
+  test
+unset SIAP_VPS_PASSWORD
+```
+
+Jika `SIAP_VPS_PASSWORD` tidak diisi, test di-skip. Sesuaikan nama simulator
+dengan yang tersedia (`xcrun simctl list devices`).
 
 ## 12. Git & workflow
 
@@ -686,7 +837,7 @@ Sesuaikan nama simulator dengan yang tersedia (`xcrun simctl list devices`).
 - `.gitignore` yang disarankan:
 
 ```gitignore
-ios/DerivedData/
+ios/DerivedData*/
 ios/build/
 ios/.swiftpm/
 ios/Pods/
@@ -749,11 +900,16 @@ Jangan menambahkan `NSLocationAlwaysAndWhenInUseUsageDescription` di v1.
 
 ### 13.3 TestFlight
 
+Runbook lengkap ada di [`app-store.md`](app-store.md). Ringkas:
+
 1. Pilih scheme **Any iOS Device** → Product → Archive.
 2. Organizer → Distribute App → App Store Connect → Upload.
 3. Tunggu processing; tambahkan internal testers (Apple ID).
 4. Uji di iPhone fisik: kamera, QR, GPS, offline, login.
 5. Perbaiki; naikkan build number setiap upload.
+
+Build `1.0.0 (1)` sudah di-archive dan di-export sebagai IPA App Store. Upload
+menunggu app record dibuat di App Store Connect.
 
 ### 13.4 Unlisted App Distribution
 
@@ -774,10 +930,12 @@ Jangan menambahkan `NSLocationAlwaysAndWhenInUseUsageDescription` di v1.
 ```
 Aplikasi ini untuk personel Polda Bali yang telah memiliki akun.
 Akun dibuat oleh admin satker; tidak ada pendaftaran mandiri.
-Demo: NRP 99999991 / Polri#2026 (akun uji VPS).
+Demo: NRP 99999992 / password diisi di App Store Connect.
 Kamera dipakai untuk scan QR titik dinas dan selfie absensi.
 Lokasi hanya diambil saat pengguna menekan absen; tidak ada background tracking.
 Data disimpan di server internal https://absensi.jagradewata.id.
+Privacy: https://absensi.jagradewata.id/privacy-policy.html
+Support: https://absensi.jagradewata.id/privacy-policy.html#kontak
 ```
 
 ### 13.6 App Privacy & kepatuhan
@@ -791,19 +949,24 @@ Data disimpan di server internal https://absensi.jagradewata.id.
 
 ## 14. Checklist sebelum submit
 
-- [ ] Semua fitur MVP berjalan di iPhone fisik.
-- [ ] Backend VPS sudah memuat kanal `ios`; login `client=ios` berhasil.
-- [ ] Login demo berhasil; tidak ada data sensitif di screenshot.
-- [ ] Privacy policy & support URL aktif.
-- [ ] App Privacy & Privacy Manifest terisi.
-- [ ] Ikon 1024×1024 tanpa alpha.
-- [ ] Screenshot ukuran yang diminta App Store Connect.
-- [ ] Info.plist permission strings jelas.
-- [ ] Tidak ada background location di v1.
-- [ ] Tidak ada secret/token di repo.
-- [ ] Build number naik; archive sukses.
+- [ ] Semua fitur MVP berjalan di iPhone fisik (kamera, QR, GPS, selfie).
+- [x] Backend VPS sudah memuat kanal `ios`; login `client=ios` berhasil.
+- [x] Login demo berhasil; tidak ada data sensitif di screenshot.
+- [x] Privacy policy & support URL aktif.
+- [x] `PrivacyInfo.xcprivacy` terisi dan ikut masuk ke archive/IPA.
+- [ ] App Privacy di App Store Connect terisi.
+- [x] Ikon 1024×1024 tanpa alpha.
+- [x] Screenshot 6,9 inci tersedia (`docs/ios/screenshots/iphone-6.9-login.png`).
+- [x] Info.plist permission strings jelas.
+- [x] Tidak ada background location di v1.
+- [x] Tidak ada password akun review di repo.
+- [x] Archive Release sukses; IPA App Store tersigned.
+- [x] App Store Connect app record dibuat (ID `6846654876`).
+- [x] Build `1.0.0 (1)` diunggah ke App Store Connect.
+- [ ] Build selesai processing dan tampil di TestFlight.
+- [ ] Versi App Store disamakan menjadi `1.0.0`.
 - [ ] TestFlight internal lulus.
-- [ ] Review notes + akun demo siap.
+- [x] Review notes + akun demo siap (password diisi di App Store Connect).
 - [ ] Ajukan unlisted distribution.
 
 ## 15. Prompt untuk agent di MacBook
@@ -845,7 +1008,8 @@ Jalankan xcodebuild build/test dan perbaiki error. Laporkan hasil singkat.
 
 ```text
 Implementasikan layar Login, Wizard Izin, dan Beranda sesuai docs/ios/README.md §8.1–8.3.
-Gunakan client "ios", device_id stabil, dan akun uji VPS 99999991 / Polri#2026.
+Gunakan client "ios", device_id stabil, dan akun uji VPS 99999991 (password diminta
+ke admin; jangan disimpan di repo).
 Tampilkan jam server dari GET /waktu.
 Beranda memuat GET /absensi/hari-ini dan GET /absensi/konteks.
 Tambahkan navigasi bawah Beranda/Absensi/Strong.

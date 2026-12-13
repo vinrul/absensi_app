@@ -1,0 +1,13 @@
+{
+  "images" : [
+    {
+      "filename" : "siap_bali_rev.png",
+      "idiom" : "universal",
+      "scale" : "1x"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

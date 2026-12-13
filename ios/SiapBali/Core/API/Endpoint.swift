@@ -1,0 +1,111 @@
+import Foundation
+
+/// Header yang dipakai semua permintaan API.
+enum ApiHeader {
+    /// Cloudflare di VPS memblokir User-Agent generik; gunakan identitas aplikasi.
+    static let userAgent = "SIAPBali/1.0 (iOS)"
+}
+
+/// Endpoint autentikasi yang dipakai pada Tahap 1.
+enum Endpoint: Sendable {
+    case login
+    case refresh
+    case me
+    case logout
+    case changePassword
+    case ubahProfil
+    case unggahFoto
+    case fotoProfil(id: String)
+    case waktu
+    case absensiHariIni
+    case absensiKonteks
+    case absensi
+    case absensiSaya(dari: String, sampai: String)
+    case absensiTitikTerdekat(latitude: Double, longitude: Double, akurasi: Double)
+    case titikApelKode(kode: String)
+    case phJadwalSaya(dari: String, sampai: String)
+    case phAbsensiSaya(dari: String, sampai: String)
+    case phAbsensi
+
+    var method: String {
+        switch self {
+        case .login, .refresh, .logout, .changePassword, .absensi, .unggahFoto, .phAbsensi:
+            return "POST"
+        case .ubahProfil:
+            return "PATCH"
+        case .me, .waktu, .absensiHariIni, .absensiKonteks, .absensiSaya,
+             .absensiTitikTerdekat, .titikApelKode, .fotoProfil,
+             .phJadwalSaya, .phAbsensiSaya:
+            return "GET"
+        }
+    }
+
+    var path: String {
+        switch self {
+        case .login:
+            return "auth/login"
+        case .refresh:
+            return "auth/refresh"
+        case .me:
+            return "auth/me"
+        case .logout:
+            return "auth/logout"
+        case .changePassword:
+            return "auth/change-password"
+        case .ubahProfil:
+            return "auth/profile"
+        case .unggahFoto:
+            return "auth/foto"
+        case .fotoProfil(let id):
+            return "auth/foto/\(id)"
+        case .waktu:
+            return "waktu"
+        case .absensiHariIni:
+            return "absensi/hari-ini"
+        case .absensiKonteks:
+            return "absensi/konteks"
+        case .absensi:
+            return "absensi"
+        case .absensiSaya:
+            return "absensi/saya"
+        case .absensiTitikTerdekat:
+            return "absensi/titik-terdekat"
+        case .titikApelKode(let kode):
+            return "titik-apel/kode/\(kode)"
+        case .phJadwalSaya:
+            return "ph/jadwal/saya"
+        case .phAbsensiSaya:
+            return "ph/absensi/saya"
+        case .phAbsensi:
+            return "ph/absensi"
+        }
+    }
+
+    var queryItems: [URLQueryItem] {
+        switch self {
+        case .absensiTitikTerdekat(let latitude, let longitude, let akurasi):
+            return [
+                URLQueryItem(name: "latitude", value: Self.angka(latitude)),
+                URLQueryItem(name: "longitude", value: Self.angka(longitude)),
+                URLQueryItem(name: "akurasi_m", value: Self.angka(akurasi))
+            ]
+        case .absensiSaya(let dari, let sampai),
+             .phJadwalSaya(let dari, let sampai),
+             .phAbsensiSaya(let dari, let sampai):
+            return [
+                URLQueryItem(name: "dari", value: dari),
+                URLQueryItem(name: "sampai", value: sampai)
+            ]
+        default:
+            return []
+        }
+    }
+
+    private static func angka(_ nilai: Double) -> String {
+        String(
+            format: "%.7f",
+            locale: Locale(identifier: "en_US_POSIX"),
+            nilai
+        )
+    }
+}

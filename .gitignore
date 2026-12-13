@@ -38,6 +38,17 @@
 /android/*.keystore
 *.hprof
 
+# iOS
+/ios/DerivedData*/
+# Screenshot mentah perangkat bisa memuat lokasi, QR, dan data demo.
+/docs/ios/screenshots/IMG_*.png
+/ios/build/
+/ios/.build/
+/ios/.swiftpm/
+/ios/Pods/
+/ios/**/xcuserdata/
+/ios/**/*.xcuserstate
+
 # Deploy data
 /deploy/data/
 /deploy/.env

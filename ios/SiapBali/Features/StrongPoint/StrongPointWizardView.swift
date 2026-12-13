@@ -1,0 +1,378 @@
+import SwiftUI
+import UIKit
+
+// MARK: - Lokasi
+
+struct StrongPointLokasiView: View {
+    let viewModel: StrongPointViewModel
+    let ambilLokasi: () -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                TombolKembaliStrong(judul: "\(viewModel.judulAksi) Strong Point") {
+                    viewModel.kembali()
+                }
+
+                Text("Langkah 1 dari 2")
+                    .font(Tipografi.kecil)
+                    .foregroundStyle(Warna.tintaLembut)
+
+                if let sesi = viewModel.sesiDipilih {
+                    Kartu {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("\(LabelAbsensi.sesi(sesi.sesi)) · \(sesi.jamMulai)–\(sesi.jamSelesai)")
+                                .font(Tipografi.judulKecil)
+                                .foregroundStyle(Warna.tinta)
+                            Text(sesi.strongPointNama)
+                                .font(Tipografi.badan)
+                                .foregroundStyle(Warna.tintaLembut)
+                            if let regu = sesi.regu, !regu.isEmpty {
+                                Text("Regu \(regu)")
+                                    .font(Tipografi.kecil)
+                                    .foregroundStyle(Warna.tintaLembut)
+                            }
+                            BarisInfo(label: "Aksi", nilai: viewModel.judulAksi)
+                            BarisInfo(label: "Radius", nilai: "\(sesi.radiusM) meter")
+                        }
+                    }
+                }
+
+                Kartu {
+                    VStack(alignment: .leading, spacing: 10) {
+                        AttendanceMapView(
+                            latitude: viewModel.lat,
+                            longitude: viewModel.lng,
+                            titik: viewModel.titikPeta
+                        )
+
+                        if viewModel.mengambilLokasi {
+                            HStack(spacing: 8) {
+                                ProgressView()
+                                Text("Mengambil lokasi…")
+                                    .font(Tipografi.kecil)
+                                    .foregroundStyle(Warna.tintaLembut)
+                            }
+                        }
+
+                        TombolKedua(
+                            teks: viewModel.lat == nil ? "Ambil Lokasi" : "Perbarui Lokasi",
+                            aktif: !viewModel.mengambilLokasi,
+                            aksi: ambilLokasi
+                        )
+                    }
+                }
+
+                if let galat = viewModel.galatLokasi {
+                    KotakPesan(galat, jenis: .galat)
+                }
+
+                if let lat = viewModel.lat, let lng = viewModel.lng {
+                    kartuRadius(lat: lat, lng: lng)
+                } else {
+                    KotakPesan(
+                        "Ambil lokasi terlebih dahulu untuk memvalidasi radius strong point.",
+                        jenis: .info
+                    )
+                }
+
+                if !viewModel.aksiMasihValid {
+                    KotakPesan(
+                        "Jendela check-in/check-out sudah berubah. Kembali ke daftar lalu muat ulang jadwal.",
+                        jenis: .galat
+                    )
+                }
+
+                TombolUtama(
+                    teks: "Lanjut ke Selfie",
+                    aktif: viewModel.bolehLanjutLokasi,
+                    aksi: {
+                        viewModel.lanjutKeSelfie()
+                    }
+                )
+            }
+            .padding(16)
+        }
+        .background(Warna.latar)
+        .task {
+            if viewModel.lat == nil && !viewModel.mengambilLokasi {
+                ambilLokasi()
+            }
+        }
+    }
+
+    private func kartuRadius(lat: Double, lng: Double) -> some View {
+        let warna = viewModel.dalamRadius ? Warna.sukses : Warna.galat
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: viewModel.dalamRadius
+                    ? "checkmark.circle.fill"
+                    : "exclamationmark.triangle.fill")
+                    .foregroundStyle(warna)
+                Text(viewModel.dalamRadius ? "Lokasi Terverifikasi" : "Di Luar Radius")
+                    .font(Tipografi.judulKecil)
+                    .foregroundStyle(warna)
+            }
+
+            Text(keteranganRadius)
+                .font(Tipografi.badan)
+                .foregroundStyle(Warna.tintaLembut)
+
+            BarisInfo(
+                label: "Koordinat",
+                nilai: String(format: "%.6f, %.6f", lat, lng)
+            )
+            BarisInfo(
+                label: "Jarak",
+                nilai: viewModel.jarakMeter.map {
+                    String(format: "%.0f meter", $0)
+                } ?? "-"
+            )
+            BarisInfo(
+                label: "Akurasi",
+                nilai: viewModel.akurasi.map {
+                    String(format: "± %.0f meter", $0)
+                } ?? "-"
+            )
+            BarisInfo(
+                label: "Radius",
+                nilai: viewModel.sesiDipilih.map { "\($0.radiusM) meter" } ?? "-"
+            )
+        }
+        .padding(14)
+        .background(warna.opacity(0.08))
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(warna.opacity(0.35), lineWidth: 1)
+        }
+    }
+
+    private var keteranganRadius: String {
+        guard let sesi = viewModel.sesiDipilih else {
+            return "Pilih sesi strong point terlebih dahulu."
+        }
+        if viewModel.dalamRadius {
+            return "Anda berada dalam radius \(sesi.radiusM) meter dari \(sesi.strongPointNama), dengan toleransi akurasi GPS."
+        }
+        return "Anda berada di luar radius \(sesi.radiusM) meter dari \(sesi.strongPointNama). Dekati titik lalu perbarui lokasi."
+    }
+}
+
+// MARK: - Selfie dan kirim
+
+struct StrongPointSelfieView: View {
+    let viewModel: StrongPointViewModel
+    let bukaKamera: () -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                TombolKembaliStrong(judul: "Konfirmasi \(viewModel.judulAksi)") {
+                    viewModel.kembali()
+                }
+
+                Text("Langkah 2 dari 2")
+                    .font(Tipografi.kecil)
+                    .foregroundStyle(Warna.tintaLembut)
+
+                if let sesi = viewModel.sesiDipilih {
+                    Kartu {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Ringkasan")
+                                .font(Tipografi.judulKecil)
+                                .foregroundStyle(Warna.tinta)
+                            BarisInfo(label: "Aksi", nilai: viewModel.judulAksi)
+                            BarisInfo(
+                                label: "Sesi",
+                                nilai: "\(LabelAbsensi.sesi(sesi.sesi)) \(sesi.jamMulai)–\(sesi.jamSelesai)"
+                            )
+                            BarisInfo(label: "Titik", nilai: sesi.strongPointNama)
+                            BarisInfo(
+                                label: "Lokasi",
+                                nilai: koordinat
+                            )
+                            if let jarak = viewModel.jarakMeter {
+                                BarisInfo(
+                                    label: "Jarak",
+                                    nilai: String(format: "%.0f meter", jarak)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Kartu {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Selfie Wajib")
+                            .font(Tipografi.judulKecil)
+                            .foregroundStyle(Warna.tinta)
+                        Text("Selfie wajib untuk check-in dan check-out strong point. Wajah diperiksa di perangkat, foto diperkecil otomatis.")
+                            .font(Tipografi.kecil)
+                            .foregroundStyle(Warna.tintaLembut)
+
+                        if let gambar = gambarSelfie {
+                            Image(uiImage: gambar)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 180)
+                                .clipShape(RoundedRectangle(cornerRadius: 14))
+                        }
+
+                        Text(
+                            viewModel.fotoBase64 == nil
+                                ? "Belum ada selfie."
+                                : "Selfie siap diunggah (±\(viewModel.ukuranFotoKb ?? 0) KB)."
+                        )
+                        .font(Tipografi.kecil)
+                        .foregroundStyle(
+                            viewModel.fotoBase64 == nil
+                                ? Warna.tintaLembut
+                                : Warna.sukses
+                        )
+
+                        if let galat = viewModel.galatFoto {
+                            KotakPesan(galat, jenis: .galat)
+                        }
+
+                        TombolKedua(
+                            teks: viewModel.fotoBase64 == nil
+                                ? "Ambil Selfie"
+                                : "Ganti Selfie",
+                            aksi: bukaKamera
+                        )
+
+                        if viewModel.galatFoto != nil {
+                            TombolKedua(teks: "Buka Pengaturan") {
+                                bukaPengaturan()
+                            }
+                        }
+                    }
+                }
+
+                if !viewModel.aksiMasihValid {
+                    KotakPesan(
+                        "Jendela check-in/check-out sudah berubah. Kembali ke daftar lalu muat ulang jadwal.",
+                        jenis: .galat
+                    )
+                }
+
+                if let galat = viewModel.galat {
+                    KotakPesan(galat, jenis: .galat)
+                }
+
+                TombolUtama(
+                    teks: "Kirim Strong Point",
+                    memuat: viewModel.mengirim,
+                    aktif: viewModel.bolehKirim,
+                    aksi: {
+                        Task {
+                            await viewModel.kirim()
+                        }
+                    }
+                )
+
+                TombolKedua(
+                    teks: "Simpan Offline",
+                    aktif: viewModel.bolehKirim,
+                    aksi: {
+                        Task {
+                            await viewModel.simpanOffline()
+                        }
+                    }
+                )
+
+                Text("Data strong point offline disimpan di perangkat dan dikirim saat jaringan tersedia.")
+                    .font(Tipografi.kecil)
+                    .foregroundStyle(Warna.tintaLembut)
+            }
+            .padding(16)
+        }
+        .background(Warna.latar)
+    }
+
+    private var koordinat: String {
+        guard let lat = viewModel.lat, let lng = viewModel.lng else {
+            return "Tidak dilampirkan"
+        }
+        return String(format: "%.6f, %.6f", lat, lng)
+    }
+
+    private var gambarSelfie: UIImage? {
+        guard let base64 = viewModel.fotoBase64,
+              let data = Data(base64Encoded: base64) else {
+            return nil
+        }
+        return UIImage(data: data)
+    }
+
+    private func bukaPengaturan() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else {
+            return
+        }
+        UIApplication.shared.open(url)
+    }
+}
+
+// MARK: - Selesai
+
+struct StrongPointSelesaiView: View {
+    let viewModel: StrongPointViewModel
+
+    var body: some View {
+        VStack(spacing: 18) {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 64))
+                .foregroundStyle(Warna.sukses)
+                .padding(.top, 40)
+
+            Text("Strong Point Tercatat")
+                .font(Tipografi.judul)
+                .foregroundStyle(Warna.tinta)
+
+            KotakPesan(
+                viewModel.pesanSukses ?? "Strong point berhasil diproses.",
+                jenis: .sukses
+            )
+            .padding(.horizontal, 24)
+
+            TombolUtama(teks: "Kembali ke Daftar") {
+                Task {
+                    await viewModel.selesai()
+                }
+            }
+            .padding(.horizontal, 24)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Warna.latar)
+    }
+}
+
+// MARK: - Komponen
+
+private struct TombolKembaliStrong: View {
+    let judul: String
+    let aksi: () -> Void
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Button(action: aksi) {
+                HStack(spacing: 2) {
+                    Image(systemName: "chevron.left")
+                    Text("Kembali")
+                }
+                .font(Tipografi.kecil)
+                .foregroundStyle(Warna.brandTua)
+            }
+            .buttonStyle(.plain)
+
+            Spacer(minLength: 8)
+
+            Text(judul)
+                .font(Tipografi.label)
+                .foregroundStyle(Warna.tinta)
+                .lineLimit(1)
+        }
+    }
+}
