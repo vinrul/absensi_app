@@ -66,11 +66,12 @@ Backend produksi: `https://absensi.jagradewata.id/api/v1/`.
 - **Uji perangkat:** simulator iPhone 15 Pro iOS 17.2 lulus build/test; build Debug
   terbaru sudah terpasang dan berjalan di **iPhone 13 fisik**. Mode gelap dipaksa
   `Light` agar teks input tetap terbaca. Kamera, QR, dan GPS perlu uji manual lanjutan.
-- **TestFlight:** archive Release + export IPA App Store sukses. App record **SIAP Bali**
-  (ID `6846654876`) sudah dibuat dan build `1.0.0 (1)` berhasil diunggah 13 Desember 2026
-  pukul 15.42 WITA (delivery `81529fe9-c55f-4af3-893f-363bf7d189ec`), status awal
-  **PROCESSING**. Versi App Store di app record masih `1.0`; samakan menjadi `1.0.0`
-  sebelum submit. Runbook: [`app-store.md`](app-store.md); metadata siap salin:
+- **App Review:** archive Release + export IPA App Store sukses. App record **SIAP Bali**
+  (ID `6846654876`) dibuat, build `1.0.0 (1)` diunggah 13 Desember 2026 pukul 15.42 WITA
+  (delivery `81529fe9-c55f-4af3-893f-363bf7d189ec`), lalu **disubmit ke App Review**
+  pukul 17.37 WITA dengan release method **manual**. Status saat ini: **Waiting for Review**.
+  Setelah disetujui, ajukan unlisted distribution lalu rilis manual. Runbook:
+  [`app-store.md`](app-store.md); metadata siap salin:
   [`app-store-metadata.md`](app-store-metadata.md).
 - **Akun uji VPS `99999991`** memiliki `must_change_password=true`, sehingga login dari
   aplikasi berhenti di layar Ganti Password. Password diminta ke admin satker dan tidak
@@ -954,19 +955,21 @@ Support: https://absensi.jagradewata.id/privacy-policy.html#kontak
 - [x] Login demo berhasil; tidak ada data sensitif di screenshot.
 - [x] Privacy policy & support URL aktif.
 - [x] `PrivacyInfo.xcprivacy` terisi dan ikut masuk ke archive/IPA.
-- [ ] App Privacy di App Store Connect terisi.
+- [x] App Privacy di App Store Connect terisi dan dipublish.
 - [x] Ikon 1024×1024 tanpa alpha.
-- [x] Screenshot 6,9 inci tersedia (`docs/ios/screenshots/iphone-6.9-login.png`).
+- [x] Screenshot 6,1/6,3 inci tersedia (`docs/ios/screenshots/iphone-6.1-login.png`, `iphone-6.3-login.png`).
 - [x] Info.plist permission strings jelas.
 - [x] Tidak ada background location di v1.
 - [x] Tidak ada password akun review di repo.
 - [x] Archive Release sukses; IPA App Store tersigned.
 - [x] App Store Connect app record dibuat (ID `6846654876`).
 - [x] Build `1.0.0 (1)` diunggah ke App Store Connect.
-- [ ] Build selesai processing dan tampil di TestFlight.
-- [ ] Versi App Store disamakan menjadi `1.0.0`.
+- [x] Build selesai processing dan dipilih untuk versi.
+- [x] Versi App Store disamakan menjadi `1.0.0`.
 - [ ] TestFlight internal lulus.
 - [x] Review notes + akun demo siap (password diisi di App Store Connect).
+- [x] Submitted to App Review (13 Des 2026, 17.37 WITA).
+- [ ] Review approved.
 - [ ] Ajukan unlisted distribution.
 
 ## 15. Prompt untuk agent di MacBook

@@ -3,6 +3,9 @@
 Teks di bawah siap disalin ke App Store Connect. **Jangan menulis password akun demo
 di repository.** Password diisi langsung pada kolom Sign-In Information di App Store Connect.
 
+Status: **submitted to App Review** pada 13 Desember 2026 pukul 17.37 WITA, build `1.0.0 (1)`,
+release method **manual**.
+
 ## 1. App Information
 
 | Field | Nilai |
@@ -155,27 +158,41 @@ Alternatif untuk perangkat organisasi: **Apple Business Manager Custom Apps**.
 
 ## 8. Screenshot App Store
 
-Minimal satu screenshot untuk ukuran **iPhone 6,9 inci** (1320×2868 atau 1290×2796).
-Screenshot 6,5 inci bersifat opsional bila diminta App Store Connect.
+App Store Connect (2026) meminta screenshot untuk tab **iPhone with Dynamic Island
+(medium display)**: 6,1" atau 6,3". Ukuran yang didukung: 2556×1179, 1179×2556,
+2622×1206, dan 1206×2622.
 
-Screenshot login 6,9 inci sudah tersedia:
-`docs/ios/screenshots/iphone-6.9-login.png` (1320×2868).
+Screenshot yang sudah tersedia:
+
+- `docs/ios/screenshots/iphone-6.3-login.png` — 1206×2622 (6,3")
+- `docs/ios/screenshots/iphone-6.1-login.png` — 1179×2556 (6,1")
+- `docs/ios/screenshots/iphone-6.1-beranda.png` — 1179×2556, dari iPhone fisik
+- `docs/ios/screenshots/iphone-6.1-absensi.png` — 1179×2556, dari iPhone fisik
+- `docs/ios/screenshots/iphone-6.1-qr.png` — 1179×2556, dari iPhone fisik
+- `docs/ios/screenshots/iphone-6.9-login.png` — 1320×2868 (arsip; tidak dipakai di tab medium display)
+
+Screenshot Beranda menampilkan nama akun demo; jika ingin tampil lebih rapi di App Store,
+sanitasi nama/satker demo atau gunakan screenshot login sebagai gambar pertama.
+
+**Header and Search Results** bersifat opsional. Untuk aplikasi unlisted yang tidak
+muncul di pencarian, kosongkan saja. **App Previews** (video) juga opsional.
 
 Screenshot mentah dari iPhone (`IMG_*.png`) tidak di-commit karena bisa memuat
 koordinat GPS, kode QR, dan nama akun demo. Sanitasi dulu sebelum dipakai publik.
 
 Simulator yang tersedia di mesin ini:
 
-- iPhone 18 Pro Max (iOS 27.2) — ukuran 6,9 inci.
-- iPhone 15 Pro Max (iOS 17.2) — ukuran 6,7 inci.
+- iPhone 18 Pro Max (iOS 27.2) — 6,9 inci.
+- iPhone 17 (iOS 27.2) — 6,3 inci, Dynamic Island.
+- iPhone 15 Pro (iOS 17.2) — 6,1 inci, Dynamic Island.
 
 Contoh mengambil screenshot bersih dari simulator:
 
 ```bash
-xcrun simctl boot "iPhone 18 Pro Max"
-xcrun simctl status_bar "iPhone 18 Pro Max" override \
+xcrun simctl boot "iPhone 17"
+xcrun simctl status_bar "iPhone 17" override \
   --time "9:41" --batteryState discharging --batteryLevel 100 --wifiBars 3 --cellularBars 4
-xcrun simctl io "iPhone 18 Pro Max" screenshot screenshot-6.9-login.png
+xcrun simctl io "iPhone 17" screenshot screenshot-6.3-login.png
 ```
 
 Screenshot yang disarankan: Login, Beranda, Absensi, dan Riwayat. Jangan menampilkan

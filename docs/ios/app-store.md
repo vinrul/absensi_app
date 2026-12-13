@@ -1,6 +1,6 @@
 # App Store & TestFlight — SIAP Bali (iOS)
 
-Dokumen ini adalah runbook rilis iOS. Status terakhir: **13 Desember 2026, 15.45 WITA**.
+Dokumen ini adalah runbook rilis iOS. Status terakhir: **13 Desember 2026, 17.37 WITA — submitted to App Review**.
 
 ## 1. Identitas build
 
@@ -81,6 +81,9 @@ submit App Review.
 
 Tunggu processing 5–30 menit, lalu cek **TestFlight → Builds**. Build harus berstatus
 **Ready to Submit** sebelum diuji tester internal.
+
+**Submitted to App Review:** 13 Desember 2026, 17.37 WITA, build `1.0.0 (1)`,
+release method **manual**. Status berikutnya: **Waiting for Review**.
 
 Catatan: untuk `destination=upload`, `-exportPath` tidak menghasilkan folder IPA;
 log upload ada di folder sementara `SiapBali_*.xcdistributionlogs`.
@@ -269,10 +272,15 @@ Alternatif untuk perangkat organisasi: **Apple Business Manager Custom Apps**.
 - [x] Metadata App Store siap salin (`app-store-metadata.md`)
 - [x] App Store Connect app record (ID `6846654876`)
 - [x] Upload build ke App Store Connect (delivery `81529fe9-c55f-4af3-893f-363bf7d189ec`)
-- [ ] Build selesai processing dan tampil di TestFlight
-- [ ] Versi App Store disamakan menjadi `1.0.0`
+- [x] Build selesai processing dan dipilih untuk versi
+- [x] Versi App Store disamakan menjadi `1.0.0`
 - [ ] Reset/bersihkan data absensi akun demo sebelum review
 - [ ] Internal tester ditambahkan
 - [ ] TestFlight diterima tester
 - [ ] Permintaan unlisted distribution
-- [ ] Screenshot App Store final
+- [x] Screenshot minimal 6,1/6,3 inci tersedia (`docs/ios/screenshots/iphone-6.1-login.png`, `iphone-6.3-login.png`)
+- [x] Screenshot Beranda/Absensi/QR ditambahkan (`iphone-6.1-beranda.png`, `iphone-6.1-absensi.png`, `iphone-6.1-qr.png`)
+- [x] App Privacy di App Store Connect diisi dan dipublish
+- [x] Submitted to App Review (13 Des 2026, 17.37 WITA)
+- [ ] Review approved
+- [ ] Unlisted distribution disetujui dan dirilis
