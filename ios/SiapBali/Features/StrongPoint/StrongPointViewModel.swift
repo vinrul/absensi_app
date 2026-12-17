@@ -14,6 +14,7 @@ struct SesiStrongPointHariIni: Identifiable, Equatable {
     let bisaMasuk: Bool
     let bisaPulang: Bool
     let alasan: String?
+    let titikNama: String
 
     var id: String { jadwal.id }
 
@@ -217,6 +218,11 @@ final class StrongPointViewModel {
             alasan = "Jam sesi tidak valid"
         }
 
+        let titikNama = [masukServer?.strongPointNama, pulangServer?.strongPointNama]
+            .compactMap { $0 }
+            .first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            ?? jadwal.strongPointNama
+
         return SesiStrongPointHariIni(
             jadwal: jadwal,
             jamMasuk: jamMasuk,
@@ -228,7 +234,8 @@ final class StrongPointViewModel {
             menungguKirim: menungguKirim,
             bisaMasuk: bisaMasuk,
             bisaPulang: bisaPulang,
-            alasan: alasan
+            alasan: alasan,
+            titikNama: titikNama
         )
     }
 
@@ -358,23 +365,68 @@ final class StrongPointViewModel {
 
     // MARK: - Validasi
 
+    /// Titik yang dipakai validasi radius: titik penempatan terdekat untuk jadwal
+    /// `sesuai_penempatan`, atau titik jadwal untuk jadwal biasa.
+    private var titikAktif: TitikPenempatan? {
+        guard let sesiDipilih else { return nil }
+        guard !sesiDipilih.titikPenempatan.isEmpty else {
+            return TitikPenempatan(
+                id: sesiDipilih.strongPointId.isEmpty ? sesiDipilih.id : sesiDipilih.strongPointId,
+                nama: sesiDipilih.strongPointNama,
+                latitude: sesiDipilih.latitude,
+                longitude: sesiDipilih.longitude,
+                radiusM: sesiDipilih.radiusM
+            )
+        }
+        guard let lat, let lng else { return nil }
+        return sesiDipilih.titikPenempatan.min {
+            jarakKe($0, lat: lat, lng: lng) < jarakKe($1, lat: lat, lng: lng)
+        }
+    }
+
+    private func jarakKe(_ titik: TitikPenempatan, lat: Double, lng: Double) -> Double {
+        GeoMath.jarakMeter(
+            latitude1: lat,
+            longitude1: lng,
+            latitude2: titik.latitude,
+            longitude2: titik.longitude
+        )
+    }
+
     var jarakMeter: Double? {
-        guard let sesiDipilih, let lat, let lng else { return nil }
+        guard let titikAktif, let lat, let lng else { return nil }
         return GeoMath.jarakMeter(
             latitude1: lat,
             longitude1: lng,
-            latitude2: sesiDipilih.latitude,
-            longitude2: sesiDipilih.longitude
+            latitude2: titikAktif.latitude,
+            longitude2: titikAktif.longitude
         )
     }
 
     var dalamRadius: Bool {
-        guard let jarakMeter, let sesiDipilih else { return false }
+        guard let jarakMeter, let titikAktif else { return false }
         return GeoMath.dalamRadius(
             jarakMeter: jarakMeter,
             akurasiMeter: akurasi ?? 0,
-            radiusMeter: sesiDipilih.radiusM
+            radiusMeter: titikAktif.radiusM
         )
+    }
+
+    /// Nama titik aktual setelah GPS tersedia; sebelum itu label jadwal
+    /// ("Sesuai penempatan" untuk jadwal sesuai penempatan).
+    var namaTitik: String? {
+        titikAktif?.nama ?? sesiDipilih?.strongPointNama
+    }
+
+    var labelRadius: String? {
+        guard let sesiDipilih else { return nil }
+        if let titikAktif {
+            return "\(titikAktif.radiusM) meter"
+        }
+        if sesiDipilih.sesuaiPenempatan {
+            return "Sesuai titik penempatan"
+        }
+        return "\(sesiDipilih.radiusM) meter"
     }
 
     var bolehLanjutLokasi: Bool {
@@ -400,13 +452,13 @@ final class StrongPointViewModel {
     }
 
     var titikPeta: TitikDinas? {
-        guard let sesiDipilih else { return nil }
+        guard let titikAktif else { return nil }
         return TitikDinas(
-            id: sesiDipilih.strongPointId.isEmpty ? sesiDipilih.id : sesiDipilih.strongPointId,
-            nama: sesiDipilih.strongPointNama,
-            latitude: sesiDipilih.latitude,
-            longitude: sesiDipilih.longitude,
-            radiusM: sesiDipilih.radiusM
+            id: titikAktif.id,
+            nama: titikAktif.nama,
+            latitude: titikAktif.latitude,
+            longitude: titikAktif.longitude,
+            radiusM: titikAktif.radiusM
         )
     }
 

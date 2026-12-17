@@ -43,6 +43,10 @@ pub fn routes() -> Router<AppState> {
         .route("/jadwal/salin", post(salin_jadwal))
         .route("/jadwal/status", get(status_jadwal))
         .route(
+            "/jadwal/personel/{personel_id}",
+            get(jadwal_personel).put(simpan_jadwal_personel),
+        )
+        .route(
             "/jadwal/{id}",
             get(detail_jadwal).put(update_jadwal).delete(delete_jadwal),
         )
@@ -120,8 +124,18 @@ pub struct JadwalDto {
     pub regu: Option<String>,
     pub catatan: Option<String>,
     pub disalin_dari_bulan: Option<NaiveDate>,
+    pub sesuai_penempatan: bool,
     pub jumlah_personel: i64,
     pub personel: Vec<PersonelJadwalDto>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TitikPenempatanDto {
+    pub id: Uuid,
+    pub nama: String,
+    pub latitude: f64,
+    pub longitude: f64,
+    pub radius_m: i32,
 }
 
 #[derive(Debug, Serialize)]
@@ -140,6 +154,8 @@ pub struct JadwalSayaDto {
     pub regu: Option<String>,
     pub catatan: Option<String>,
     pub peran: Option<String>,
+    pub sesuai_penempatan: bool,
+    pub titik_penempatan: Vec<TitikPenempatanDto>,
 }
 
 impl From<JadwalPhSayaRow> for JadwalSayaDto {
@@ -148,7 +164,11 @@ impl From<JadwalPhSayaRow> for JadwalSayaDto {
             id: row.id,
             satker_id: row.satker_id,
             strong_point_id: row.strong_point_id,
-            strong_point_nama: row.strong_point_nama,
+            strong_point_nama: if row.sesuai_penempatan {
+                "Sesuai penempatan".to_string()
+            } else {
+                row.strong_point_nama
+            },
             latitude: row.latitude,
             longitude: row.longitude,
             radius_m: row.radius_m,
@@ -159,8 +179,25 @@ impl From<JadwalPhSayaRow> for JadwalSayaDto {
             regu: row.regu,
             catatan: row.catatan,
             peran: row.peran,
+            sesuai_penempatan: row.sesuai_penempatan,
+            titik_penempatan: Vec::new(),
         }
     }
+}
+
+fn dto_titik_penempatan(rows: Vec<StrongPointRow>) -> Vec<TitikPenempatanDto> {
+    let mut data: Vec<TitikPenempatanDto> = rows
+        .into_iter()
+        .map(|row| TitikPenempatanDto {
+            id: row.id,
+            nama: row.nama,
+            latitude: row.latitude,
+            longitude: row.longitude,
+            radius_m: row.radius_m,
+        })
+        .collect();
+    data.sort_by(|a, b| a.nama.cmp(&b.nama));
+    data
 }
 
 #[derive(Debug, Serialize)]
@@ -392,7 +429,11 @@ async fn jadwal_dto(state: &AppState, row: JadwalPhRow) -> AppResult<JadwalDto> 
         id: row.id,
         satker_id: row.satker_id,
         strong_point_id: row.strong_point_id,
-        strong_point_nama: row.strong_point_nama,
+        strong_point_nama: if row.sesuai_penempatan {
+            "Sesuai penempatan".to_string()
+        } else {
+            row.strong_point_nama
+        },
         tanggal: row.tanggal,
         jam_mulai: row.jam_mulai.format("%H:%M").to_string(),
         jam_selesai: row.jam_selesai.format("%H:%M").to_string(),
@@ -400,6 +441,7 @@ async fn jadwal_dto(state: &AppState, row: JadwalPhRow) -> AppResult<JadwalDto> 
         regu: row.regu,
         catatan: row.catatan,
         disalin_dari_bulan: row.disalin_dari_bulan,
+        sesuai_penempatan: row.sesuai_penempatan,
         jumlah_personel: row.jumlah_personel,
         personel,
     })
@@ -909,7 +951,16 @@ pub async fn jadwal_saya(
     let (dari, sampai) = rentang(query.dari, query.sampai)?;
     pastikan_jadwal_rentang(&state, user.satker_akses(), dari, sampai).await?;
     let rows = ph::jadwal_saya(&state.pool, user.id(), dari, sampai).await?;
-    Ok(Json(rows.into_iter().map(JadwalSayaDto::from).collect()))
+    let titik = dto_titik_penempatan(ph::titik_penempatan_aktif(&state.pool, &[user.id()]).await?);
+    let data = rows
+        .into_iter()
+        .map(|row| {
+            let mut dto = JadwalSayaDto::from(row);
+            dto.titik_penempatan = titik.clone();
+            dto
+        })
+        .collect();
+    Ok(Json(data))
 }
 
 pub async fn detail_jadwal(
@@ -1269,6 +1320,236 @@ pub async fn delete_jadwal(
     Ok(Json(serde_json::json!({ "message": "Jadwal PH dihapus" })))
 }
 
+// ------------------------------------------------- jadwal per anggota
+
+#[derive(Debug, Serialize)]
+pub struct JadwalPersonelInfoDto {
+    pub id: Uuid,
+    pub nama: String,
+    pub nrp: String,
+    pub pangkat: String,
+    pub satker_id: Uuid,
+    pub satker_nama: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct JadwalPersonelDto {
+    pub jadwal_ph_id: Uuid,
+    pub tanggal: NaiveDate,
+    pub sesi: String,
+    pub strong_point_id: Uuid,
+    pub strong_point_nama: String,
+    pub jam_mulai: String,
+    pub jam_selesai: String,
+    pub regu: Option<String>,
+    pub terkunci: bool,
+    pub sesuai_penempatan: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct JadwalPersonelResponse {
+    pub personel: JadwalPersonelInfoDto,
+    pub bulan: String,
+    pub jadwal: Vec<JadwalPersonelDto>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct JadwalPersonelQuery {
+    pub bulan: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SimpanJadwalPersonelRequest {
+    pub satker_id: Uuid,
+    pub bulan: String,
+    pub jadwal: Vec<JadwalPersonelInput>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct JadwalPersonelInput {
+    pub tanggal: NaiveDate,
+    pub sesi: String,
+    pub jam_mulai: String,
+    pub jam_selesai: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct HasilJadwalPersonelDto {
+    pub message: String,
+    pub jadwal_dibuat: u64,
+    pub anggota_ditambahkan: u64,
+    pub anggota_dilepas: u64,
+    pub jadwal_dihapus: u64,
+}
+
+pub async fn jadwal_personel(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(personel_id): Path<Uuid>,
+    Query(query): Query<JadwalPersonelQuery>,
+) -> AppResult<Json<JadwalPersonelResponse>> {
+    pastikan_admin(&user)?;
+    let orang = personel::find_by_id(&state.pool, personel_id)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Personel tidak ditemukan".into()))?;
+    if orang.jenis_akun != JenisAkun::Personel {
+        return Err(AppError::NotFound("Personel tidak ditemukan".into()));
+    }
+    pastikan_satker_dikelola(&state, &user, orang.satker_id).await?;
+
+    let awal = parse_bulan(&query.bulan)
+        .ok_or_else(|| AppError::BadRequest("Format bulan harus YYYY-MM".into()))?;
+    let akhir = akhir_bulan(awal);
+    let rows =
+        ph::list_jadwal_personel_bulan(&state.pool, personel_id, orang.satker_id, awal, akhir)
+            .await?;
+
+    let jadwal = rows
+        .into_iter()
+        .map(|row| JadwalPersonelDto {
+            jadwal_ph_id: row.jadwal_ph_id,
+            tanggal: row.tanggal,
+            sesi: row.sesi.unwrap_or_else(|| "pagi".to_string()),
+            strong_point_id: row.strong_point_id,
+            strong_point_nama: if row.sesuai_penempatan {
+                "Sesuai penempatan".to_string()
+            } else {
+                row.strong_point_nama
+            },
+            jam_mulai: row.jam_mulai.format("%H:%M").to_string(),
+            jam_selesai: row.jam_selesai.format("%H:%M").to_string(),
+            regu: row.regu,
+            terkunci: row.terkunci,
+            sesuai_penempatan: row.sesuai_penempatan,
+        })
+        .collect();
+
+    Ok(Json(JadwalPersonelResponse {
+        personel: JadwalPersonelInfoDto {
+            id: orang.id,
+            nama: orang.nama,
+            nrp: orang.nrp.unwrap_or_default(),
+            pangkat: orang.pangkat,
+            satker_id: orang.satker_id,
+            satker_nama: orang.satker_nama,
+        },
+        bulan: awal.format("%Y-%m").to_string(),
+        jadwal,
+    }))
+}
+
+pub async fn simpan_jadwal_personel(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(personel_id): Path<Uuid>,
+    Json(req): Json<SimpanJadwalPersonelRequest>,
+) -> AppResult<Json<HasilJadwalPersonelDto>> {
+    pastikan_admin(&user)?;
+    pastikan_satker_dikelola(&state, &user, req.satker_id).await?;
+
+    let awal = parse_bulan(&req.bulan)
+        .ok_or_else(|| AppError::BadRequest("Format bulan harus YYYY-MM".into()))?;
+    let akhir = akhir_bulan(awal);
+    if req.jadwal.len() > 62 {
+        return Err(AppError::Unprocessable(
+            "Maksimal 62 sesi per bulan (1 pagi + 1 sore per hari)".into(),
+        ));
+    }
+
+    let orang = personel::find_by_id(&state.pool, personel_id)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Personel tidak ditemukan".into()))?;
+    if orang.jenis_akun != JenisAkun::Personel {
+        return Err(AppError::NotFound("Personel tidak ditemukan".into()));
+    }
+    if orang.satker_id != req.satker_id {
+        return Err(AppError::Unprocessable(
+            "Satker personel tidak sesuai dengan permintaan".into(),
+        ));
+    }
+    if !orang.is_active {
+        return Err(AppError::Unprocessable("Personel tidak aktif".into()));
+    }
+
+    let titik = ph::titik_penempatan_aktif(&state.pool, &[personel_id]).await?;
+    if titik.is_empty() {
+        return Err(AppError::Unprocessable(
+            "Tempatkan anggota pada titik strong point terlebih dahulu".into(),
+        ));
+    }
+    let primary_point = titik[0].id;
+    let mut unik = HashSet::new();
+    let mut items = Vec::with_capacity(req.jadwal.len());
+
+    for input in &req.jadwal {
+        if input.tanggal < awal || input.tanggal > akhir {
+            return Err(AppError::Unprocessable(format!(
+                "Tanggal {} di luar bulan {}",
+                input.tanggal,
+                awal.format("%Y-%m")
+            )));
+        }
+        if input.sesi != "pagi" && input.sesi != "sore" {
+            return Err(AppError::Unprocessable(
+                "Sesi harus 'pagi' atau 'sore'".into(),
+            ));
+        }
+        if !unik.insert((input.tanggal, input.sesi.clone())) {
+            return Err(AppError::Unprocessable(format!(
+                "Jadwal {} tanggal {} muncul lebih dari sekali",
+                input.sesi, input.tanggal
+            )));
+        }
+
+        let jam_mulai = parse_time(&input.jam_mulai)?;
+        let jam_selesai = parse_time(&input.jam_selesai)?;
+        if jam_selesai <= jam_mulai {
+            return Err(AppError::Unprocessable(
+                "Jam selesai harus setelah jam mulai".into(),
+            ));
+        }
+
+        items.push(ph::JadwalPersonelItem {
+            tanggal: input.tanggal,
+            sesi: input.sesi.clone(),
+            jam_mulai,
+            jam_selesai,
+        });
+    }
+
+    for (index, a) in items.iter().enumerate() {
+        for b in items.iter().skip(index + 1) {
+            if a.tanggal == b.tanggal && a.jam_mulai < b.jam_selesai && a.jam_selesai > b.jam_mulai
+            {
+                return Err(AppError::Unprocessable(format!(
+                    "Jadwal pada tanggal {} saling tumpang tindih",
+                    a.tanggal
+                )));
+            }
+        }
+    }
+
+    let hasil = ph::rekonsiliasi_jadwal_personel(
+        &state.pool,
+        personel_id,
+        req.satker_id,
+        user.id(),
+        primary_point,
+        awal,
+        akhir,
+        &items,
+    )
+    .await?;
+
+    Ok(Json(HasilJadwalPersonelDto {
+        message: format!("Jadwal {} disimpan", orang.nama),
+        jadwal_dibuat: hasil.jadwal_dibuat,
+        anggota_ditambahkan: hasil.anggota_ditambahkan,
+        anggota_dilepas: hasil.anggota_dilepas,
+        jadwal_dihapus: hasil.jadwal_dihapus,
+    }))
+}
+
 // ---------------------------------------------------------------- absensi PH
 
 #[derive(Debug, Deserialize)]
@@ -1314,10 +1595,6 @@ pub async fn create_absensi_ph(
                 .into(),
         ));
     }
-    let strong_point = ph::find_strong_point(&state.pool, jadwal.strong_point_id)
-        .await?
-        .ok_or_else(|| AppError::Unprocessable("Strong point jadwal tidak ditemukan".into()))?;
-
     let acuan = override_aktif().unwrap_or(req.captured_at);
     let lokal = ke_wita(acuan);
     let tanggal = lokal.date_naive();
@@ -1328,8 +1605,8 @@ pub async fn create_absensi_ph(
         ));
     }
 
-    // Satu jadwal = satu sesi (pagi/sore) dan satu titik. Satu anggota hanya
-    // boleh check-in sekali dan check-out sekali pada jadwal tersebut.
+    // Satu jadwal = satu sesi. Titik yang sah adalah titik penempatan anggota;
+    // server memilih titik terdekat saat check-in.
     let masuk_terakhir = ph::sesi_ph_terakhir(&state.pool, jadwal.id, user.id())
         .await?
         .masuk_terakhir;
@@ -1407,23 +1684,38 @@ pub async fn create_absensi_ph(
         }
     };
     let akurasi = req.akurasi_m.unwrap_or(0.0).max(0.0);
-    let titik = vec![geofence::Titik {
-        id: strong_point.id,
-        nama: strong_point.nama.clone(),
-        latitude: strong_point.latitude,
-        longitude: strong_point.longitude,
-        radius_m: strong_point.radius_m,
-        jenis: TitikDinasJenis::Kantor,
-    }];
+    let titik_penempatan = ph::titik_penempatan_aktif(&state.pool, &[user.id()]).await?;
+    if titik_penempatan.is_empty() {
+        return Err(AppError::Unprocessable(
+            "Anda belum ditempatkan pada titik strong point. Hubungi admin satker.".into(),
+        ));
+    }
+    let titik: Vec<geofence::Titik> = titik_penempatan
+        .iter()
+        .map(|row| geofence::Titik {
+            id: row.id,
+            nama: row.nama.clone(),
+            latitude: row.latitude,
+            longitude: row.longitude,
+            radius_m: row.radius_m,
+            jenis: TitikDinasJenis::Kantor,
+        })
+        .collect();
     let hasil = geofence::evaluasi(&titik, lat, lng, akurasi);
     if !hasil.dalam_radius {
         return Err(AppError::Unprocessable(format!(
-            "Anda berada {:.0} m dari strong point {} (radius {} m). Absensi PH ditolak.",
+            "Anda berada {:.0} m dari {} (radius {} m). Absensi PH ditolak.",
             hasil.jarak_m.unwrap_or(0.0),
-            strong_point.nama,
-            strong_point.radius_m
+            hasil.titik_nama.as_deref().unwrap_or("titik strong point"),
+            hasil.radius_m.unwrap_or(0),
         )));
     }
+    let strong_point_id = hasil
+        .titik_id
+        .ok_or_else(|| AppError::Internal("Titik penempatan tidak ditemukan".into()))?;
+    let strong_point = ph::find_strong_point(&state.pool, strong_point_id)
+        .await?
+        .ok_or_else(|| AppError::Internal("Titik penempatan tidak ditemukan".into()))?;
 
     let mut foto_path: Option<String> = None;
     if let Some(raw) = req.foto_base64.as_deref().filter(|v| !v.is_empty()) {

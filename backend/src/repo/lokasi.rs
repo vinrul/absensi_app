@@ -114,7 +114,7 @@ pub async fn terakhir(
                      sp.radius_m
                 FROM absensi_ph masuk
                 JOIN jadwal_ph j ON j.id = masuk.jadwal_ph_id
-                JOIN strong_point sp ON sp.id = j.strong_point_id
+                JOIN strong_point sp ON sp.id = masuk.strong_point_id
                WHERE masuk.personel_id = p.id
                  AND masuk.jenis = 'masuk'
                  AND j.tanggal = $3

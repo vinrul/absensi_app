@@ -99,6 +99,7 @@
 
 	let data = $state<Personel[]>([]);
 	let semuaPersonel = $state<Personel[]>([]);
+	let atasanKandidat = $state<Personel[]>([]);
 	let satkerList = $state<Satker[]>([]);
 	let meta = $state({ page: 1, per_page: 25, total: 0 });
 	let cari = $state('');
@@ -149,11 +150,12 @@
 	);
 	const satkerTerpilih = $derived(satkerList.find((s) => s.id === form.satker_id) ?? null);
 	const atasanOptions = $derived(
-		semuaPersonel.filter(
+		atasanKandidat.filter(
 			(p) =>
 				p.satker_id === form.satker_id &&
 				p.is_active &&
-				p.id !== form.id
+				p.id !== form.id &&
+				p.roles.some((r) => r.role === 'atasan' || r.role.startsWith('pimpinan'))
 		)
 	);
 	const opsiPangkat = $derived.by(() => {
@@ -188,7 +190,9 @@
 			keterangan: `${p.nrp} · ${p.pangkat}`
 		}));
 		if (form.atasan_id && !daftar.some((p) => p.value === form.atasan_id)) {
-			const atasan = semuaPersonel.find((p) => p.id === form.atasan_id);
+			const atasan =
+				atasanKandidat.find((p) => p.id === form.atasan_id) ??
+				semuaPersonel.find((p) => p.id === form.atasan_id);
 			daftar.push(
 				atasan
 					? { value: atasan.id, label: atasan.nama, keterangan: `${atasan.nrp} · ${atasan.pangkat}` }
@@ -385,6 +389,29 @@
 		}
 	}
 
+	async function muatKandidatAtasan(satkerId: string) {
+		atasanKandidat = [];
+		if (!satkerId) return;
+		try {
+			const perPage = 200;
+			let page = 1;
+			let total = 0;
+			const hasil: Personel[] = [];
+			do {
+				const resp = await api<ListResponse<Personel>>(
+					`/personel?satker_id=${satkerId}&tepat_satker=true&per_page=${perPage}&page=${page}`
+				);
+				hasil.push(...resp.data);
+				total = resp.meta.total;
+				if (resp.data.length === 0) break;
+				page += 1;
+			} while (hasil.length < total);
+			atasanKandidat = hasil;
+		} catch (err) {
+			error = err instanceof ApiError ? err.message : 'Gagal memuat atasan langsung';
+		}
+	}
+
 	function satkerAwal(): string {
 		if (scopeSatker && satkerOptions.some((s) => s.id === scopeSatker)) return scopeSatker;
 		for (const scope of [scopePolres, scopePolda]) {
@@ -414,6 +441,7 @@
 			}
 		}
 		if (!form.satker_id) form.satker_id = satkerAwal();
+		await muatKandidatAtasan(form.satker_id);
 	}
 
 	function bukaEdit(row: Personel) {
@@ -431,6 +459,7 @@
 		};
 		selectedRoles = row.roles.map((r) => r.role);
 		formTerbuka = true;
+		void muatKandidatAtasan(row.satker_id);
 	}
 
 	async function simpan() {
@@ -860,7 +889,16 @@
 		<div><label class="label" for="jabatan">Jabatan</label><input id="jabatan" class="input" bind:value={form.jabatan} /></div>
 		<div>
 			<label class="label" for="psatker">Satker</label>
-			<Combobox id="psatker" bind:value={form.satker_id} options={opsiSatker} placeholder="Pilih satker" />
+			<Combobox
+				id="psatker"
+				bind:value={form.satker_id}
+				options={opsiSatker}
+				placeholder="Pilih satker"
+				onchange={() => {
+					form.atasan_id = '';
+					void muatKandidatAtasan(form.satker_id);
+				}}
+			/>
 		</div>
 		<div>
 			<label class="label" for="patasan">Atasan Langsung</label>
@@ -871,6 +909,10 @@
 				placeholder="Pilih atasan langsung"
 				labelKosong="Belum ditetapkan"
 			/>
+			<p class="mt-1 text-[11px] text-slate-500">
+				Hanya akun dengan peran <strong>Atasan</strong> atau <strong>Pimpinan</strong> pada satker
+				yang sama.
+			</p>
 		</div>
 		<div><label class="label" for="phone">Telepon</label><input id="phone" class="input" bind:value={form.phone} /></div>
 		{#if !form.id}

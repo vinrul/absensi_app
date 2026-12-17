@@ -148,6 +148,15 @@ data class KonteksAbsensi(
 )
 
 @Serializable
+data class TitikPenempatan(
+    val id: String,
+    val nama: String,
+    val latitude: Double,
+    val longitude: Double,
+    val radiusM: Int = 20
+)
+
+@Serializable
 data class KonteksStrong(
     val jadwalPhId: String,
     val strongPointNama: String,
@@ -160,7 +169,9 @@ data class KonteksStrong(
     val sudahMasuk: Boolean = false,
     val sudahPulang: Boolean = false,
     val bisaMasuk: Boolean = false,
-    val bisaPulang: Boolean = false
+    val bisaPulang: Boolean = false,
+    val sesuaiPenempatan: Boolean = false,
+    val titikPenempatan: List<TitikPenempatan> = emptyList()
 )
 
 @Serializable
@@ -528,7 +539,9 @@ data class JadwalPhSaya(
     val sesi: String? = null,
     val regu: String? = null,
     val catatan: String? = null,
-    val peran: String? = null
+    val peran: String? = null,
+    val sesuaiPenempatan: Boolean = false,
+    val titikPenempatan: List<TitikPenempatan> = emptyList()
 )
 
 @Serializable

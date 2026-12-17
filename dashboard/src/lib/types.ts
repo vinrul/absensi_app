@@ -587,6 +587,7 @@ export interface JadwalPh {
 	regu: string | null;
 	catatan: string | null;
 	disalin_dari_bulan: string | null;
+	sesuai_penempatan: boolean;
 	jumlah_personel: number;
 	personel: PersonelJadwalPh[];
 }
@@ -606,6 +607,7 @@ export interface JadwalPhSaya {
 	regu: string | null;
 	catatan: string | null;
 	peran: string | null;
+	sesuai_penempatan: boolean;
 }
 
 export interface AbsensiPh {
@@ -687,6 +689,31 @@ export interface PenempatanPh {
 	satker_id: string;
 	strong_point_id: string | null;
 	strong_point_nama: string | null;
+}
+
+export interface JadwalAnggotaItem {
+	jadwal_ph_id: string;
+	tanggal: string;
+	sesi: 'pagi' | 'sore';
+	strong_point_nama: string;
+	jam_mulai: string;
+	jam_selesai: string;
+	regu: string | null;
+	terkunci: boolean;
+	sesuai_penempatan: boolean;
+}
+
+export interface JadwalAnggotaResponse {
+	personel: {
+		id: string;
+		nama: string;
+		nrp: string;
+		pangkat: string;
+		satker_id: string;
+		satker_nama: string;
+	};
+	bulan: string;
+	jadwal: JadwalAnggotaItem[];
 }
 
 export interface FotoWajah {

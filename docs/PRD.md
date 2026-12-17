@@ -323,7 +323,9 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
   anggota; bila anggota memiliki beberapa titik, form jadwal menampilkan pilihan titik per
   anggota dan mengirim `strong_point_id`. Server membuat satu jadwal per titik. Filter jadwal
   memakai **bulan berjalan** dengan rentang tanggal 1–akhir bulan; admin dapat memilih bulan lain
-  untuk menyusun lebih awal.
+  untuk menyusun lebih awal. Kandidat anggota pada form jadwal memakai daftar penempatan satker
+  yang sama: **personel aktif tepat satker itu** (tanpa satker turunan dan tanpa batas 200), agar
+  konsisten dengan validasi server.
 - **Penempatan anggota boleh beberapa titik**: `penempatan_ph(personel_id, strong_point_id)`
   unik pada pasangan tersebut. Admin memilih **satker → titik → checkbox anggota** (tanpa pilihan
   level, termasuk unit Polda/Polres); perubahan penempatan seorang anggota memakai
@@ -332,13 +334,30 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
   milik induk Polda/Polres satker. Penempatan dapat dilepas lewat
   **`DELETE /ph/penempatan/{personel_id}`** (semua titik) atau
   **`DELETE /ph/penempatan/{personel_id}/{strong_point_id}`** (satu titik).
+- **Penyusunan jadwal per anggota**: tab **Penempatan Anggota** menyediakan tombol **Jadwal**
+  per baris (tombol **nonaktif dengan tooltip** bila anggota belum ditempatkan). Dialog menampilkan
+  grid tanggal satu bulan dengan checkbox **Pagi/Sore** dan jam default yang dapat diubah
+  (Pagi `07:00–09:00`, Sore `16:00–18:00`); **titik strong point tidak dipilih** di dialog ini.
+  Maksimal satu Pagi + satu Sore per anggota per tanggal. Anggota bergabung ke jadwal yang sudah
+  ada pada tanggal + sesi + jam yang sama; bila belum ada, dibuat baris baru bertanda
+  `sesuai_penempatan`. Jadwal yang sudah memiliki absensi **dikunci**; keanggotaan lain dapat
+  dilepas/diubah. Baris jadwal tanpa anggota dan tanpa absensi dihapus. Jadwal hasil dialog ini
+  juga tampil di tab **Jadwal** dan memakai label **“Sesuai penempatan”** sampai check-in.
+  Endpoint: `GET/PUT /ph/jadwal/personel/{personel_id}`.
+- **Check-in “sesuai penempatan”**: untuk jadwal bertanda `sesuai_penempatan`, check-in/check-out
+  divalidasi terhadap **seluruh titik penempatan aktif anggota**, bukan titik yang tercatat pada
+  jadwal. Server memilih **titik terdekat** yang berada dalam radius dan menyimpannya sebagai
+  `absensi_ph.strong_point_id`; rekap dan riwayat menampilkan titik aktual tersebut. Bila anggota
+  belum ditempatkan pada titik mana pun, penyimpanan jadwal dan check-in ditolak (422).
 - **Salin & fallback bulanan**: `POST /ph/jadwal/salin` menyalin jadwal bulan sebelumnya ke bulan
   tujuan dengan memetakan hari + urutan minggu. Jika admin lupa menyusun jadwal bulan berjalan,
   sistem otomatis memakai jadwal bulan terakhir yang tersedia dan menandainya
   `disalin_dari_bulan`; bulan yang belum berjalan tidak di-fallback. `GET /ph/jadwal/status`
   memberi peringatan agar jadwal bulan depan disusun sebelum tanggal 1.
-- **Satu jadwal = satu sesi dan satu titik.** Check-in dibuka `jam_mulai − 30 menit` dan ditolak
-  setelah `jam_selesai`; check-out sesi dapat dilakukan sampai pukul **23:59** hari yang sama.
+- **Satu jadwal = satu sesi.** Kolom `strong_point_id` pada jadwal tetap ada untuk jadwal manual,
+  tetapi check-in tidak lagi terikat ke titik itu. Check-in dibuka `jam_mulai − 30 menit` dan
+  ditolak setelah `jam_selesai`; check-out sesi dapat dilakukan sampai pukul **23:59** hari yang
+  sama.
 - **Absensi harian satu pintu**: status Dinas Kantor, Dinas Luar, PH/Strong Point, Piket/Shift,
   Operasi/Pam, Cuti, Izin, dan Sakit. Server menentukan check-in/check-out otomatis dari catatan
   terbuka (scan kedua = check-out tanpa memilih status). Piket/Operasi tanpa jadwal memakai
@@ -352,7 +371,9 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
 - **Android hanya memiliki tab Beranda dan Absensi** dengan urutan wizard status → GPS → foto →
   kirim. Tab Strong dihapus; sesi strong point ditampilkan di Beranda dan diproses lewat Absensi.
 - **Pemantauan radius realtime saat strong point**: setelah check-in, Android menjalankan
-  foreground service bertipe `location` (`PelacakStrongPointService`). Lokasi diperiksa tiap
+  foreground service bertipe `location` (`PelacakStrongPointService`). Titik pantau memakai
+  **titik penempatan terdekat dengan posisi check-in** (berlaku untuk semua jadwal). Lokasi
+  diperiksa tiap
   ±30 detik; bila personel keluar radius (toleransi akurasi maks. 25 m), muncul notifikasi lokal
   **“Anda keluar dari area strong point”** yang diulang maksimal tiap 5 menit sampai kembali.
   Titik lokasi dikirim ke `POST /lokasi` tiap ±25 detik; server menerimanya lebih sering selama
@@ -363,7 +384,8 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
 - **Pesan Android setelah strong point**: check-in menampilkan **“Selamat bertugas”**; check-out
   menampilkan **“Terima kasih telah melaksanakan tugas hari ini.”**
 - Personel hanya dapat check-in/check-out pada jadwal miliknya dan pada tanggal jadwal.
-- Check-in **dan check-out wajib menyertakan koordinat**; server memvalidasi radius titik.
+- Check-in **dan check-out wajib menyertakan koordinat**; server memvalidasi radius terhadap
+  salah satu titik penempatan anggota (atau titik dinas untuk status kantor).
 - Server mencatat `menit_telat` (check-in setelah jam mulai) dan `menit_pulang_cepat`
   (check-out sebelum jam selesai); rekap menjumlahkan keduanya per personel.
 - Absensi PH memiliki `client_uuid` untuk idempotensi dan dapat diverifikasi atasan/admin.
@@ -464,7 +486,11 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
   menyaring tanpa scroll); pangkat memuat 22 tingkat Polri, 17 pangkat ASN/PNS, atau 4 golongan
   PPPK (III, V, VII, IX).
 - Unit dan email tidak lagi diminta pada form personel; data lama tetap ditampilkan bila ada.
-- Atasan langsung wajib berada pada satker yang sama dan berstatus aktif.
+- Atasan langsung wajib berada pada satker yang sama, berstatus aktif, dan memiliki peran
+  **Atasan** atau **Pimpinan** agar dapat menyetujui rencana serta memverifikasi hasil/output.
+  Pilihan pada form memuat **seluruh personel tepat satker itu** (tanpa batas 200) lalu disaring
+  berdasarkan peran. Validasi peran berlaku saat atasan ditetapkan atau diubah; data lama yang
+  atasan-nya belum berperan tetap dapat disunting tanpa mengganti atasan.
 - Admin dapat menghapus personel dari daftar dengan dialog konfirmasi. Penghapusan bersifat
   **soft delete**: personel tidak dapat login lagi dan hilang dari daftar, tetapi riwayat absensi
   tetap tersimpan; sesi refresh dicabut dan bawahannya dilepas dari atasan tersebut. NRP/username

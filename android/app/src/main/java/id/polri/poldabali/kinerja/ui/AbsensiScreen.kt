@@ -68,6 +68,7 @@ import id.polri.poldabali.kinerja.data.JadwalPhSaya
 import id.polri.poldabali.kinerja.data.KonteksAbsensi
 import id.polri.poldabali.kinerja.data.KonteksStrong
 import id.polri.poldabali.kinerja.data.TitikDinas
+import id.polri.poldabali.kinerja.data.TitikPenempatan
 import id.polri.poldabali.kinerja.lokasi.Lokasi
 import id.polri.poldabali.kinerja.ui.theme.Warna
 import id.polri.poldabali.kinerja.util.HasilSelfie
@@ -189,9 +190,31 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
     val hariIni = vm.absensiHariIni
     val muatKonteks = vm.memuatKonteksAbsensi
     val sesiTerpilih = vm.konteksAbsensi?.jadwalStrong?.firstOrNull { it.jadwalPhId == jadwalId }
-    val titikPeta = titikUntukPeta(vm, status, sesiTerpilih, titikApelQr)
-    val jarakStrong = if (lat != null && lng != null && sesiTerpilih != null) {
-        jarakMeter(lat!!, lng!!, sesiTerpilih.latitude, sesiTerpilih.longitude)
+    val titikStrong = if (sesiTerpilih == null) {
+        emptyList()
+    } else if (sesiTerpilih.titikPenempatan.isNotEmpty()) {
+        sesiTerpilih.titikPenempatan
+    } else {
+        listOf(
+            TitikPenempatan(
+                id = sesiTerpilih.jadwalPhId,
+                nama = sesiTerpilih.strongPointNama,
+                latitude = sesiTerpilih.latitude,
+                longitude = sesiTerpilih.longitude,
+                radiusM = sesiTerpilih.radiusM
+            )
+        )
+    }
+    val latKini = lat
+    val lngKini = lng
+    val titikStrongTerdekat = if (latKini != null && lngKini != null) {
+        titikStrong.minByOrNull { jarakMeter(latKini, lngKini, it.latitude, it.longitude) }
+    } else {
+        null
+    }
+    val titikPeta = titikUntukPeta(vm, status, sesiTerpilih, titikStrongTerdekat, titikApelQr)
+    val jarakStrong = if (latKini != null && lngKini != null && titikStrongTerdekat != null) {
+        jarakMeter(latKini, lngKini, titikStrongTerdekat.latitude, titikStrongTerdekat.longitude)
     } else {
         null
     }
@@ -201,7 +224,8 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
         null
     }
     val dalamRadiusKantor = vm.titikTerdekat?.terdekat?.dalamRadius == true
-    val dalamRadiusStrong = jarakStrong != null && jarakStrong <= (sesiTerpilih?.radiusM ?: 0)
+    val dalamRadiusStrong =
+        jarakStrong != null && titikStrongTerdekat != null && jarakStrong <= titikStrongTerdekat.radiusM
     val dalamRadiusApel = jarakApel != null && jarakApel <= (titikApelQr?.radiusM ?: 0)
     val dalamRadius = when {
         status == "ph" -> dalamRadiusStrong
@@ -217,12 +241,12 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
         else -> vm.titikTerdekat?.terdekat?.jarakM
     }
     val radiusTampil = when {
-        status == "ph" -> sesiTerpilih?.radiusM
+        status == "ph" -> titikStrongTerdekat?.radiusM ?: sesiTerpilih?.radiusM
         titikApelQr != null -> titikApelQr.radiusM
         else -> vm.titikTerdekat?.terdekat?.radiusM
     }
     val namaTitik = when {
-        status == "ph" -> sesiTerpilih?.strongPointNama
+        status == "ph" -> titikStrongTerdekat?.nama ?: sesiTerpilih?.strongPointNama
         titikApelQr != null -> titikApelQr.nama
         else -> titikPeta?.nama
     }
@@ -1037,7 +1061,7 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
                     BarisInfo("Status", labelStatusKehadiran(status ?: "-"))
                     if (status == "ph" && sesiTerpilih != null) {
                         BarisInfo("Sesi", labelSesi(sesiTerpilih))
-                        BarisInfo("Titik", sesiTerpilih.strongPointNama)
+                        BarisInfo("Titik", titikStrongTerdekat?.nama ?: sesiTerpilih.strongPointNama)
                     } else if (namaTitik != null) {
                         BarisInfo("Titik", namaTitik)
                     }
@@ -1466,7 +1490,9 @@ private fun riwayatHarian(
                         else -> "Sesi"
                     },
                     jadwal = "${item.jamMulai}–${item.jamSelesai}",
-                    titik = item.strongPointNama,
+                    titik = sesi.firstNotNullOfOrNull {
+                        it.strongPointNama.takeIf { nama -> nama.isNotBlank() }
+                    } ?: item.strongPointNama,
                     masuk = sesi.filter { it.jenis == "masuk" }.minByOrNull { it.jam }?.jam,
                     pulang = sesi.filter { it.jenis == "pulang" }.maxByOrNull { it.jam }?.jam
                 )
@@ -1525,17 +1551,18 @@ private fun titikUntukPeta(
     vm: KinerjaViewModel,
     status: String?,
     sesi: KonteksStrong?,
+    titikStrong: TitikPenempatan?,
     apel: TitikDinas?
 ): TitikDinas? {
     if (status == "dinas_kantor" && apel != null) return apel
     if (status == "ph" && sesi != null) {
         return TitikDinas(
-            id = sesi.jadwalPhId,
-            nama = sesi.strongPointNama,
+            id = titikStrong?.id ?: sesi.jadwalPhId,
+            nama = titikStrong?.nama ?: sesi.strongPointNama,
             jenis = "kantor",
-            latitude = sesi.latitude,
-            longitude = sesi.longitude,
-            radiusM = sesi.radiusM
+            latitude = titikStrong?.latitude ?: sesi.latitude,
+            longitude = titikStrong?.longitude ?: sesi.longitude,
+            radiusM = titikStrong?.radiusM ?: sesi.radiusM
         )
     }
     return vm.titikTerdekat?.titik?.minByOrNull { it.jarakM ?: Double.MAX_VALUE }

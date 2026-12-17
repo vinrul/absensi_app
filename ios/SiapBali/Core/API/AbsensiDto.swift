@@ -88,6 +88,8 @@ struct KonteksStrong: Decodable, Identifiable, Sendable, Equatable {
     let sudahPulang: Bool
     let bisaMasuk: Bool
     let bisaPulang: Bool
+    let sesuaiPenempatan: Bool
+    let titikPenempatan: [TitikPenempatan]
 
     var id: String { jadwalPhId }
 
@@ -104,6 +106,8 @@ struct KonteksStrong: Decodable, Identifiable, Sendable, Equatable {
         case sudahPulang = "sudah_pulang"
         case bisaMasuk = "bisa_masuk"
         case bisaPulang = "bisa_pulang"
+        case sesuaiPenempatan = "sesuai_penempatan"
+        case titikPenempatan = "titik_penempatan"
     }
 
     init(from decoder: Decoder) throws {
@@ -120,6 +124,11 @@ struct KonteksStrong: Decodable, Identifiable, Sendable, Equatable {
         sudahPulang = try wadah.decodeIfPresent(Bool.self, forKey: .sudahPulang) ?? false
         bisaMasuk = try wadah.decodeIfPresent(Bool.self, forKey: .bisaMasuk) ?? false
         bisaPulang = try wadah.decodeIfPresent(Bool.self, forKey: .bisaPulang) ?? false
+        sesuaiPenempatan = try wadah.decodeIfPresent(Bool.self, forKey: .sesuaiPenempatan) ?? false
+        titikPenempatan = try wadah.decodeIfPresent(
+            [TitikPenempatan].self,
+            forKey: .titikPenempatan
+        ) ?? []
     }
 }
 

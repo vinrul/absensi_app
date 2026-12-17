@@ -152,6 +152,17 @@ pub struct KonteksStrongDto {
     pub sudah_pulang: bool,
     pub bisa_masuk: bool,
     pub bisa_pulang: bool,
+    pub sesuai_penempatan: bool,
+    pub titik_penempatan: Vec<TitikPenempatanKonteksDto>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TitikPenempatanKonteksDto {
+    pub id: Uuid,
+    pub nama: String,
+    pub latitude: f64,
+    pub longitude: f64,
+    pub radius_m: i32,
 }
 
 // ------------------------------------------------------------------- create
@@ -670,6 +681,21 @@ pub async fn konteks_absensi(
     };
 
     let jadwal = ph::jadwal_saya(&state.pool, personel.id, hari_ini, hari_ini).await?;
+    let titik_penempatan: Vec<TitikPenempatanKonteksDto> = {
+        let mut data: Vec<_> = ph::titik_penempatan_aktif(&state.pool, &[personel.id])
+            .await?
+            .into_iter()
+            .map(|row| TitikPenempatanKonteksDto {
+                id: row.id,
+                nama: row.nama,
+                latitude: row.latitude,
+                longitude: row.longitude,
+                radius_m: row.radius_m,
+            })
+            .collect();
+        data.sort_by(|a, b| a.nama.cmp(&b.nama));
+        data
+    };
     let mut jadwal_strong = Vec::with_capacity(jadwal.len());
     for item in &jadwal {
         let sudah_masuk =
@@ -681,7 +707,11 @@ pub async fn konteks_absensi(
         let bisa_pulang = sudah_masuk && !sudah_pulang;
         jadwal_strong.push(KonteksStrongDto {
             jadwal_ph_id: item.id,
-            strong_point_nama: item.strong_point_nama.clone(),
+            strong_point_nama: if item.sesuai_penempatan {
+                "Sesuai penempatan".to_string()
+            } else {
+                item.strong_point_nama.clone()
+            },
             latitude: item.latitude,
             longitude: item.longitude,
             radius_m: item.radius_m,
@@ -692,6 +722,8 @@ pub async fn konteks_absensi(
             sudah_pulang,
             bisa_masuk,
             bisa_pulang,
+            sesuai_penempatan: item.sesuai_penempatan,
+            titik_penempatan: titik_penempatan.clone(),
         });
     }
 

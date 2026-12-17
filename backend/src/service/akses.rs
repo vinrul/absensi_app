@@ -35,6 +35,14 @@ pub fn boleh_login_dashboard(roles: &[AppRole]) -> bool {
         .any(|role| role.admin_any() || role.pimpinan_any())
 }
 
+/// Atasan langsung harus berperan `atasan` atau pimpinan agar dapat
+/// menyetujui/memverifikasi sesuai otorisasi modul kinerja.
+pub fn boleh_jadi_atasan(roles: &[AppRole]) -> bool {
+    roles
+        .iter()
+        .any(|role| *role == AppRole::Atasan || role.pimpinan_any())
+}
+
 /// Refresh lewat cookie diizinkan untuk dashboard dan web personel.
 /// Web personel menandai sesinya dengan `device_id = "web-personel"`.
 pub fn refresh_cookie_diizinkan(roles: &[AppRole], device_id: Option<&str>) -> bool {
@@ -454,5 +462,14 @@ mod tests {
             AppRole::Atasan,
             AppRole::Personel
         ]));
+    }
+
+    #[test]
+    fn atasan_langsung_harus_berperan_atasan_atau_pimpinan() {
+        assert!(boleh_jadi_atasan(&[AppRole::Atasan, AppRole::Personel]));
+        assert!(boleh_jadi_atasan(&[AppRole::Pimpinan]));
+        assert!(boleh_jadi_atasan(&[AppRole::PimpinanSatkerPolda]));
+        assert!(!boleh_jadi_atasan(&[AppRole::Personel]));
+        assert!(!boleh_jadi_atasan(&[AppRole::AdminSistem]));
     }
 }

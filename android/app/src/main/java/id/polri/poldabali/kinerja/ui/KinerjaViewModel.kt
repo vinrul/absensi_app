@@ -1,6 +1,7 @@
 package id.polri.poldabali.kinerja.ui
 
 import android.app.Application
+import android.location.Location
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -28,6 +29,7 @@ import id.polri.poldabali.kinerja.data.Periode
 import id.polri.poldabali.kinerja.data.Rencana
 import id.polri.poldabali.kinerja.data.RencanaRequest
 import id.polri.poldabali.kinerja.data.TitikApel
+import id.polri.poldabali.kinerja.data.TitikPenempatan
 import id.polri.poldabali.kinerja.data.UbahHasilRequest
 import id.polri.poldabali.kinerja.data.UbahOutputRequest
 import id.polri.poldabali.kinerja.data.UbahProfilRequest
@@ -1035,55 +1037,114 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
         }
         PelacakStrongPoint.mulai(
             getApplication(),
-            SesiPelacakan(
+            sesiPelacakan(
                 jadwalPhId = terbuka.jadwalPhId,
-                nama = terbuka.strongPointNama,
+                strongPointNama = terbuka.strongPointNama,
                 latitude = terbuka.latitude,
                 longitude = terbuka.longitude,
                 radiusM = terbuka.radiusM,
                 jamSelesai = terbuka.jamSelesai,
                 tanggal = konteks.tanggal,
-                sesi = terbuka.sesi
+                sesi = terbuka.sesi,
+                titikPenempatan = terbuka.titikPenempatan
             )
         )
     }
 
+    /** Pilih titik penempatan terdekat posisi saat ini untuk pemantauan radius. */
+    private fun sesiPelacakan(
+        jadwalPhId: String,
+        strongPointNama: String,
+        latitude: Double,
+        longitude: Double,
+        radiusM: Int,
+        jamSelesai: String,
+        tanggal: String,
+        sesi: String?,
+        titikPenempatan: List<TitikPenempatan>,
+        posisiLat: Double? = null,
+        posisiLng: Double? = null
+    ): SesiPelacakan {
+        val titik = if (titikPenempatan.isNotEmpty()) {
+            if (posisiLat != null && posisiLng != null) {
+                titikPenempatan.minByOrNull {
+                    jarakMeter(posisiLat, posisiLng, it.latitude, it.longitude)
+                }
+            } else {
+                titikPenempatan.first()
+            }
+        } else {
+            null
+        }
+        return SesiPelacakan(
+            jadwalPhId = jadwalPhId,
+            nama = titik?.nama ?: strongPointNama,
+            latitude = titik?.latitude ?: latitude,
+            longitude = titik?.longitude ?: longitude,
+            radiusM = titik?.radiusM ?: radiusM,
+            jamSelesai = jamSelesai,
+            tanggal = tanggal,
+            sesi = sesi
+        )
+    }
+
     /** Sesi strong point untuk memulai pemantauan setelah check-in berhasil. */
-    private fun sesiPelacakan(jadwalId: String): SesiPelacakan? {
+    private fun sesiPelacakan(
+        jadwalId: String,
+        posisiLat: Double?,
+        posisiLng: Double?
+    ): SesiPelacakan? {
         jadwalPh.firstOrNull { it.id == jadwalId }?.let { item ->
-            return SesiPelacakan(
+            return sesiPelacakan(
                 jadwalPhId = item.id,
-                nama = item.strongPointNama,
+                strongPointNama = item.strongPointNama,
                 latitude = item.latitude,
                 longitude = item.longitude,
                 radiusM = item.radiusM,
                 jamSelesai = item.jamSelesai,
                 tanggal = item.tanggal,
-                sesi = item.sesi
+                sesi = item.sesi,
+                titikPenempatan = item.titikPenempatan,
+                posisiLat = posisiLat,
+                posisiLng = posisiLng
             )
         }
         val konteks = konteksAbsensi ?: return null
         val item = konteks.jadwalStrong.firstOrNull { it.jadwalPhId == jadwalId } ?: return null
-        return SesiPelacakan(
+        return sesiPelacakan(
             jadwalPhId = item.jadwalPhId,
-            nama = item.strongPointNama,
+            strongPointNama = item.strongPointNama,
             latitude = item.latitude,
             longitude = item.longitude,
             radiusM = item.radiusM,
             jamSelesai = item.jamSelesai,
             tanggal = konteks.tanggal,
-            sesi = item.sesi
+            sesi = item.sesi,
+            titikPenempatan = item.titikPenempatan,
+            posisiLat = posisiLat,
+            posisiLng = posisiLng
         )
     }
 
-    private fun perbaruiPelacakanSetelahPh(jadwalId: String, jenis: String) {
+    private fun perbaruiPelacakanSetelahPh(
+        jadwalId: String,
+        jenis: String,
+        latitude: Double?,
+        longitude: Double?
+    ) {
         if (jenis == "pulang") {
             PelacakStrongPoint.hentikan(getApplication())
             return
         }
-        sesiPelacakan(jadwalId)?.let { sesi ->
+        sesiPelacakan(jadwalId, latitude, longitude)?.let { sesi ->
             PelacakStrongPoint.mulai(getApplication(), sesi)
         }
+    }
+
+    private fun jarakMeter(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
+        val hasil = FloatArray(1)
+        Location.distanceBetween(lat1, lng1, lat2, lng2, hasil)
+        return hasil[0].toDouble()
     }
 
     fun kirimAbsensiPh(
@@ -1120,7 +1181,7 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
                     repo.antreAbsensiPh(request)
                     antreanPh = repo.daftarAntreanPh()
                     Sinkronisasi.segera(getApplication())
-                    perbaruiPelacakanSetelahPh(jadwalId, jenis)
+                    perbaruiPelacakanSetelahPh(jadwalId, jenis, latitude, longitude)
                     selesai(
                         true,
                         if (jenis == "pulang") {
@@ -1132,7 +1193,7 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
                 } else {
                     val hasil = repo.kirimAbsensiPh(request)
                     runCatching { muatPhLangsung() }
-                    perbaruiPelacakanSetelahPh(jadwalId, jenis)
+                    perbaruiPelacakanSetelahPh(jadwalId, jenis, latitude, longitude)
                     selesai(
                         true,
                         if (hasil.jenis == "pulang") {

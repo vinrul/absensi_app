@@ -24,7 +24,7 @@ struct StrongPointLokasiView: View {
                             Text("\(LabelAbsensi.sesi(sesi.sesi)) · \(sesi.jamMulai)–\(sesi.jamSelesai)")
                                 .font(Tipografi.judulKecil)
                                 .foregroundStyle(Warna.tinta)
-                            Text(sesi.strongPointNama)
+                            Text(viewModel.namaTitik ?? sesi.strongPointNama)
                                 .font(Tipografi.badan)
                                 .foregroundStyle(Warna.tintaLembut)
                             if let regu = sesi.regu, !regu.isEmpty {
@@ -33,7 +33,7 @@ struct StrongPointLokasiView: View {
                                     .foregroundStyle(Warna.tintaLembut)
                             }
                             BarisInfo(label: "Aksi", nilai: viewModel.judulAksi)
-                            BarisInfo(label: "Radius", nilai: "\(sesi.radiusM) meter")
+                            BarisInfo(label: "Radius", nilai: viewModel.labelRadius ?? "-")
                         }
                     }
                 }
@@ -136,7 +136,7 @@ struct StrongPointLokasiView: View {
             )
             BarisInfo(
                 label: "Radius",
-                nilai: viewModel.sesiDipilih.map { "\($0.radiusM) meter" } ?? "-"
+                nilai: viewModel.labelRadius ?? "-"
             )
         }
         .padding(14)
@@ -152,10 +152,12 @@ struct StrongPointLokasiView: View {
         guard let sesi = viewModel.sesiDipilih else {
             return "Pilih sesi strong point terlebih dahulu."
         }
+        let nama = viewModel.namaTitik ?? sesi.strongPointNama
+        let radius = viewModel.labelRadius ?? "-"
         if viewModel.dalamRadius {
-            return "Anda berada dalam radius \(sesi.radiusM) meter dari \(sesi.strongPointNama), dengan toleransi akurasi GPS."
+            return "Anda berada dalam radius \(radius) dari \(nama), dengan toleransi akurasi GPS."
         }
-        return "Anda berada di luar radius \(sesi.radiusM) meter dari \(sesi.strongPointNama). Dekati titik lalu perbarui lokasi."
+        return "Anda berada di luar radius \(radius) dari \(nama). Dekati titik lalu perbarui lokasi."
     }
 }
 
@@ -187,7 +189,7 @@ struct StrongPointSelfieView: View {
                                 label: "Sesi",
                                 nilai: "\(LabelAbsensi.sesi(sesi.sesi)) \(sesi.jamMulai)–\(sesi.jamSelesai)"
                             )
-                            BarisInfo(label: "Titik", nilai: sesi.strongPointNama)
+                            BarisInfo(label: "Titik", nilai: viewModel.namaTitik ?? sesi.strongPointNama)
                             BarisInfo(
                                 label: "Lokasi",
                                 nilai: koordinat

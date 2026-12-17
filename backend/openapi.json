@@ -799,6 +799,7 @@
           { "name": "unit", "in": "query", "schema": { "type": "string" } },
           { "name": "q", "in": "query", "schema": { "type": "string" } },
           { "name": "pangkat", "in": "query", "schema": { "type": "string" } },
+          { "name": "tepat_satker", "in": "query", "schema": { "type": "boolean" }, "description": "Batasi hasil ke satker itu sendiri (tanpa turunan)" },
           { "name": "urut", "in": "query", "schema": { "type": "string", "enum": ["nama", "pangkat_desc", "foto"] } }
         ],
         "responses": { "200": { "description": "Daftar personel" } }
@@ -1207,7 +1208,7 @@
           { "name": "dari", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Tanggal mulai (default 30 hari terakhir)" },
           { "name": "sampai", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Tanggal selesai (default hari ini)" }
         ],
-        "responses": { "200": { "description": "Daftar jadwal + strong point" } }
+        "responses": { "200": { "description": "Daftar jadwal + titik penempatan aktif anggota (field `titik_penempatan`); jadwal `sesuai_penempatan` memakai titik tersebut, bukan titik jadwal" } }
       }
     },
     "/ph/jadwal/{id}": {
@@ -1221,11 +1222,59 @@
       },
       "delete": { "tags": ["ph"], "summary": "Hapus jadwal PH (admin satker)", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }], "responses": { "200": { "description": "Dihapus" }, "409": { "description": "Sudah ada absensi" } } }
     },
+    "/ph/jadwal/personel/{personel_id}": {
+      "get": {
+        "tags": ["ph"],
+        "summary": "Jadwal strong point seorang anggota pada satu bulan",
+        "parameters": [
+          { "name": "personel_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "bulan", "in": "query", "required": true, "schema": { "type": "string" }, "description": "Format YYYY-MM" }
+        ],
+        "responses": { "200": { "description": "Jadwal anggota" } }
+      },
+      "put": {
+        "tags": ["ph"],
+        "summary": "Susun jadwal strong point seorang anggota (admin)",
+        "description": "Merekonsiliasi keanggotaan anggota pada satu bulan. Maksimal satu pagi + satu sore per tanggal. Titik strong point tidak dipilih di sini: jadwal ditandai `sesuai_penempatan` dan check-in divalidasi terhadap seluruh titik penempatan anggota. Menolak (422) bila anggota belum ditempatkan pada titik mana pun. Jadwal yang sudah memiliki absensi tidak dapat diubah/dilepas.",
+        "parameters": [
+          { "name": "personel_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["satker_id", "bulan", "jadwal"],
+                "properties": {
+                  "satker_id": { "type": "string", "format": "uuid" },
+                  "bulan": { "type": "string", "description": "Format YYYY-MM" },
+                  "jadwal": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["tanggal", "sesi", "jam_mulai", "jam_selesai"],
+                      "properties": {
+                        "tanggal": { "type": "string", "format": "date" },
+                        "sesi": { "type": "string", "enum": ["pagi", "sore"] },
+                        "jam_mulai": { "type": "string" },
+                        "jam_selesai": { "type": "string" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Jadwal disimpan" }, "409": { "description": "Jadwal sudah memiliki absensi atau data ganda" }, "422": { "description": "Tanggal/sesi/jam tidak valid atau anggota belum ditempatkan" } }
+      }
+    },
     "/ph/absensi": {
       "post": {
         "tags": ["ph"],
         "summary": "Check-in / check-out Strong Point (wajib lokasi)",
-          "description": "Lokasi wajib berada dalam radius titik strong point. Satu jadwal = satu sesi pagi/sore, satu check-in dan satu check-out. Check-in hanya dalam jendela sesi (30 menit sebelum mulai sampai jam selesai); keterlambatan dicatat dalam menit. Check-out setelah check-in dan dicatat sebagai pulang cepat bila sebelum jam selesai. Mock GPS ditolak bila kebijakan server reject.",
+          "description": "Lokasi wajib berada dalam radius salah satu titik penempatan anggota (server memilih titik terdekat dan menyimpannya). Satu jadwal = satu sesi pagi/sore, satu check-in dan satu check-out. Check-in hanya dalam jendela sesi (30 menit sebelum mulai sampai jam selesai); keterlambatan dicatat dalam menit. Check-out setelah check-in dan dicatat sebagai pulang cepat bila sebelum jam selesai. Mock GPS ditolak bila kebijakan server reject.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1405,7 +1454,7 @@
       "get": {
         "tags": ["absensi"],
         "summary": "Konteks tombol absensi (check-in/check-out dan sesi strong point)",
-        "description": "Menentukan `aksi` (checkin/checkout/selesai), status yang terkunci, jendela absensi kantor, serta daftar sesi strong point hari ini beserta status check-in/check-out-nya.",
+        "description": "Menentukan `aksi` (checkin/checkout/selesai), status yang terkunci, jendela absensi kantor, serta daftar sesi strong point hari ini beserta status check-in/check-out-nya. Sesi strong point menyertakan `sesuai_penempatan` dan `titik_penempatan` (daftar titik aktif anggota) yang dipakai klien untuk validasi radius.",
         "responses": { "200": { "description": "Konteks absensi" } }
       }
     },

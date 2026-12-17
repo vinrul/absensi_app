@@ -775,6 +775,11 @@ API sendiri di port 8091; pastikan tidak ada `kinerja-api.exe` lain yang mengunc
   constraint `personel_identitas_check` akan menolak.
 - Personel tanpa `atasan_id` tidak bisa mengajukan rencana — form tambah personel wajib
   memilih atasan satu satka.
+- **Atasan langsung wajib berperan `atasan` atau pimpinan** dan berada di satker yang sama;
+  dropdown form personel serta validasi `create/update` menerapkan aturan ini. Opsi dimuat
+  lewat pagination `/personel?satker_id=…&tepat_satker=true` (seluruh personel tepat satker,
+  tanpa cap 200), bukan cache global 200. Validasi peran hanya dijalankan saat atasan
+  ditetapkan/diubah agar data lama tetap bisa disunting.
 - Jangan membatasi pilihan satker di form personel ke `level === 'satker'` saja. Admin Polres
   yang cakupannya tidak punya satker anak (mis. Polres Dodik) tetap harus bisa menambah
   personel pada node polres itu sendiri; backend `boleh_kelola_personel` mengizinkan
@@ -825,6 +830,28 @@ API sendiri di port 8091; pastikan tidak ada `kinerja-api.exe` lain yang mengunc
   bila anggota punya lebih dari satu titik; bila kosong dan hanya ada satu titik, titik itu
   dipakai otomatis. `create_jadwal`/`update_jadwal` memakai `kelompokkan_titik` dan dapat
   membuat beberapa jadwal (satu per titik) dari satu permintaan.
+- **Kandidat anggota jadwal memakai `/ph/penempatan?satker_id=…`**, bukan
+  `/personel?satker_id=…`: endpoint personel mengikutkan satker turunan dan dibatasi 200 baris,
+  sehingga anggota bisa hilang dari modal jadwal. `/ph/penempatan` mengembalikan personel aktif
+  tepat satker itu tanpa cap.
+- **Jadwal per anggota** memakai `GET/PUT /ph/jadwal/personel/{id}`. PUT adalah rekonsiliasi
+  keadaan akhir satu bulan (bukan create per tanggal) dan **tidak menerima `strong_point_id`**.
+  Jangan memakai `POST /ph/jadwal` untuk toggle anggota dan jangan `DELETE /ph/jadwal/{id}` untuk
+  melepas satu anggota — delete menghapus seluruh baris dan meng-cascade `absensi_ph`. Jadwal yang
+  sudah ber-absensi dikunci.
+- **`sesuai_penempatan` (migrasi `0028_jadwal_ph_sesuai_penempatan.sql`)** menandai jadwal hasil
+  dialog per anggota. `jadwal_ph.strong_point_id` tetap NOT NULL dan hanya diisi titik penempatan
+  pertama sebagai warisan skema; **jangan** memakainya untuk validasi check-in. PUT menolak 422
+  bila anggota belum punya penempatan aktif.
+- **Validasi check-in memakai `penempatan_ph`**, bukan titik jadwal: `create_absensi_ph`
+  mengevaluasi semua titik penempatan lewat `geofence::evaluasi`, memilih titik terdekat, lalu
+  menyimpan titik itu ke `absensi_ph.strong_point_id`. Label jadwal sebelum check-in adalah
+  "Sesuai penempatan"; rekap/riwayat menampilkan titik aktual. Jangan mengembalikan pembacaan
+  `jadwal.strong_point_id` di alur ini.
+- Klien Android/iOS memakai `titik_penempatan` dari konteks/jadwal untuk menghitung titik
+  penempatan terdekat pada **semua** jadwal; `sesuai_penempatan` hanya menentukan label
+  "Sesuai penempatan" sebelum check-in. Web personel tidak memvalidasi radius lokal. Android
+  juga memilih titik penempatan terdekat saat memulai `PelacakStrongPoint` setelah check-in.
 - `status_jadwal` membaca jadwal **mentah** dan tidak memicu fallback; jangan menambahkan
   `pastikan_jadwal_*` di endpoint status agar peringatan tetap muncul.
 - Saat menguji jam palsu, pilih tanggal yang tidak punya absensi seed (mis. 1 November atau

@@ -5,6 +5,7 @@
 
 use chrono::{DateTime, Datelike, NaiveDate, NaiveTime, Utc};
 use sqlx::PgPool;
+use std::collections::HashMap;
 use uuid::Uuid;
 
 use crate::domain::enums::AbsensiJenis;
@@ -36,6 +37,7 @@ pub struct JadwalPhRow {
     pub regu: Option<String>,
     pub catatan: Option<String>,
     pub disalin_dari_bulan: Option<NaiveDate>,
+    pub sesuai_penempatan: bool,
     pub jumlah_personel: i64,
 }
 
@@ -55,6 +57,7 @@ pub struct JadwalPhSayaRow {
     pub regu: Option<String>,
     pub catatan: Option<String>,
     pub peran: Option<String>,
+    pub sesuai_penempatan: bool,
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -466,6 +469,32 @@ pub async fn titik_personel(pool: &PgPool, personel_ids: &[Uuid]) -> AppResult<V
         .await?)
 }
 
+/// Titik penempatan aktif milik sekumpulan personel. Dipakai validasi check-in
+/// bebas titik dan daftar titik yang dikirim ke aplikasi.
+pub async fn titik_penempatan_aktif(
+    pool: &PgPool,
+    personel_ids: &[Uuid],
+) -> AppResult<Vec<StrongPointRow>> {
+    let pasangan = titik_personel(pool, personel_ids).await?;
+    let ids: Vec<Uuid> = pasangan.into_iter().map(|(_, id)| id).collect();
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    const SQL: &str = r#"
+        SELECT DISTINCT sp.id, sp.satker_id, sp.nama, sp.alamat,
+               sp.latitude::float8 AS latitude,
+               sp.longitude::float8 AS longitude, sp.radius_m, sp.is_active
+          FROM strong_point sp
+         WHERE sp.id = ANY($1::uuid[])
+           AND sp.deleted_at IS NULL AND sp.is_active
+         ORDER BY sp.nama
+    "#;
+    Ok(sqlx::query_as::<_, StrongPointRow>(SQL)
+        .bind(ids)
+        .fetch_all(pool)
+        .await?)
+}
+
 // ------------------------------------------------------- jadwal bulanan & salinan
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -480,6 +509,7 @@ struct JadwalSumberRow {
     catatan: Option<String>,
     disalin_dari_bulan: Option<NaiveDate>,
     created_by: Option<Uuid>,
+    sesuai_penempatan: bool,
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -582,7 +612,7 @@ pub async fn clone_jadwal_bulan(
 
     const SUMBER: &str = r#"
         SELECT id, strong_point_id, tanggal, jam_mulai, jam_selesai, sesi, regu,
-               catatan, disalin_dari_bulan, created_by
+               catatan, disalin_dari_bulan, created_by, sesuai_penempatan
           FROM jadwal_ph
          WHERE satker_id = $1 AND tanggal BETWEEN $2 AND $3 AND NOT is_arsip
          ORDER BY tanggal, jam_mulai
@@ -609,8 +639,8 @@ pub async fn clone_jadwal_bulan(
         sqlx::query(
             "INSERT INTO jadwal_ph (id, satker_id, strong_point_id, tanggal, jam_mulai,
                                     jam_selesai, sesi, regu, catatan, created_by,
-                                    disalin_dari_bulan)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+                                    disalin_dari_bulan, sesuai_penempatan)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
         )
         .bind(id)
         .bind(satker_id)
@@ -623,6 +653,7 @@ pub async fn clone_jadwal_bulan(
         .bind(row.catatan.as_deref())
         .bind(row.created_by)
         .bind(asal)
+        .bind(row.sesuai_penempatan)
         .execute(&mut *tx)
         .await?;
 
@@ -735,7 +766,7 @@ pub async fn list_jadwal(
     const SQL: &str = r#"
         SELECT j.id, j.satker_id, j.strong_point_id, sp.nama AS strong_point_nama,
                j.tanggal, j.jam_mulai, j.jam_selesai, j.sesi, j.regu, j.catatan,
-               j.disalin_dari_bulan,
+               j.disalin_dari_bulan, j.sesuai_penempatan,
                (SELECT count(*) FROM jadwal_ph_personel x WHERE x.jadwal_ph_id = j.id)
                    AS jumlah_personel
           FROM jadwal_ph j
@@ -756,7 +787,7 @@ pub async fn find_jadwal(pool: &PgPool, id: Uuid) -> AppResult<Option<JadwalPhRo
     const SQL: &str = r#"
         SELECT j.id, j.satker_id, j.strong_point_id, sp.nama AS strong_point_nama,
                j.tanggal, j.jam_mulai, j.jam_selesai, j.sesi, j.regu, j.catatan,
-               j.disalin_dari_bulan,
+               j.disalin_dari_bulan, j.sesuai_penempatan,
                (SELECT count(*) FROM jadwal_ph_personel x WHERE x.jadwal_ph_id = j.id)
                    AS jumlah_personel
           FROM jadwal_ph j
@@ -779,7 +810,7 @@ pub async fn jadwal_saya(
         SELECT j.id, j.satker_id, j.strong_point_id, sp.nama AS strong_point_nama,
                sp.latitude::float8 AS latitude, sp.longitude::float8 AS longitude,
                sp.radius_m, j.tanggal, j.jam_mulai, j.jam_selesai, j.sesi,
-               j.regu, j.catatan, jp.peran
+               j.regu, j.catatan, jp.peran, j.sesuai_penempatan
           FROM jadwal_ph j
           JOIN jadwal_ph_personel jp ON jp.jadwal_ph_id = j.id
           JOIN strong_point sp ON sp.id = j.strong_point_id
@@ -809,7 +840,8 @@ pub async fn jadwal_matriks(
                j.sesi,
                j.jam_mulai,
                j.jam_selesai,
-               sp.nama AS strong_point_nama,
+               CASE WHEN j.sesuai_penempatan THEN 'Sesuai penempatan' ELSE sp.nama END
+                   AS strong_point_nama,
                max(ap.jam) FILTER (WHERE ap.jenis = 'masuk') AS masuk_jam,
                max(ap.jam) FILTER (WHERE ap.jenis = 'pulang') AS pulang_jam,
                coalesce(
@@ -829,7 +861,8 @@ pub async fn jadwal_matriks(
            AND NOT j.is_arsip
            AND j.satker_id = ANY($3::uuid[])
            AND ($4::uuid IS NULL OR jp.personel_id = $4)
-         GROUP BY jp.personel_id, j.id, j.tanggal, j.sesi, j.jam_mulai, j.jam_selesai, sp.nama
+         GROUP BY jp.personel_id, j.id, j.tanggal, j.sesi, j.jam_mulai, j.jam_selesai, sp.nama,
+                  j.sesuai_penempatan
          ORDER BY j.tanggal, j.jam_mulai
     "#;
     Ok(sqlx::query_as::<_, JadwalMatriksRow>(SQL)
@@ -875,8 +908,8 @@ pub async fn create_jadwal(pool: &PgPool, data: &JadwalBaru<'_>) -> AppResult<()
     sqlx::query(
         "INSERT INTO jadwal_ph (id, satker_id, strong_point_id, tanggal, jam_mulai,
                                 jam_selesai, sesi, regu, catatan, created_by,
-                                disalin_dari_bulan)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+                                disalin_dari_bulan, sesuai_penempatan)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, FALSE)",
     )
     .bind(data.id)
     .bind(data.satker_id)
@@ -905,6 +938,253 @@ pub async fn create_jadwal(pool: &PgPool, data: &JadwalBaru<'_>) -> AppResult<()
     }
     tx.commit().await?;
     Ok(())
+}
+
+// ------------------------------------------------- jadwal per anggota (bulanan)
+
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct JadwalPersonelRow {
+    pub jadwal_ph_id: Uuid,
+    pub tanggal: NaiveDate,
+    pub sesi: Option<String>,
+    pub strong_point_id: Uuid,
+    pub strong_point_nama: String,
+    pub jam_mulai: NaiveTime,
+    pub jam_selesai: NaiveTime,
+    pub regu: Option<String>,
+    pub terkunci: bool,
+    pub sesuai_penempatan: bool,
+}
+
+#[derive(Debug, Clone, sqlx::FromRow)]
+struct JadwalPersonelLamaRow {
+    jadwal_ph_id: Uuid,
+    tanggal: NaiveDate,
+    sesi: Option<String>,
+    jam_mulai: NaiveTime,
+    jam_selesai: NaiveTime,
+    terkunci: bool,
+}
+
+pub struct JadwalPersonelItem {
+    pub tanggal: NaiveDate,
+    pub sesi: String,
+    pub jam_mulai: NaiveTime,
+    pub jam_selesai: NaiveTime,
+}
+
+#[derive(Debug, Default)]
+pub struct HasilJadwalPersonel {
+    pub jadwal_dibuat: u64,
+    pub anggota_ditambahkan: u64,
+    pub anggota_dilepas: u64,
+    pub jadwal_dihapus: u64,
+}
+
+pub async fn list_jadwal_personel_bulan(
+    pool: &PgPool,
+    personel_id: Uuid,
+    satker_id: Uuid,
+    awal: NaiveDate,
+    akhir: NaiveDate,
+) -> AppResult<Vec<JadwalPersonelRow>> {
+    const SQL: &str = r#"
+        SELECT j.id AS jadwal_ph_id, j.tanggal, j.sesi, j.strong_point_id,
+               sp.nama AS strong_point_nama, j.jam_mulai, j.jam_selesai, j.regu,
+               j.sesuai_penempatan,
+               EXISTS (
+                   SELECT 1 FROM absensi_ph ap
+                    WHERE ap.jadwal_ph_id = j.id AND ap.personel_id = $1
+               ) AS terkunci
+          FROM jadwal_ph j
+          JOIN jadwal_ph_personel jp ON jp.jadwal_ph_id = j.id
+          JOIN strong_point sp ON sp.id = j.strong_point_id
+         WHERE jp.personel_id = $1 AND j.satker_id = $2
+           AND j.tanggal BETWEEN $3 AND $4 AND NOT j.is_arsip
+         ORDER BY j.tanggal, j.sesi, j.jam_mulai
+    "#;
+    Ok(sqlx::query_as::<_, JadwalPersonelRow>(SQL)
+        .bind(personel_id)
+        .bind(satker_id)
+        .bind(awal)
+        .bind(akhir)
+        .fetch_all(pool)
+        .await?)
+}
+
+/// Merekonsiliasi keanggotaan seorang personel pada jadwal PH satu bulan.
+///
+/// `items` adalah keadaan akhir yang diinginkan (maksimal satu pagi + satu sore
+/// per tanggal). Jadwal lama yang tidak diinginkan dilepas; jadwal tanpa anggota
+/// dan tanpa absensi dihapus. Jadwal baru ditandai `sesuai_penempatan`; kolom
+/// `strong_point_id` hanya diisi titik penempatan pertama karena kolom lama masih
+/// NOT NULL, bukan sebagai titik yang divalidasi saat check-in.
+#[allow(clippy::too_many_arguments)]
+pub async fn rekonsiliasi_jadwal_personel(
+    pool: &PgPool,
+    personel_id: Uuid,
+    satker_id: Uuid,
+    created_by: Uuid,
+    primary_point: Uuid,
+    awal: NaiveDate,
+    akhir: NaiveDate,
+    items: &[JadwalPersonelItem],
+) -> AppResult<HasilJadwalPersonel> {
+    let mut tx = pool.begin().await?;
+    let mut hasil = HasilJadwalPersonel::default();
+
+    const EXISTING: &str = r#"
+        SELECT j.id AS jadwal_ph_id, j.tanggal, j.sesi,
+               j.jam_mulai, j.jam_selesai,
+               EXISTS (
+                   SELECT 1 FROM absensi_ph ap
+                    WHERE ap.jadwal_ph_id = j.id AND ap.personel_id = $1
+               ) AS terkunci
+          FROM jadwal_ph j
+          JOIN jadwal_ph_personel jp ON jp.jadwal_ph_id = j.id
+         WHERE jp.personel_id = $1 AND j.satker_id = $2
+           AND j.tanggal BETWEEN $3 AND $4 AND NOT j.is_arsip
+         ORDER BY j.tanggal, j.sesi, j.jam_mulai
+    "#;
+    let existing = sqlx::query_as::<_, JadwalPersonelLamaRow>(EXISTING)
+        .bind(personel_id)
+        .bind(satker_id)
+        .bind(awal)
+        .bind(akhir)
+        .fetch_all(&mut *tx)
+        .await?;
+
+    // Satu anggota maksimal satu jadwal per sesi per tanggal. Data lama yang
+    // ganda harus dirapikan lewat tab Jadwal agar tidak ada keanggotaan ganda.
+    let mut hitung: HashMap<(NaiveDate, String), usize> = HashMap::new();
+    for row in &existing {
+        let sesi = row.sesi.clone().unwrap_or_else(|| "pagi".to_string());
+        *hitung.entry((row.tanggal, sesi)).or_default() += 1;
+    }
+    if let Some(((tanggal, sesi), _)) = hitung.iter().find(|(_, jumlah)| **jumlah > 1) {
+        return Err(AppError::Conflict(format!(
+            "Data lama memiliki lebih dari satu jadwal {sesi} pada {tanggal}; rapikan lewat tab Jadwal."
+        )));
+    }
+
+    // Cocokkan keadaan yang diinginkan dengan keanggotaan lama. Keanggotaan
+    // yang sudah memiliki absensi tidak boleh diubah/dilepas.
+    let mut cocok_lama: HashMap<(NaiveDate, String), Uuid> = HashMap::new();
+    for row in &existing {
+        let sesi = row.sesi.clone().unwrap_or_else(|| "pagi".to_string());
+        let cocok = items.iter().any(|item| {
+            item.tanggal == row.tanggal
+                && item.sesi == sesi
+                && item.jam_mulai == row.jam_mulai
+                && item.jam_selesai == row.jam_selesai
+        });
+        if cocok {
+            cocok_lama.insert((row.tanggal, sesi), row.jadwal_ph_id);
+        } else if row.terkunci {
+            return Err(AppError::Conflict(format!(
+                "Jadwal {sesi} tanggal {} sudah memiliki absensi sehingga tidak dapat diubah atau dilepas.",
+                row.tanggal.format("%d-%m-%Y")
+            )));
+        }
+    }
+
+    for item in items {
+        let kunci = (item.tanggal, item.sesi.clone());
+        let jadwal_id = if let Some(id) = cocok_lama.get(&kunci) {
+            *id
+        } else {
+            let ada: Option<Uuid> = sqlx::query_scalar(
+                "SELECT id FROM jadwal_ph
+                  WHERE satker_id = $1 AND tanggal = $2 AND sesi = $3
+                    AND jam_mulai = $4 AND jam_selesai = $5
+                    AND sesuai_penempatan AND NOT is_arsip
+                  ORDER BY id
+                  LIMIT 1",
+            )
+            .bind(satker_id)
+            .bind(item.tanggal)
+            .bind(&item.sesi)
+            .bind(item.jam_mulai)
+            .bind(item.jam_selesai)
+            .fetch_optional(&mut *tx)
+            .await?;
+
+            match ada {
+                Some(id) => id,
+                None => {
+                    let id = Uuid::now_v7();
+                    sqlx::query(
+                        "INSERT INTO jadwal_ph (id, satker_id, strong_point_id, tanggal,
+                                                jam_mulai, jam_selesai, sesi, regu, catatan,
+                                                created_by, disalin_dari_bulan, sesuai_penempatan)
+                         VALUES ($1, $2, $3, $4, $5, $6, $7, NULL, NULL, $8, NULL, TRUE)",
+                    )
+                    .bind(id)
+                    .bind(satker_id)
+                    .bind(primary_point)
+                    .bind(item.tanggal)
+                    .bind(item.jam_mulai)
+                    .bind(item.jam_selesai)
+                    .bind(&item.sesi)
+                    .bind(created_by)
+                    .execute(&mut *tx)
+                    .await?;
+                    hasil.jadwal_dibuat += 1;
+                    id
+                }
+            }
+        };
+
+        let ditambahkan = sqlx::query(
+            "INSERT INTO jadwal_ph_personel (jadwal_ph_id, personel_id, peran)
+             VALUES ($1, $2, NULL)
+             ON CONFLICT (jadwal_ph_id, personel_id) DO NOTHING",
+        )
+        .bind(jadwal_id)
+        .bind(personel_id)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        hasil.anggota_ditambahkan += ditambahkan;
+    }
+
+    for row in &existing {
+        let sesi = row.sesi.clone().unwrap_or_else(|| "pagi".to_string());
+        if cocok_lama.contains_key(&(row.tanggal, sesi)) {
+            continue;
+        }
+        let dilepas = sqlx::query(
+            "DELETE FROM jadwal_ph_personel
+              WHERE jadwal_ph_id = $1 AND personel_id = $2",
+        )
+        .bind(row.jadwal_ph_id)
+        .bind(personel_id)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        hasil.anggota_dilepas += dilepas;
+
+        if dilepas > 0 {
+            let dihapus = sqlx::query(
+                "DELETE FROM jadwal_ph j
+                  WHERE j.id = $1
+                    AND NOT EXISTS (
+                        SELECT 1 FROM jadwal_ph_personel x WHERE x.jadwal_ph_id = j.id
+                    )
+                    AND NOT EXISTS (
+                        SELECT 1 FROM absensi_ph ap WHERE ap.jadwal_ph_id = j.id
+                    )",
+            )
+            .bind(row.jadwal_ph_id)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+            hasil.jadwal_dihapus += dihapus;
+        }
+    }
+
+    tx.commit().await?;
+    Ok(hasil)
 }
 
 /// Menghapus jadwal pada rentang tanggal yang belum memiliki absensi.
@@ -1206,7 +1486,7 @@ pub async fn sesi_ph_aktif(
                j.jam_selesai
           FROM absensi_ph masuk
           JOIN jadwal_ph j ON j.id = masuk.jadwal_ph_id
-          JOIN strong_point sp ON sp.id = j.strong_point_id
+          JOIN strong_point sp ON sp.id = masuk.strong_point_id
          WHERE masuk.personel_id = $1
            AND j.tanggal = $2
            AND masuk.jenis = 'masuk'
@@ -1459,10 +1739,31 @@ pub async fn rekap_ph_harian(
 ) -> AppResult<Vec<RekapPhHarianRow>> {
     const SQL: &str = r#"
         SELECT j.tanggal, j.id AS jadwal_ph_id, j.sesi, j.jam_mulai, j.jam_selesai,
-               sp.nama AS strong_point_nama, sp.id AS strong_point_id,
-               sp.latitude::float8 AS strong_point_latitude,
-               sp.longitude::float8 AS strong_point_longitude,
-               sp.radius_m AS strong_point_radius_m, j.regu,
+               coalesce(
+                   max(spa.nama) FILTER (WHERE ap.jenis = 'masuk'),
+                   max(spa.nama),
+                   CASE WHEN j.sesuai_penempatan THEN 'Sesuai penempatan' ELSE sp.nama END
+               ) AS strong_point_nama,
+               coalesce(
+                   (max(spa.id::text) FILTER (WHERE ap.jenis = 'masuk'))::uuid,
+                   max(spa.id::text)::uuid,
+                   sp.id
+               ) AS strong_point_id,
+               coalesce(
+                   (max(spa.latitude) FILTER (WHERE ap.jenis = 'masuk'))::float8,
+                   max(spa.latitude)::float8,
+                   sp.latitude::float8
+               ) AS strong_point_latitude,
+               coalesce(
+                   (max(spa.longitude) FILTER (WHERE ap.jenis = 'masuk'))::float8,
+                   max(spa.longitude)::float8,
+                   sp.longitude::float8
+               ) AS strong_point_longitude,
+               coalesce(
+                   max(spa.radius_m) FILTER (WHERE ap.jenis = 'masuk'),
+                   max(spa.radius_m),
+                   sp.radius_m
+               ) AS strong_point_radius_m, j.regu,
                p.id AS personel_id, p.satker_id, p.nama, p.nrp, p.pangkat, p.unit,
                max(ap.jam) FILTER (WHERE ap.jenis = 'masuk') AS masuk_jam,
                max(ap.jam) FILTER (WHERE ap.jenis = 'pulang') AS pulang_jam,
@@ -1478,11 +1779,12 @@ pub async fn rekap_ph_harian(
           JOIN strong_point sp ON sp.id = j.strong_point_id
           LEFT JOIN absensi_ph ap
                  ON ap.jadwal_ph_id = j.id AND ap.personel_id = jp.personel_id
+          LEFT JOIN strong_point spa ON spa.id = ap.strong_point_id
          WHERE j.satker_id = ANY($1::uuid[]) AND j.tanggal BETWEEN $2 AND $3
            AND NOT j.is_arsip
            AND ($4::uuid IS NULL OR jp.personel_id = $4)
          GROUP BY j.tanggal, j.id, j.sesi, j.jam_mulai, j.jam_selesai, sp.nama, sp.id,
-                  sp.latitude, sp.longitude, sp.radius_m, j.regu,
+                  sp.latitude, sp.longitude, sp.radius_m, j.regu, j.sesuai_penempatan,
                   p.id, p.satker_id, p.nama, p.nrp, p.pangkat, p.unit
          ORDER BY j.tanggal, j.jam_mulai, p.nama
     "#;

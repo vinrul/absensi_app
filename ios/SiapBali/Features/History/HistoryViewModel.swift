@@ -101,11 +101,16 @@ enum RiwayatBuilder {
                     let pulang = realisasi
                         .filter { $0.jenis == "pulang" }
                         .max { $0.jam < $1.jam }
+                    let titikRealisasi = realisasi
+                        .map(\.strongPointNama)
+                        .first {
+                            !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        }
                     return SesiStrongRiwayat(
                         jadwalId: sesi.id,
                         sesi: sesi.sesi,
                         jam: "\(sesi.jamMulai)–\(sesi.jamSelesai)",
-                        titik: sesi.strongPointNama,
+                        titik: titikRealisasi ?? sesi.strongPointNama,
                         masuk: masuk?.jam,
                         pulang: pulang?.jam,
                         menitTelat: masuk?.menitTelat ?? 0,

@@ -215,7 +215,7 @@ private struct StrongPointDaftarView: View {
                         Text("\(LabelAbsensi.sesi(sesi.jadwal.sesi)) · \(sesi.jadwal.jamMulai)–\(sesi.jadwal.jamSelesai)")
                             .font(Tipografi.label)
                             .foregroundStyle(Warna.tinta)
-                        Text(sesi.jadwal.strongPointNama)
+                        Text(sesi.titikNama)
                             .font(Tipografi.badan)
                             .foregroundStyle(Warna.tintaLembut)
                     }
@@ -250,7 +250,9 @@ private struct StrongPointDaftarView: View {
 
                 BarisInfo(
                     label: "Radius",
-                    nilai: "\(sesi.jadwal.radiusM) meter dari titik"
+                    nilai: sesi.jadwal.sesuaiPenempatan
+                        ? "Sesuai titik penempatan"
+                        : "\(sesi.jadwal.radiusM) meter dari titik"
                 )
                 BarisInfo(
                     label: "Check-in",

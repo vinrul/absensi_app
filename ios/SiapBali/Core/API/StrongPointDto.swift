@@ -2,6 +2,36 @@ import Foundation
 
 // ---------------------------------------------------------------- jadwal PH
 
+struct TitikPenempatan: Decodable, Identifiable, Sendable, Equatable {
+    let id: String
+    let nama: String
+    let latitude: Double
+    let longitude: Double
+    let radiusM: Int
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case nama
+        case latitude
+        case longitude
+        case radiusM = "radius_m"
+    }
+
+    init(
+        id: String,
+        nama: String,
+        latitude: Double,
+        longitude: Double,
+        radiusM: Int = 20
+    ) {
+        self.id = id
+        self.nama = nama
+        self.latitude = latitude
+        self.longitude = longitude
+        self.radiusM = radiusM
+    }
+}
+
 struct JadwalPhSaya: Decodable, Identifiable, Sendable, Equatable {
     let id: String
     let satkerId: String
@@ -17,6 +47,8 @@ struct JadwalPhSaya: Decodable, Identifiable, Sendable, Equatable {
     let regu: String?
     let catatan: String?
     let peran: String?
+    let sesuaiPenempatan: Bool
+    let titikPenempatan: [TitikPenempatan]
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -33,6 +65,8 @@ struct JadwalPhSaya: Decodable, Identifiable, Sendable, Equatable {
         case regu
         case catatan
         case peran
+        case sesuaiPenempatan = "sesuai_penempatan"
+        case titikPenempatan = "titik_penempatan"
     }
 
     init(
@@ -49,7 +83,9 @@ struct JadwalPhSaya: Decodable, Identifiable, Sendable, Equatable {
         sesi: String? = nil,
         regu: String? = nil,
         catatan: String? = nil,
-        peran: String? = nil
+        peran: String? = nil,
+        sesuaiPenempatan: Bool = false,
+        titikPenempatan: [TitikPenempatan] = []
     ) {
         self.id = id
         self.satkerId = satkerId
@@ -65,6 +101,8 @@ struct JadwalPhSaya: Decodable, Identifiable, Sendable, Equatable {
         self.regu = regu
         self.catatan = catatan
         self.peran = peran
+        self.sesuaiPenempatan = sesuaiPenempatan
+        self.titikPenempatan = titikPenempatan
     }
 
     init(from decoder: Decoder) throws {
@@ -83,6 +121,11 @@ struct JadwalPhSaya: Decodable, Identifiable, Sendable, Equatable {
         regu = try wadah.decodeIfPresent(String.self, forKey: .regu)
         catatan = try wadah.decodeIfPresent(String.self, forKey: .catatan)
         peran = try wadah.decodeIfPresent(String.self, forKey: .peran)
+        sesuaiPenempatan = try wadah.decodeIfPresent(Bool.self, forKey: .sesuaiPenempatan) ?? false
+        titikPenempatan = try wadah.decodeIfPresent(
+            [TitikPenempatan].self,
+            forKey: .titikPenempatan
+        ) ?? []
     }
 }
 

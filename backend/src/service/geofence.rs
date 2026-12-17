@@ -35,18 +35,36 @@ pub struct HasilGeofence {
 
 /// Titik terdekat dan status radius.
 ///
+/// Bila beberapa titik diberikan, titik terdekat **yang berada dalam radius**
+/// dipilih agar titik dengan radius kecil tidak menutupi titik lain yang valid.
+/// Bila tidak ada yang dalam radius, titik terdekat tetap dikembalikan untuk
+/// keperluan pesan jarak.
+///
 /// Akurasi GPS (meter) dipakai sebagai toleransi: personel dianggap berada di
 /// dalam radius bila `jarak - akurasi <= radius`. Ini mencegah penolakan palsu
 /// saat GPS di dalam gedung menghasilkan akurasi buruk.
 pub fn evaluasi(titik: &[Titik], lat: f64, lng: f64, akurasi_m: f64) -> HasilGeofence {
-    let Some(terdekat) = titik
-        .iter()
-        .map(|t| {
-            let jarak = haversine_m(lat, lng, t.latitude, t.longitude);
-            (t, jarak)
-        })
-        .min_by(|(_, a), (_, b)| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal))
-    else {
+    let toleransi = if akurasi_m.is_finite() && akurasi_m > 0.0 {
+        akurasi_m
+    } else {
+        0.0
+    };
+
+    let mut dalam: Option<(&Titik, f64)> = None;
+    let mut luar: Option<(&Titik, f64)> = None;
+    for t in titik {
+        let jarak = haversine_m(lat, lng, t.latitude, t.longitude);
+        if (jarak - toleransi) <= f64::from(t.radius_m) {
+            if dalam.is_none_or(|(_, terdekat)| jarak < terdekat) {
+                dalam = Some((t, jarak));
+            }
+        } else if luar.is_none_or(|(_, terdekat)| jarak < terdekat) {
+            luar = Some((t, jarak));
+        }
+    }
+
+    let dalam_radius = dalam.is_some();
+    let Some((titik_terpilih, jarak)) = dalam.or(luar) else {
         return HasilGeofence {
             titik_id: None,
             titik_nama: None,
@@ -56,20 +74,11 @@ pub fn evaluasi(titik: &[Titik], lat: f64, lng: f64, akurasi_m: f64) -> HasilGeo
         };
     };
 
-    let (titik_terdekat, jarak) = terdekat;
-    let toleransi = if akurasi_m.is_finite() && akurasi_m > 0.0 {
-        akurasi_m
-    } else {
-        0.0
-    };
-
-    let dalam_radius = (jarak - toleransi) <= f64::from(titik_terdekat.radius_m);
-
     HasilGeofence {
-        titik_id: Some(titik_terdekat.id),
-        titik_nama: Some(titik_terdekat.nama.clone()),
+        titik_id: Some(titik_terpilih.id),
+        titik_nama: Some(titik_terpilih.nama.clone()),
         jarak_m: Some((jarak * 100.0).round() / 100.0),
-        radius_m: Some(titik_terdekat.radius_m),
+        radius_m: Some(titik_terpilih.radius_m),
         dalam_radius,
     }
 }
@@ -139,5 +148,32 @@ mod tests {
         };
         let hasil = evaluasi(&[jauh, titik(100)], -8.65629, 115.22144, 0.0);
         assert_eq!(hasil.titik_id, Some(Uuid::nil()));
+    }
+
+    #[test]
+    fn memilih_titik_dalam_radius_meski_bukan_terdekat() {
+        // Posisi ~10 m dari titik sempit (radius 5 m) dan ~45 m dari titik lebar
+        // (radius 100 m). Titik terdekat di luar radius, tetapi titik yang lebih
+        // jauh masih valid sehingga check-in harus diterima.
+        let sempit = Titik {
+            id: Uuid::from_u128(3),
+            nama: "Sempit".into(),
+            latitude: -8.65629,
+            longitude: 115.22144,
+            radius_m: 5,
+            jenis: TitikDinasJenis::Kantor,
+        };
+        let lebar = Titik {
+            id: Uuid::from_u128(4),
+            nama: "Lebar".into(),
+            latitude: -8.65579,
+            longitude: 115.22144,
+            radius_m: 100,
+            jenis: TitikDinasJenis::Kantor,
+        };
+        let hasil = evaluasi(&[sempit, lebar], -8.65620, 115.22144, 0.0);
+        assert!(hasil.dalam_radius);
+        assert_eq!(hasil.titik_id, Some(Uuid::from_u128(4)));
+        assert_eq!(hasil.radius_m, Some(100));
     }
 }

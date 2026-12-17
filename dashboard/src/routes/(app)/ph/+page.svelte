@@ -7,8 +7,9 @@
 	import type {
 		AbsensiPh,
 		FotoPh,
+		JadwalAnggotaItem,
+		JadwalAnggotaResponse,
 		JadwalPh,
-		ListResponse,
 		PenempatanPh,
 		Personel,
 		RekapPh,
@@ -60,6 +61,26 @@
 		unit: string | null;
 		satker_id: string;
 		titik: { id: string; nama: string }[];
+	};
+
+	type OpsiPersonel = {
+		id: string;
+		nama: string;
+		nrp: string;
+		pangkat: string;
+	};
+
+	type SelJadwalAnggota = {
+		pagi: boolean;
+		sore: boolean;
+	};
+
+	type HasilJadwalAnggota = {
+		message: string;
+		jadwal_dibuat: number;
+		anggota_ditambahkan: number;
+		anggota_dilepas: number;
+		jadwal_dihapus: number;
 	};
 
 	const HARI = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
@@ -128,7 +149,7 @@
 	let detailBaris = $state<RekapPhHarian[]>([]);
 	let memuatDetail = $state(false);
 	let rekapRentang = $state('');
-	let personelSatker = $state<Personel[]>([]);
+	let personelSatker = $state<OpsiPersonel[]>([]);
 	let cariPersonelJadwal = $state('');
 	let penempatan = $state<PenempatanPh[]>([]);
 	let cariPenempatan = $state('');
@@ -183,11 +204,24 @@
 	let titikTempat = $state('');
 	let titikTempatEdit = $state<string[]>([]);
 	let titikTempatList = $state<StrongPoint[]>([]);
-	let personelTempat = $state<Personel[]>([]);
+	let personelTempat = $state<OpsiPersonel[]>([]);
 	let anggotaTempat = $state<string[]>([]);
 	let modeTempatPersonel = $state<string | null>(null);
 	let memuatTempat = $state(false);
 	let cariPersonelTempat = $state('');
+
+	let jadwalAnggotaTerbuka = $state(false);
+	let jadwalAnggotaTarget = $state<GrupTempat | null>(null);
+	let jadwalAnggotaBulan = $state(bulanIni);
+	let jadwalAnggotaData = $state<JadwalAnggotaResponse | null>(null);
+	let selJadwalAnggota = $state<Record<string, SelJadwalAnggota>>({});
+	let jamPagiMulai = $state('07:00');
+	let jamPagiSelesai = $state('09:00');
+	let jamSoreMulai = $state('16:00');
+	let jamSoreSelesai = $state('18:00');
+	let memuatJadwalAnggota = $state(false);
+	let menyimpanJadwalAnggota = $state(false);
+	let jadwalAnggotaError = $state<string | null>(null);
 
 	type ItemGaleri = { url: string; caption: string };
 	let galeri = $state<{ nama: string; memuat: boolean; item: ItemGaleri[] } | null>(null);
@@ -468,6 +502,66 @@
 		personelTempat.filter((orang) => cocokCari(orang, cariPersonelTempat))
 	);
 
+	const labelBulanAnggota = $derived(labelBulan(`${jadwalAnggotaBulan || bulanIni}-01`));
+
+	const jadwalAnggotaMap = $derived.by(() => {
+		const peta = new Map<
+			string,
+			{
+				pagi?: JadwalAnggotaItem;
+				sore?: JadwalAnggotaItem;
+				pagiGanda: boolean;
+				soreGanda: boolean;
+			}
+		>();
+		for (const row of jadwalAnggotaData?.jadwal ?? []) {
+			const item = peta.get(row.tanggal) ?? { pagiGanda: false, soreGanda: false };
+			if (row.sesi === 'sore') {
+				if (item.sore) item.soreGanda = true;
+				item.sore = row;
+			} else {
+				if (item.pagi) item.pagiGanda = true;
+				item.pagi = row;
+			}
+			peta.set(row.tanggal, item);
+		}
+		return peta;
+	});
+
+	const jamAnggotaCampur = $derived.by(() => {
+		const pagi = new Set(
+			(jadwalAnggotaData?.jadwal ?? [])
+				.filter((row) => row.sesi === 'pagi')
+				.map((row) => `${row.jam_mulai}-${row.jam_selesai}`)
+		);
+		const sore = new Set(
+			(jadwalAnggotaData?.jadwal ?? [])
+				.filter((row) => row.sesi === 'sore')
+				.map((row) => `${row.jam_mulai}-${row.jam_selesai}`)
+		);
+		return { pagi: pagi.size > 1, sore: sore.size > 1 };
+	});
+
+	const tanggalJadwalAnggota = $derived.by(() => {
+		const hasil: { tanggal: string; label: string; namaHari: string; akhirPekan: boolean }[] = [];
+		const awal = `${jadwalAnggotaBulan || bulanIni}-01`;
+		const akhir = akhirBulan(awal);
+		for (let tgl = awal; tgl <= akhir; tgl = geserTanggal(tgl, 1)) {
+			const tanggal = new Date(`${tgl}T00:00:00Z`);
+			hasil.push({
+				tanggal: tgl,
+				label: tanggal.toLocaleDateString('id-ID', {
+					day: '2-digit',
+					month: 'short',
+					year: 'numeric'
+				}),
+				namaHari: tanggal.toLocaleDateString('id-ID', { weekday: 'short' }),
+				akhirPekan: tanggal.getUTCDay() === 0 || tanggal.getUTCDay() === 6
+			});
+		}
+		return hasil;
+	});
+
 	const roster = $derived.by(() => {
 		type Anggota = { id: string; nama: string; pangkat: string; nrp: string };
 		type SesiSel = { pagi?: JadwalPh; sore?: JadwalPh };
@@ -726,11 +820,7 @@
 			pilihanTitikPersonel = {};
 			return;
 		}
-		const [orang, tempat] = await Promise.all([
-			api<ListResponse<Personel>>(`/personel?satker_id=${satker}&per_page=200`),
-			api<PenempatanPh[]>(`/ph/penempatan?satker_id=${satker}`)
-		]);
-		personelSatker = orang.data.filter((row) => row.is_active);
+		const tempat = await api<PenempatanPh[]>(`/ph/penempatan?satker_id=${satker}`);
 		const peta: Record<string, { id: string; nama: string }[]> = {};
 		for (const row of tempat) {
 			if (!row.strong_point_id || !row.strong_point_nama) continue;
@@ -739,6 +829,7 @@
 				nama: row.strong_point_nama
 			});
 		}
+		personelSatker = opsiPersonel(tempat);
 		pilihanTitikPersonel = peta;
 	}
 
@@ -861,10 +952,25 @@
 		return row.personel.map((item) => item.nama).join(', ');
 	}
 
-	function cocokCari(orang: Personel, cari: string) {
+	function cocokCari(orang: OpsiPersonel, cari: string) {
 		const kunci = cari.trim().toLowerCase();
 		if (!kunci) return true;
 		return `${orang.nama} ${orang.nrp} ${orang.pangkat}`.toLowerCase().includes(kunci);
+	}
+
+	function opsiPersonel(rows: PenempatanPh[]): OpsiPersonel[] {
+		const peta = new Map<string, OpsiPersonel>();
+		for (const row of rows) {
+			if (!peta.has(row.personel_id)) {
+				peta.set(row.personel_id, {
+					id: row.personel_id,
+					nama: row.nama,
+					nrp: row.nrp,
+					pangkat: row.pangkat
+				});
+			}
+		}
+		return [...peta.values()];
 	}
 
 	function daftarSatkerTempat() {
@@ -914,10 +1020,10 @@
 		try {
 			const [titik, orang] = await Promise.all([
 				api<StrongPoint[]>(`/ph/strong-point?satker_id=${satkerTempat}`),
-				api<ListResponse<Personel>>(`/personel?satker_id=${satkerTempat}&per_page=200`)
+				api<PenempatanPh[]>(`/ph/penempatan?satker_id=${satkerTempat}`)
 			]);
 			titikTempatList = titik.filter((row) => row.is_active);
-			personelTempat = orang.data.filter((row) => row.is_active);
+			personelTempat = opsiPersonel(orang);
 			if (!titikTempatList.some((row) => row.id === titikTempat)) {
 				titikTempat = titikTempatList[0]?.id ?? '';
 			}
@@ -1039,6 +1145,160 @@
 			await muatTab();
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : 'Gagal menghapus penempatan';
+		}
+	}
+
+	function geserBulanAnggota(delta: number) {
+		const dasar = new Date(`${jadwalAnggotaBulan || bulanIni}-01T00:00:00Z`);
+		dasar.setUTCMonth(dasar.getUTCMonth() + delta);
+		jadwalAnggotaBulan = dasar.toISOString().slice(0, 7);
+		void muatJadwalAnggota();
+	}
+
+
+	async function muatJadwalAnggota() {
+		const target = jadwalAnggotaTarget;
+		if (!target) return;
+		const bulan = jadwalAnggotaBulan || bulanIni;
+		jadwalAnggotaBulan = bulan;
+		memuatJadwalAnggota = true;
+		jadwalAnggotaError = null;
+		try {
+			const data = await api<JadwalAnggotaResponse>(
+				`/ph/jadwal/personel/${target.personel_id}?bulan=${bulan}`
+			);
+			jadwalAnggotaData = data;
+			const sel: Record<string, SelJadwalAnggota> = {};
+			const awal = `${bulan}-01`;
+			const akhir = akhirBulan(awal);
+			for (let tgl = awal; tgl <= akhir; tgl = geserTanggal(tgl, 1)) {
+				sel[tgl] = { pagi: false, sore: false };
+			}
+			let pagi: { mulai: string; selesai: string } | null = null;
+			let sore: { mulai: string; selesai: string } | null = null;
+			for (const row of data.jadwal) {
+				const item = sel[row.tanggal];
+				if (!item) continue;
+				if (row.sesi === 'sore') {
+					item.sore = true;
+					sore ??= { mulai: row.jam_mulai, selesai: row.jam_selesai };
+				} else {
+					item.pagi = true;
+					pagi ??= { mulai: row.jam_mulai, selesai: row.jam_selesai };
+				}
+			}
+			selJadwalAnggota = sel;
+			jamPagiMulai = pagi?.mulai ?? '07:00';
+			jamPagiSelesai = pagi?.selesai ?? '09:00';
+			jamSoreMulai = sore?.mulai ?? '16:00';
+			jamSoreSelesai = sore?.selesai ?? '18:00';
+		} catch (err) {
+			jadwalAnggotaData = null;
+			jadwalAnggotaError =
+				err instanceof ApiError ? err.message : 'Gagal memuat jadwal anggota';
+		} finally {
+			memuatJadwalAnggota = false;
+		}
+	}
+
+	async function bukaJadwalAnggota(row: GrupTempat) {
+		if (!row.titik.length) return;
+		jadwalAnggotaTarget = row;
+		jadwalAnggotaBulan = bulanJadwal || bulanIni;
+		jadwalAnggotaData = null;
+		jadwalAnggotaError = null;
+		jadwalAnggotaTerbuka = true;
+		await muatJadwalAnggota();
+	}
+
+	function tutupJadwalAnggota() {
+		if (menyimpanJadwalAnggota) return;
+		jadwalAnggotaTerbuka = false;
+	}
+
+	function toggleSesiAnggota(tanggal: string, sesi: 'pagi' | 'sore') {
+		const item = selJadwalAnggota[tanggal];
+		if (!item) return;
+		const terkunci = jadwalAnggotaMap.get(tanggal)?.[sesi]?.terkunci ?? false;
+		if (terkunci) return;
+		if (sesi === 'pagi') item.pagi = !item.pagi;
+		else item.sore = !item.sore;
+		selJadwalAnggota = { ...selJadwalAnggota };
+	}
+
+	function pilihSemuaSesiAnggota(sesi: 'pagi' | 'sore', aktif: boolean) {
+		for (const [tanggal, item] of Object.entries(selJadwalAnggota)) {
+			const lama = jadwalAnggotaMap.get(tanggal)?.[sesi];
+			if (lama?.terkunci) continue;
+			if (sesi === 'pagi') item.pagi = aktif;
+			else item.sore = aktif;
+		}
+		selJadwalAnggota = { ...selJadwalAnggota };
+	}
+
+
+	async function simpanJadwalAnggota() {
+		const target = jadwalAnggotaTarget;
+		if (!target) return;
+		const bulan = jadwalAnggotaBulan || bulanIni;
+		jadwalAnggotaBulan = bulan;
+		jadwalAnggotaError = null;
+		const daftar: {
+			tanggal: string;
+			sesi: 'pagi' | 'sore';
+			jam_mulai: string;
+			jam_selesai: string;
+		}[] = [];
+
+		for (const [tanggal, item] of Object.entries(selJadwalAnggota)) {
+			const ringkas = jadwalAnggotaMap.get(tanggal);
+			for (const sesi of ['pagi', 'sore'] as const) {
+				const aktif = sesi === 'pagi' ? item.pagi : item.sore;
+				if (!aktif) continue;
+				const lama = ringkas?.[sesi];
+				if (lama?.terkunci) {
+					daftar.push({
+						tanggal,
+						sesi,
+						jam_mulai: lama.jam_mulai,
+						jam_selesai: lama.jam_selesai
+					});
+					continue;
+				}
+				daftar.push({
+					tanggal,
+					sesi,
+					jam_mulai: sesi === 'pagi' ? jamPagiMulai : jamSoreMulai,
+					jam_selesai: sesi === 'pagi' ? jamPagiSelesai : jamSoreSelesai
+				});
+			}
+		}
+
+		menyimpanJadwalAnggota = true;
+		try {
+			const hasil = await api<HasilJadwalAnggota>(
+				`/ph/jadwal/personel/${target.personel_id}`,
+				{
+					method: 'PUT',
+					body: {
+						satker_id: target.satker_id,
+						bulan,
+						jadwal: daftar
+					}
+				}
+			);
+			const bagian = [
+				`${hasil.anggota_ditambahkan} ditambahkan`,
+				`${hasil.anggota_dilepas} dilepas`
+			];
+			info = `${hasil.message} (${bagian.join(', ')}).`;
+			jadwalAnggotaTerbuka = false;
+			await muatTab();
+		} catch (err) {
+			jadwalAnggotaError =
+				err instanceof ApiError ? err.message : 'Gagal menyimpan jadwal anggota';
+		} finally {
+			menyimpanJadwalAnggota = false;
 		}
 	}
 
@@ -2342,6 +2602,20 @@
 								</td>
 								<td class="td no-print">
 									<div class="flex flex-wrap gap-1">
+										<span
+											class="inline-flex"
+											title={row.titik.length
+												? 'Susun jadwal strong point anggota'
+												: 'Tempatkan anggota pada titik strong point terlebih dahulu'}
+										>
+											<button
+												class="btn btn-ghost border border-slate-300 px-2 py-1 text-xs"
+												disabled={row.titik.length === 0}
+												onclick={() => bukaJadwalAnggota(row)}
+											>
+												<Icon name="absensi" size={14} /> Jadwal
+											</button>
+										</span>
 										<button
 											class="btn btn-ghost border border-slate-300"
 											onclick={() => bukaEditPenempatan(row)}
@@ -2672,6 +2946,220 @@
 		</button>
 		<button class="btn btn-primary" onclick={simpanPenempatan} disabled={memuatTempat}>Simpan</button>
 	</div>
+</Modal>
+
+<Modal
+	open={jadwalAnggotaTerbuka}
+	title={`Jadwal Strong Point — ${jadwalAnggotaTarget?.nama ?? ''}`}
+	lebar="max-w-4xl"
+	onclose={tutupJadwalAnggota}
+>
+	{#if jadwalAnggotaTarget}
+		<div class="space-y-3 text-sm">
+			<div class="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+				<strong class="text-slate-800">{jadwalAnggotaTarget.nama}</strong>
+				· {jadwalAnggotaTarget.pangkat} · {jadwalAnggotaTarget.nrp}
+				· {satkerMap.get(jadwalAnggotaTarget.satker_id) ?? '-'}
+			</div>
+
+			<div class="flex flex-wrap items-end gap-3">
+				<div>
+					<label class="label" for="bulan-anggota">Bulan</label>
+					<div class="flex items-center gap-1">
+						<button
+							type="button"
+							class="btn btn-ghost border border-slate-300 px-2 py-1"
+							onclick={() => geserBulanAnggota(-1)}
+							title="Bulan sebelumnya"
+						>
+							<Icon name="left" size={14} />
+						</button>
+						<input
+							id="bulan-anggota"
+							type="month"
+							class="input w-40"
+							bind:value={jadwalAnggotaBulan}
+							onchange={() => muatJadwalAnggota()}
+						/>
+						<button
+							type="button"
+							class="btn btn-ghost border border-slate-300 px-2 py-1"
+							onclick={() => geserBulanAnggota(1)}
+							title="Bulan berikutnya"
+						>
+							<Icon name="right" size={14} />
+						</button>
+					</div>
+					<p class="mt-1 text-[11px] text-slate-500">{labelBulanAnggota}</p>
+				</div>
+				<div>
+					<span class="label">Jam Pagi</span>
+					<div class="flex items-center gap-1">
+						<input type="time" class="input w-28" bind:value={jamPagiMulai} />
+						<span class="text-slate-400">–</span>
+						<input type="time" class="input w-28" bind:value={jamPagiSelesai} />
+					</div>
+				</div>
+				<div>
+					<span class="label">Jam Sore</span>
+					<div class="flex items-center gap-1">
+						<input type="time" class="input w-28" bind:value={jamSoreMulai} />
+						<span class="text-slate-400">–</span>
+						<input type="time" class="input w-28" bind:value={jamSoreSelesai} />
+					</div>
+				</div>
+			</div>
+
+			<p class="text-[11px] text-slate-500">
+				Centang sesi per tanggal. Jam di atas dipakai untuk semua sesi yang dicentang (termasuk
+				perubahan jam anggota ini). Titik strong point tidak dipilih di sini; check-in memakai
+				titik penempatan anggota. Jadwal yang sudah memiliki absensi dikunci.
+			</p>
+
+			{#if jamAnggotaCampur.pagi || jamAnggotaCampur.sore}
+				<p class="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700 ring-1 ring-amber-200">
+					Beberapa jadwal memiliki jam berbeda. Menyimpan akan menyeragamkan jam
+					{jamAnggotaCampur.pagi ? 'Pagi' : ''}
+					{jamAnggotaCampur.pagi && jamAnggotaCampur.sore ? 'dan' : ''}
+					{jamAnggotaCampur.sore ? 'Sore' : ''}
+					pada semua tanggal yang dicentang (jadwal terkunci dikecualikan).
+				</p>
+			{/if}
+
+			<div class="flex flex-wrap gap-2">
+				<button
+					type="button"
+					class="btn btn-ghost border border-slate-300 px-2 py-1 text-xs"
+					onclick={() => pilihSemuaSesiAnggota('pagi', true)}
+				>
+					Centang semua Pagi
+				</button>
+				<button
+					type="button"
+					class="btn btn-ghost border border-slate-300 px-2 py-1 text-xs"
+					onclick={() => pilihSemuaSesiAnggota('sore', true)}
+				>
+					Centang semua Sore
+				</button>
+				<button
+					type="button"
+					class="btn btn-ghost border border-rose-200 px-2 py-1 text-xs text-rose-600"
+					onclick={() => {
+						pilihSemuaSesiAnggota('pagi', false);
+						pilihSemuaSesiAnggota('sore', false);
+					}}
+				>
+					Kosongkan
+				</button>
+			</div>
+
+			{#if jadwalAnggotaError}
+				<p class="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 ring-1 ring-rose-200">
+					{jadwalAnggotaError}
+				</p>
+			{/if}
+
+			{#if memuatJadwalAnggota}
+				<p class="rounded-lg bg-slate-50 px-3 py-6 text-center text-xs text-slate-500">
+					Memuat jadwal…
+				</p>
+			{:else if jadwalAnggotaData}
+				<div class="max-h-[55vh] overflow-auto rounded-lg border border-slate-200">
+					<table class="w-full text-xs">
+						<thead class="sticky top-0 z-10 bg-slate-50">
+							<tr>
+								<th class="th w-36">Tanggal</th>
+								<th class="th">Pagi</th>
+								<th class="th">Sore</th>
+							</tr>
+						</thead>
+						<tbody class="divide-y divide-slate-100">
+							{#each tanggalJadwalAnggota as tgl (tgl.tanggal)}
+								{@const sel = selJadwalAnggota[tgl.tanggal] ?? {
+									pagi: false,
+									sore: false
+								}}
+								{@const ringkas = jadwalAnggotaMap.get(tgl.tanggal)}
+								<tr class={tgl.akhirPekan ? 'bg-slate-50/70' : ''}>
+									<td class="td whitespace-nowrap">
+										<span class="font-medium text-slate-700">{tgl.namaHari}, {tgl.label}</span>
+									</td>
+									<td class="td">
+										<label class="flex items-center gap-1">
+											<input
+												type="checkbox"
+												checked={sel.pagi}
+												disabled={ringkas?.pagiGanda || ringkas?.pagi?.terkunci}
+												onchange={() => toggleSesiAnggota(tgl.tanggal, 'pagi')}
+											/>
+											<span>Pagi</span>
+										</label>
+										{#if ringkas?.pagiGanda}
+											<span class="mt-1 block text-[10px] font-medium text-rose-600">
+												Data ganda — rapikan di tab Jadwal
+											</span>
+										{/if}
+										{#if sel.pagi}
+											<span class="mt-1 block text-[10px] text-slate-500">
+												{#if ringkas?.pagi}
+													{ringkas.pagi.terkunci ? 'Terkunci · ' : ''}{ringkas.pagi.strong_point_nama} · {ringkas.pagi.jam_mulai}–{ringkas.pagi.jam_selesai}
+												{:else}
+													Sesuai penempatan
+												{/if}
+											</span>
+										{/if}
+									</td>
+									<td class="td">
+										<label class="flex items-center gap-1">
+											<input
+												type="checkbox"
+												checked={sel.sore}
+												disabled={ringkas?.soreGanda || ringkas?.sore?.terkunci}
+												onchange={() => toggleSesiAnggota(tgl.tanggal, 'sore')}
+											/>
+											<span>Sore</span>
+										</label>
+										{#if ringkas?.soreGanda}
+											<span class="mt-1 block text-[10px] font-medium text-rose-600">
+												Data ganda — rapikan di tab Jadwal
+											</span>
+										{/if}
+										{#if sel.sore}
+											<span class="mt-1 block text-[10px] text-slate-500">
+												{#if ringkas?.sore}
+													{ringkas.sore.terkunci ? 'Terkunci · ' : ''}{ringkas.sore.strong_point_nama} · {ringkas.sore.jam_mulai}–{ringkas.sore.jam_selesai}
+												{:else}
+													Sesuai penempatan
+												{/if}
+											</span>
+										{/if}
+									</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
+				<p class="text-[11px] text-slate-500">
+					Maksimal 1 Pagi + 1 Sore per hari. Check-in divalidasi terhadap seluruh titik
+					penempatan anggota, bukan titik tertentu. Jadwal yang sudah ada absensinya tidak dapat
+					diubah/dilepas.
+				</p>
+			{/if}
+
+			<div class="flex justify-end gap-2">
+				<button class="btn btn-ghost" disabled={menyimpanJadwalAnggota} onclick={tutupJadwalAnggota}>
+					Batal
+				</button>
+				<button
+					class="btn btn-primary"
+					disabled={menyimpanJadwalAnggota || memuatJadwalAnggota || !jadwalAnggotaData}
+					onclick={simpanJadwalAnggota}
+				>
+					{menyimpanJadwalAnggota ? 'Menyimpan…' : 'Simpan'}
+				</button>
+			</div>
+		</div>
+	{/if}
 </Modal>
 
 <Modal

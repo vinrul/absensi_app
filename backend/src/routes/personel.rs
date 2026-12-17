@@ -119,6 +119,8 @@ pub struct ListQuery {
     pub unit: Option<String>,
     pub q: Option<String>,
     pub pangkat: Option<String>,
+    /// Batasi hasil ke satker itu sendiri (tanpa personel satker turunan).
+    pub tepat_satker: Option<bool>,
     /// `pangkat_desc` mengurutkan pangkat tertinggi ke terendah, `foto`
     /// menaruh personel yang sudah punya foto wajah lebih dulu; default nama A–Z.
     pub urut: Option<String>,
@@ -144,12 +146,17 @@ pub async fn list_personel(
             ));
         }
         // Filter pada satker induk ikut menampilkan personel di seluruh
-        // turunannya, tetapi tetap dibatasi cakupan akses aktor.
-        let turunan = akses::subtree(&state.pool, filter).await?;
-        scope = turunan
-            .into_iter()
-            .filter(|id| scope.contains(id))
-            .collect();
+        // turunannya, tetapi tetap dibatasi cakupan akses aktor. `tepat_satker`
+        // dipakai form atasan agar kandidat sesuai aturan backend (satu satker).
+        if query.tepat_satker.unwrap_or(false) {
+            scope = vec![filter];
+        } else {
+            let turunan = akses::subtree(&state.pool, filter).await?;
+            scope = turunan
+                .into_iter()
+                .filter(|id| scope.contains(id))
+                .collect();
+        }
     }
 
     let (page, per_page, offset) = pagination(query.page, query.per_page);
@@ -347,6 +354,12 @@ pub async fn create_personel(
         if !atasan.is_active {
             return Err(AppError::Unprocessable("Atasan tidak aktif".into()));
         }
+        let peran = personel::roles(&state.pool, atasan_id).await?;
+        if !akses::boleh_jadi_atasan(&peran) {
+            return Err(AppError::Unprocessable(
+                "Atasan langsung harus memiliki peran atasan atau pimpinan".into(),
+            ));
+        }
     }
 
     let roles = req.roles.unwrap_or_else(|| {
@@ -440,6 +453,14 @@ pub async fn update_personel(
             }
             if !atasan.is_active {
                 return Err(AppError::Unprocessable("Atasan tidak aktif".into()));
+            }
+            if Some(atasan_id) != existing.atasan_id {
+                let peran = personel::roles(&state.pool, atasan_id).await?;
+                if !akses::boleh_jadi_atasan(&peran) {
+                    return Err(AppError::Unprocessable(
+                        "Atasan langsung harus memiliki peran atasan atau pimpinan".into(),
+                    ));
+                }
             }
             Some(atasan_id)
         }
