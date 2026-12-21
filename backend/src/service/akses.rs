@@ -128,10 +128,37 @@ pub async fn subtree(pool: &PgPool, root: Uuid) -> AppResult<Vec<Uuid>> {
         .await?)
 }
 
+/// Cakupan data untuk filter `satker_id`.
+///
+/// Polda hanya mencakup Polda itu sendiri dan satker yang berinduk langsung
+/// padanya; Polres beserta satker di bawah Polres tidak ikut. Polres dan
+/// Satker memakai seluruh subtree-nya.
+async fn turunan_filter(pool: &PgPool, root: Uuid) -> AppResult<Vec<Uuid>> {
+    const SQL_POLDA: &str = r#"
+        SELECT id FROM satker
+         WHERE deleted_at IS NULL
+           AND (id = $1 OR (parent_id = $1 AND level = 'satker'))
+    "#;
+    let level = sqlx::query_scalar::<_, SatkerLevel>(
+        "SELECT level FROM satker WHERE id = $1 AND deleted_at IS NULL",
+    )
+    .bind(root)
+    .fetch_optional(pool)
+    .await?;
+    if matches!(level, Some(SatkerLevel::Polda)) {
+        return Ok(sqlx::query_scalar::<_, Uuid>(SQL_POLDA)
+            .bind(root)
+            .fetch_all(pool)
+            .await?);
+    }
+    subtree(pool, root).await
+}
+
 /// Mempersempit cakupan akses dasar dengan filter `satker_id`.
 ///
-/// Filter pada satker induk (Polda/Polres) berlaku untuk seluruh turunannya,
-/// tetapi hasilnya tidak pernah keluar dari cakupan akses aktor.
+/// Filter pada Polda hanya mencakup Polda dan satker langsung di bawahnya
+/// (tanpa Polres dan satker turunannya); filter pada Polres/Satker memakai
+/// subtree. Hasilnya tidak pernah keluar dari cakupan akses aktor.
 pub async fn scope_filter(
     pool: &PgPool,
     base: Vec<Uuid>,
@@ -144,7 +171,7 @@ pub async fn scope_filter(
     if !base.contains(&root) {
         return Err(AppError::Forbidden(pesan.to_string()));
     }
-    let turunan = subtree(pool, root).await?;
+    let turunan = turunan_filter(pool, root).await?;
     Ok(turunan.into_iter().filter(|id| base.contains(id)).collect())
 }
 

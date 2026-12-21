@@ -144,17 +144,19 @@ pub async fn list_personel(
                 "Anda tidak berhak melihat satker tersebut".into(),
             ));
         }
-        // Filter pada satker induk ikut menampilkan personel di seluruh
-        // turunannya, tetapi tetap dibatasi cakupan akses aktor. `tepat_satker`
+        // Filter Polda = Polda + satker yang berinduk langsung padanya (tanpa
+        // Polres dan satker turunannya); Polres/Satker memakai subtree. `tepat_satker`
         // dipakai form atasan agar kandidat sesuai aturan backend (satu satker).
         if query.tepat_satker.unwrap_or(false) {
             scope = vec![filter];
         } else {
-            let turunan = akses::subtree(&state.pool, filter).await?;
-            scope = turunan
-                .into_iter()
-                .filter(|id| scope.contains(id))
-                .collect();
+            scope = akses::scope_filter(
+                &state.pool,
+                scope,
+                Some(filter),
+                "Anda tidak berhak melihat satker tersebut",
+            )
+            .await?;
         }
     }
 

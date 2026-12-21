@@ -36,17 +36,21 @@ export function idSubtree(satkerList: Satker[], rootId: string): Set<string> {
 	return hasil;
 }
 
-/** Satker turunan di bawah wilayah terpilih (tanpa induk wilayah itu sendiri). */
+/**
+ * Opsi filter satker untuk wilayah terpilih.
+ * - Tanpa wilayah: seluruh satker (di bawah Polda maupun Polres).
+ * - Polda: hanya satker yang berinduk langsung pada Polda tersebut; Polres dan
+ *   satker di bawah Polres tidak ikut.
+ * - Polres: hanya satker yang berinduk langsung pada Polres tersebut.
+ */
 export function opsiSatkerWilayah(
 	satkerList: Satker[],
 	poldaId: string,
 	polresId: string
 ): Satker[] {
 	const induk = polresId || poldaId;
-	if (!induk) return satkerList;
-	const turunan = idSubtree(satkerList, induk);
-	turunan.delete(induk);
-	return satkerList.filter((s) => turunan.has(s.id));
+	if (!induk) return satkerList.filter((s) => s.level === 'satker');
+	return satkerList.filter((s) => s.level === 'satker' && s.parent_id === induk);
 }
 
 /** Root efektif untuk parameter `satker_id`: satker terpilih, lalu polres, lalu polda. */

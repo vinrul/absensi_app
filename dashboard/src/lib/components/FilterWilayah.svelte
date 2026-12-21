@@ -19,37 +19,51 @@
 
 	const tampil = $derived(adalahAdminPenuh());
 	const opsiPolda = $derived(daftarPolda(satkerList));
-	const opsiPolres = $derived(daftarPolres(satkerList, poldaId));
+	const opsiPolres = $derived(daftarPolres(satkerList, ''));
+	const adaOpsi = $derived(opsiPolda.length > 0 || opsiPolres.length > 0);
+	const wilayahDipilih = $derived(polresId || poldaId);
 
-	function gantiPolda() {
-		if (polresId && !opsiPolres.some((s) => s.id === polresId)) polresId = '';
-		onchange?.();
-	}
-
-	function gantiPolres() {
+	function gantiWilayah(event: Event) {
+		const id = (event.currentTarget as HTMLSelectElement).value;
+		const terpilih = satkerList.find((row) => row.id === id);
+		if (terpilih?.level === 'polda') {
+			poldaId = terpilih.id;
+			polresId = '';
+		} else if (terpilih?.level === 'polres') {
+			poldaId = '';
+			polresId = terpilih.id;
+		} else {
+			poldaId = '';
+			polresId = '';
+		}
 		onchange?.();
 	}
 </script>
 
-{#if tampil && opsiPolda.length > 0}
-	<div class="min-w-44">
-		<label class="label" for="{idPrefix}-polda">Polda</label>
-		<select id="{idPrefix}-polda" class="input" bind:value={poldaId} onchange={gantiPolda}>
-			<option value="">Semua Polda</option>
-			{#each opsiPolda as s (s.id)}
-				<option value={s.id}>{s.nama}</option>
-			{/each}
+{#if tampil && adaOpsi}
+	<div class="min-w-52">
+		<label class="label" for="{idPrefix}-wilayah">Polda / Polres</label>
+		<select
+			id="{idPrefix}-wilayah"
+			class="input"
+			value={wilayahDipilih}
+			onchange={gantiWilayah}
+		>
+			<option value="">Semua Polda / Polres</option>
+			{#if opsiPolda.length > 0}
+				<optgroup label="Polda">
+					{#each opsiPolda as s (s.id)}
+						<option value={s.id}>{s.nama}</option>
+					{/each}
+				</optgroup>
+			{/if}
+			{#if opsiPolres.length > 0}
+				<optgroup label="Polres">
+					{#each opsiPolres as s (s.id)}
+						<option value={s.id}>{s.nama}</option>
+					{/each}
+				</optgroup>
+			{/if}
 		</select>
 	</div>
-	{#if opsiPolres.length > 0}
-		<div class="min-w-48">
-			<label class="label" for="{idPrefix}-polres">Polres</label>
-			<select id="{idPrefix}-polres" class="input" bind:value={polresId} onchange={gantiPolres}>
-				<option value="">Semua Polres</option>
-				{#each opsiPolres as s (s.id)}
-					<option value={s.id}>{s.nama}</option>
-				{/each}
-			</select>
-		</div>
-	{/if}
 {/if}

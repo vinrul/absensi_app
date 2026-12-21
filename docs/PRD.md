@@ -571,14 +571,18 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
 - Filter satker pada daftar personel bersifat hierarkis: memilih satker induk (mis. Polres)
   ikut menampilkan personel di seluruh satker turunannya, dibatasi cakupan admin.
 - Semua filter `satker_id` pada API daftar/rekap/ekspor (absensi, dashboard, strong point,
-  rencana/hasil/output, penilaian, laporan, titik dinas, tracking, personel) juga hierarkis:
-  memilih Polda atau Polres mencakup seluruh turunannya, tetap dibatasi cakupan akses aktor.
-  Pengecualian: `GET /personel?...&tepat_satker=true` tetap tepat satu satker untuk form atasan.
-- Dashboard menampilkan filter wilayah **Polda** lalu **Polres** (bila ada satker level Polres
-  dalam cakupan) sebelum filter satker, khusus role `admin_sistem` dan `admin_polda`. Memilih
-  Polda/Polres membatasi opsi filter satker ke subtree wilayah tersebut dan menyaring tabel,
-  peta, serta data rekap/dashboard ke subtree itu; `Semua Satker` pada filter satker mengikuti
-  wilayah terpilih.
+  rencana/hasil/output, penilaian, laporan, titik dinas, tracking, personel) juga hierarkis
+  dan tetap dibatasi cakupan akses aktor: memilih **Polres** mencakup Polres beserta satker di
+  bawahnya, sedangkan memilih **Polda** hanya mencakup Polda itu sendiri dan satker yang
+  berinduk langsung padanya (Polres dan satker di bawah Polres tidak ikut). Pengecualian:
+  `GET /personel?...&tepat_satker=true` tetap tepat satu satker untuk form atasan.
+- Dashboard menampilkan satu filter wilayah **Polda / Polres** sebelum filter satker, khusus
+  role `admin_sistem` dan `admin_polda`; opsinya memuat semua Polda dan semua Polres dalam
+  cakupan yang dikelompokkan per level. Memilih **Polda** membatasi opsi filter satker hanya
+  ke satker yang berinduk langsung pada Polda tersebut (tanpa Polres dan satker di bawah
+  Polres); memilih **Polres** membatasi opsi filter satker ke satker di bawah Polres
+  tersebut. Tabel, peta, serta data rekap/dashboard ikut tersaring sesuai cakupan wilayah
+  terpilih; `Semua Satker` pada filter satker mengikuti wilayah terpilih.
 - Peran admin tidak dapat diberikan lewat halaman Data Personel; gunakan halaman Akun Admin.
 - Daftar personel memiliki filter **pangkat** dan pilihan urutan **pangkat tertinggi–terendah**
   (default) atau **nama A–Z**. Tersedia juga urutan **foto** yang menaruh personel sudah

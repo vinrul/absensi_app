@@ -48,7 +48,7 @@ Rencana dan status aplikasi iOS (SwiftUI, unlisted App Store): [`ios/README.md`]
 | Kalender hari libur nasional & khusus satker | tabel `hari_libur`, halaman **Hari Libur**, otomatis netral di penilaian |
 | CRUD personel + atasan + peran/cakupan + reset password | halaman **Data Personel**; form tanpa unit/email, jabatan kosong secara default agar diisi manual, pangkat/satker/atasan memakai **Combobox ber-pencarian** (22 tingkat Polri + 17 pangkat ASN + 4 golongan PPPK: III, V, VII, IX); filter satker hierarkis (Polres → termasuk satker anaknya); tombol **Hapus** memakai dialog konfirmasi dan soft delete |
 | **Filter satker/personel ber-pencarian** | `Combobox.svelte` dipakai di Rekap Kehadiran, Rekap Harian, Verifikasi, Detail per Orang, filter Strong Point, serta modal Jadwal/Penempatan; anggota dapat dicari lewat nama/NRP |
-| **Filter satker hierarkis (Polda/Polres)** | Semua endpoint ber-filter `satker_id` memakai `akses::scope_filter`: memilih satker induk (Polda/Polres) mencakup seluruh turunannya, tetap dibatasi cakupan akses aktor. `GET /satker` Admin Polda kini memuat Polres beserta turunannya (32 satker pada seed); otorisasi kelola `boleh_kelola_satker`/`boleh_kelola_personel` juga subtree-aware untuk Admin Polda/Polres. Dashboard memakai `FilterWilayah.svelte` + `#lib/satker.ts` untuk menambah filter **Polda** lalu **Polres** (bila ada Polres dalam cakupan) sebelum filter satker khusus `admin_sistem`/`admin_polda`; opsi satker, daftar personel, peta, dan tabel mengikuti subtree wilayah terpilih (Rekap Kehadiran/Rekap Harian/Verifikasi/Detail, Strong Point, Data Personel, Dashboard, Tracking, Titik Dinas; halaman dorman Laporan/Penilaian/Rencana/Hasil/Output juga diperbarui). Diuji 24 cek API + 15 cek UI Chrome headless (admin_polda memilih Polda/Polres → opsi satker & request ikut tersaring; admin_polres tidak melihat filter wilayah) |
+| **Filter satker hierarkis (Polda/Polres)** | Semua endpoint ber-filter `satker_id` memakai `akses::scope_filter`: memilih **Polres** mencakup subtree Polres (+ satker di bawahnya), sedangkan memilih **Polda** hanya mencakup Polda + satker yang berinduk langsung padanya (Polres dan satker di bawahnya tidak ikut), tetap dibatasi cakupan akses aktor. `/personel` memakai `scope_filter` yang sama (kecuali `tepat_satker=true`). `GET /satker` Admin Polda kini memuat Polres beserta turunannya (32 satker pada seed); otorisasi kelola `boleh_kelola_satker`/`boleh_kelola_personel` juga subtree-aware untuk Admin Polda/Polres. Dashboard memakai `FilterWilayah.svelte` + `#lib/satker.ts` untuk satu dropdown **Polda / Polres** (semua Polda dan semua Polres dalam cakupan, dikelompokkan per level) sebelum filter satker khusus `admin_sistem`/`admin_polda`; memilih Polda/Polres mengisi salah satu state `polda_id`/`polres_id`; opsi satker hanya berisi satker yang berinduk langsung pada wilayah terpilih (tanpa Polres/turunan saat Polda dipilih), dan daftar personel, peta, serta tabel mengikuti cakupan yang sama (Rekap Kehadiran/Rekap Harian/Verifikasi/Detail, Strong Point, Data Personel, Dashboard, Tracking, Titik Dinas; halaman dorman Laporan/Penilaian/Rencana/Hasil/Output juga diperbarui). Diuji API + UI Chrome headless |
 | Pagination seragam di seluruh modul daftar | komponen `Pagination.svelte` (tombol besar, pilihan 25/50/100 per halaman, default 25); lihat CHECKLIST §3.24 |
 | CRUD akun admin + username + cakupan + reset password | halaman **Akun Admin** (`/admin`); Admin Polres juga dapat membuka dan hanya mengelola `admin_satker_polres` di satker bawah polresnya |
 | Modul PH / Strong Point terpisah | migrasi `0006` + `0017` + `0018` + `0023`; `/ph/*`; halaman **Strong Point** dengan tab Jadwal, Rekap, Penempatan Anggota, Titik |
@@ -626,14 +626,18 @@ milik orang lain mengembalikan 404 (bukan 403) agar keberadaan foto tidak bocor.
 tidak boleh menyimpan token di luar pola yang ada; gambar diambil lewat endpoint `/files`
 ber-bearer (web `apiBlobUrl`, Android `Api.unduh`, iOS `Endpoint.berkas`). iOS belum
 dikompilasi di Windows.
-50. **Filter `satker_id` selalu subtree lewat `akses::scope_filter`.** Jangan lagi memakai
+50. **Filter `satker_id` lewat `akses::scope_filter` (Polda tanpa Polres).** Jangan memakai
 `scope = vec![satker_id]` pada endpoint daftar/rekap/ekspor: helper memeriksa `satker_id`
-berada dalam cakupan dasar (403 bila tidak) lalu mengembalikan `subtree(root)` yang
-diiris dengan cakupan aktor. Dengan begitu Polda/Polres sebagai filter mencakup seluruh
-turunannya tanpa membuka data di luar cakupan. `GET /personel?...&tepat_satker=true` tetap
-exact (dipakai form atasan). `GET /satker` untuk `admin_polda`/`admin_polres` memakai seluruh
-subtree cakupan (bukan hanya anak langsung). Dashboard memakai `#lib/satker.ts`
-(`satkerEfektif`, `opsiSatkerWilayah`, `personelDalamWilayah`) dan `FilterWilayah.svelte`; jaga
+berada dalam cakupan dasar (403 bila tidak) lalu mengembalikan cakupan `turunan_filter` yang
+diiris dengan cakupan aktor. Root **Polres** memakai `subtree(root)` (Polres + satker di
+bawahnya), sedangkan root **Polda** hanya Polda itu sendiri + satker yang berinduk langsung
+padanya (`level='satker'`); Polres dan satker di bawah Polres tidak ikut. `/personel` juga
+memanggil `scope_filter`; `GET /personel?...&tepat_satker=true` tetap exact (form atasan).
+`GET /satker` untuk `admin_polda`/`admin_polres` memakai seluruh subtree cakupan (bukan hanya
+anak langsung). Dashboard memakai `#lib/satker.ts` (`satkerEfektif`, `opsiSatkerWilayah`,
+`personelDalamWilayah`) dan `FilterWilayah.svelte` (satu dropdown Polda/Polres yang mengisi
+`poldaId` atau `polresId`, tidak keduanya); `opsiSatkerWilayah` hanya mengembalikan satker
+berlevel `satker` yang berinduk langsung pada wilayah terpilih (tanpa Polres/turunannya). Jaga
 urutan state `satker_id > polres_id > polda_id` saat membentuk parameter API.
 51. **Modul Operasi terpisah dari status absensi `operasi`.** Tabel `operasi` (nama, `tanggal_mulai`,
 `tanggal_selesai`, CHECK rentang, soft delete) dan `titik_operasi` (FK `operasi_id` cascade,
@@ -658,7 +662,8 @@ POST/PATCH/DELETE, `/titik-operasi`*) hanya `admin_sistem`, `admin_polda`, `admi
   hanya masuk log (`Self::Internal` tidak membocorkan isi).
 - Query ke DB selalu lewat `repo/`; route tidak menulis SQL langsung (kecuali agregat dashboard).
 - Filter opsional `satker_id` pada endpoint daftar memakai `service::akses::scope_filter`
-  (subtree + batas cakupan), bukan `vec![satker_id]`; `tepat_satker` khusus form atasan tetap exact.
+  (subtree untuk Polres/Satker; Polda + satker langsung untuk Polda; selalu dibatasi cakupan),
+  bukan `vec![satker_id]`; `tepat_satker` khusus form atasan tetap exact.
 - Respons daftar: `{ data, meta: { page, per_page, total } }`. DTO enum memakai `snake_case`.
 - Tanggal/waktu: simpan `timestamptz` (UTC), tampilkan WITA (`service/waktu.rs`).
 - Tambah endpoint baru: daftarkan di `routes/<modul>.rs` → `router.rs` → `openapi.json`.
