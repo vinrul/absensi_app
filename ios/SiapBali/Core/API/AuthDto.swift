@@ -72,6 +72,25 @@ struct UbahProfilRequest: Encodable, Sendable {
     let email: String?
 }
 
+struct FotoWajah: Decodable, Identifiable, Sendable, Equatable {
+    let id: String
+    let fotoUrl: String
+    let createdAt: String
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case fotoUrl = "foto_url"
+        case createdAt = "created_at"
+    }
+}
+
+/// Berkas foto wajah yang siap diunggah lewat multipart.
+struct BerkasFotoWajah: Sendable {
+    let data: Data
+    let nama: String
+    let mime: String
+}
+
 struct ApiErrorBody: Decodable, Sendable {
     let error: ApiErrorDetail
 }

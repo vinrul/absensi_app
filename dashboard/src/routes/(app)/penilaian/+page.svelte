@@ -8,6 +8,8 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Modal from '#lib/components/Modal.svelte';
 	import Pagination from '#lib/components/Pagination.svelte';
+	import FilterWilayah from '#lib/components/FilterWilayah.svelte';
+	import { labelSemuaSatker, opsiSatkerWilayah, satkerEfektif } from '#lib/satker';
 
 	interface Komponen {
 		indikator: string;
@@ -19,11 +21,22 @@
 	let satkerList = $state<Satker[]>([]);
 	let periodeId = $state('');
 	let satkerId = $state('');
+	let poldaId = $state('');
+	let polresId = $state('');
 	let kategori = $state<Kategori | ''>('');
 	let data = $state<Penilaian[]>([]);
 	let meta = $state({ page: 1, per_page: 25, total: 0 });
 	let memuat = $state(true);
 	let error = $state<string | null>(null);
+
+	const satkerFilter = $derived(satkerEfektif(satkerId, polresId, poldaId));
+	const opsiSatker = $derived(opsiSatkerWilayah(satkerList, poldaId, polresId));
+	const labelSatker = $derived(labelSemuaSatker(satkerList, poldaId, polresId));
+
+	function ubahWilayah() {
+		satkerId = '';
+		void muat(1);
+	}
 
 	let dipilih = $state<{ data: Penilaian; komponen: Komponen[] } | null>(null);
 
@@ -41,7 +54,7 @@
 		try {
 			const params = new URLSearchParams();
 			if (periodeId) params.set('periode_id', periodeId);
-			if (satkerId) params.set('satker_id', satkerId);
+			if (satkerFilter) params.set('satker_id', satkerFilter);
 			if (kategori) params.set('kategori', kategori);
 			params.set('page', String(page));
 			params.set('per_page', String(meta.per_page));
@@ -89,11 +102,18 @@
 				{#each periodeList as p}<option value={p.id}>{p.nama}</option>{/each}
 			</select>
 		</div>
+		<FilterWilayah
+			satkerList={satkerList}
+			bind:poldaId={poldaId}
+			bind:polresId={polresId}
+			idPrefix="penilaian"
+			onchange={ubahWilayah}
+		/>
 		<div class="min-w-40 flex-1">
 			<label class="label" for="satker">Satker</label>
 			<select id="satker" class="input" bind:value={satkerId} onchange={() => muat(1)}>
-				<option value="">Semua Satker</option>
-				{#each satkerList as s}<option value={s.id}>{s.nama}</option>{/each}
+				<option value="">{labelSatker}</option>
+				{#each opsiSatker as s (s.id)}<option value={s.id}>{s.nama}</option>{/each}
 			</select>
 		</div>
 		<div class="min-w-36 flex-1">

@@ -68,7 +68,7 @@ pub async fn hitung_satker_akses(
         match item.role {
             AppRole::AdminPolda | AppRole::AdminPolres => {
                 if let Some(scope) = item.scope_satker_id {
-                    hasil.extend(sendiri_dan_anak_langsung(pool, scope).await?);
+                    hasil.extend(subtree(pool, scope).await?);
                 }
             }
             AppRole::AdminSatkerPolda | AppRole::AdminSatkerPolres => {
@@ -111,18 +111,6 @@ async fn semua_satker(pool: &PgPool) -> AppResult<Vec<Uuid>> {
     .await?)
 }
 
-async fn sendiri_dan_anak_langsung(pool: &PgPool, root: Uuid) -> AppResult<Vec<Uuid>> {
-    Ok(sqlx::query_scalar::<_, Uuid>(
-        "SELECT id FROM satker
-          WHERE deleted_at IS NULL
-            AND (id = $1 OR (parent_id = $1 AND level = 'satker'))
-          ORDER BY nama",
-    )
-    .bind(root)
-    .fetch_all(pool)
-    .await?)
-}
-
 pub async fn subtree(pool: &PgPool, root: Uuid) -> AppResult<Vec<Uuid>> {
     const SQL: &str = r#"
         WITH RECURSIVE pohon AS (
@@ -138,6 +126,26 @@ pub async fn subtree(pool: &PgPool, root: Uuid) -> AppResult<Vec<Uuid>> {
         .bind(root)
         .fetch_all(pool)
         .await?)
+}
+
+/// Mempersempit cakupan akses dasar dengan filter `satker_id`.
+///
+/// Filter pada satker induk (Polda/Polres) berlaku untuk seluruh turunannya,
+/// tetapi hasilnya tidak pernah keluar dari cakupan akses aktor.
+pub async fn scope_filter(
+    pool: &PgPool,
+    base: Vec<Uuid>,
+    satker_id: Option<Uuid>,
+    pesan: &str,
+) -> AppResult<Vec<Uuid>> {
+    let Some(root) = satker_id else {
+        return Ok(base);
+    };
+    if !base.contains(&root) {
+        return Err(AppError::Forbidden(pesan.to_string()));
+    }
+    let turunan = subtree(pool, root).await?;
+    Ok(turunan.into_iter().filter(|id| base.contains(id)).collect())
 }
 
 async fn satker_personel(pool: &PgPool, personel_id: Uuid) -> AppResult<Vec<Uuid>> {
@@ -184,43 +192,57 @@ pub fn boleh_buat_satker(
     }
 }
 
-pub fn boleh_kelola_satker(role_scopes: &[RoleScopeRow], target: &SatkerRow) -> bool {
-    role_scopes.iter().any(|r| {
+pub async fn boleh_kelola_satker(
+    pool: &PgPool,
+    role_scopes: &[RoleScopeRow],
+    target: &SatkerRow,
+) -> AppResult<bool> {
+    for r in role_scopes {
         if r.role.admin_global() {
-            return true;
+            return Ok(true);
         }
         let Some(scope) = r.scope_satker_id else {
-            return false;
+            continue;
         };
-        match r.role {
+        let boleh = match r.role {
             AppRole::AdminPolda | AppRole::AdminPolres => {
-                target.id == scope
-                    || (target.level == SatkerLevel::Satker && target.parent_id == Some(scope))
+                target.id == scope || scope_mencakup(pool, scope, target.id).await?
             }
             AppRole::AdminSatkerPolda | AppRole::AdminSatkerPolres => target.id == scope,
             _ => false,
+        };
+        if boleh {
+            return Ok(true);
         }
-    })
+    }
+    Ok(false)
 }
 
 /// Personel boleh dikelola jika satkernya berada di cabang yang dikelola.
-pub fn boleh_kelola_personel(role_scopes: &[RoleScopeRow], target: &SatkerRow) -> bool {
-    role_scopes.iter().any(|r| {
+pub async fn boleh_kelola_personel(
+    pool: &PgPool,
+    role_scopes: &[RoleScopeRow],
+    target: &SatkerRow,
+) -> AppResult<bool> {
+    for r in role_scopes {
         if r.role.admin_global() {
-            return true;
+            return Ok(true);
         }
         let Some(scope) = r.scope_satker_id else {
-            return false;
+            continue;
         };
-        match r.role {
+        let boleh = match r.role {
             AppRole::AdminPolda | AppRole::AdminPolres => {
-                target.id == scope
-                    || (target.level == SatkerLevel::Satker && target.parent_id == Some(scope))
+                target.id == scope || scope_mencakup(pool, scope, target.id).await?
             }
             AppRole::AdminSatkerPolda | AppRole::AdminSatkerPolres => target.id == scope,
             _ => false,
+        };
+        if boleh {
+            return Ok(true);
         }
-    })
+    }
+    Ok(false)
 }
 
 pub async fn boleh_kelola_personel_id(
@@ -231,7 +253,7 @@ pub async fn boleh_kelola_personel_id(
     let target = satker::find(pool, target_satker)
         .await?
         .ok_or_else(|| AppError::Unprocessable("Satker personel tidak ditemukan".into()))?;
-    Ok(boleh_kelola_personel(role_scopes, &target))
+    boleh_kelola_personel(pool, role_scopes, &target).await
 }
 
 pub fn boleh_melihat_personel(
@@ -374,7 +396,7 @@ pub async fn validasi_role_assignments(
                         }))
             }
             AppRole::Atasan | AppRole::Personel => {
-                boleh_kelola_personel(aktor_scopes, &target_node)
+                boleh_kelola_personel(pool, aktor_scopes, &target_node).await?
             }
         };
 

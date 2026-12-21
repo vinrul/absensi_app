@@ -30,6 +30,7 @@ import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,6 +50,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import id.polri.poldabali.kinerja.data.BerkasFotoWajah
 import id.polri.poldabali.kinerja.data.Pengguna
 import id.polri.poldabali.kinerja.data.UbahProfilRequest
 import id.polri.poldabali.kinerja.lokasi.Lokasi
@@ -71,7 +73,10 @@ fun ProfilScreen(
         onPauseOrDispose {}
     }
 
-    LaunchedEffect(pengguna?.id) { vm.muatFotoProfil() }
+    LaunchedEffect(pengguna?.id) {
+        vm.muatFotoProfil()
+        vm.muatFotoWajah()
+    }
 
     val pilihFoto = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
@@ -87,6 +92,40 @@ fun ProfilScreen(
                     vm.unggahFotoProfil(nama, mime, isi)
                 }
             }.onFailure { vm.pesanGalat("Gagal membaca foto: ${it.message}") }
+        }
+    }
+
+    val pilihFotoWajah = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetMultipleContents()
+    ) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        val sisa = 20 - vm.fotoWajah.size
+        val batas = minOf(10, sisa)
+        if (batas <= 0) {
+            vm.pesanGalat("Maksimal 20 foto wajah per personel")
+            return@rememberLauncherForActivityResult
+        }
+        if (uris.size > batas) {
+            vm.pesanGalat("Pilih maksimal $batas foto per unggahan")
+            return@rememberLauncherForActivityResult
+        }
+        val berkas = mutableListOf<BerkasFotoWajah>()
+        var galatBaca: String? = null
+        for (uri in uris) {
+            runCatching {
+                val nama = namaBerkas(konteks, uri)
+                val mime = konteks.contentResolver.getType(uri) ?: "image/jpeg"
+                val isi = konteks.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                when {
+                    isi == null || isi.isEmpty() -> galatBaca = "Berkas foto kosong"
+                    isi.size > 5 * 1024 * 1024 -> galatBaca = "Ukuran tiap foto maksimal 5 MB"
+                    else -> berkas.add(BerkasFotoWajah(nama, mime, isi))
+                }
+            }.onFailure { galatBaca = "Gagal membaca foto: ${it.message}" }
+        }
+        when {
+            galatBaca != null -> vm.pesanGalat(galatBaca)
+            berkas.isNotEmpty() -> vm.unggahFotoWajah(berkas)
         }
     }
 
@@ -154,6 +193,72 @@ fun ProfilScreen(
                 "Foto JPG/PNG maksimal 5 MB. Satker, NRP, dan peran hanya dapat diubah admin.",
                 style = MaterialTheme.typography.bodySmall,
                 color = Warna.TeksLembut
+            )
+        }
+
+        Kartu {
+            JudulBagian("Foto Wajah", "Referensi face match di iOS")
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Unggah foto wajah yang jelas dan menghadap depan. JPG/PNG maks. 5 MB per foto, maks. 10 per unggahan dan total 20 foto.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Warna.TeksLembut
+            )
+            Spacer(Modifier.height(10.dp))
+            when {
+                vm.memuatFotoWajah && vm.fotoWajah.isEmpty() -> {
+                    Text(
+                        "Memuat foto wajah…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Warna.TeksLembut
+                    )
+                }
+
+                vm.fotoWajah.isEmpty() -> {
+                    Text(
+                        "Belum ada foto wajah.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Warna.TeksLembut
+                    )
+                }
+
+                else -> {
+                    vm.fotoWajah.chunked(3).forEach { baris ->
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            baris.forEach { foto ->
+                                Column(
+                                    Modifier.weight(1f),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    FotoWajahThumbnail(foto.foto, 96.dp)
+                                    TextButton(
+                                        onClick = { vm.hapusFotoWajah(foto.id) },
+                                        enabled = !vm.sedangMemproses,
+                                        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
+                                    ) {
+                                        Text(
+                                            "Hapus",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Warna.Merah
+                                        )
+                                    }
+                                }
+                            }
+                            repeat(3 - baris.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            TombolKedua(
+                teks = if (vm.fotoWajah.size >= 20) "Kuota foto wajah penuh" else "Unggah Foto Wajah",
+                aktif = !vm.sedangMemproses && vm.fotoWajah.size < 20,
+                onClick = { pilihFotoWajah.launch("image/*") }
             )
         }
 

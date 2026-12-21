@@ -91,6 +91,47 @@ actor AuthRepository {
         try await api.rawData(.fotoProfil(id: personelId))
     }
 
+    // ---------------------------------------------------------------- wajah
+
+    func daftarFotoWajah() async throws -> [FotoWajah] {
+        try await api.request(.fotoWajah)
+    }
+
+    func unggahFotoWajah(_ daftar: [BerkasFotoWajah]) async throws -> [FotoWajah] {
+        let boundary = "SiapBali-\(UUID().uuidString)"
+        var body = Data()
+        for berkas in daftar {
+            body.append(Data("--\(boundary)\r\n".utf8))
+            body.append(
+                Data(
+                    "Content-Disposition: form-data; name=\"foto\"; filename=\"\(berkas.nama)\"\r\n".utf8
+                )
+            )
+            body.append(Data("Content-Type: \(berkas.mime)\r\n\r\n".utf8))
+            body.append(berkas.data)
+            body.append(Data("\r\n".utf8))
+        }
+        body.append(Data("--\(boundary)--\r\n".utf8))
+
+        return try await api.request(
+            .unggahFotoWajah,
+            body: body,
+            contentType: "multipart/form-data; boundary=\(boundary)"
+        )
+    }
+
+    func hapusFotoWajah(id: String) async throws {
+        try await api.requestVoid(.hapusFotoWajah(id: id))
+    }
+
+    /// Mengambil berkas foto wajah dengan bearer token dari `foto_url` server.
+    func fotoWajahData(fotoUrl: String) async throws -> Data {
+        let path = fotoUrl
+            .replacingOccurrences(of: "/api/v1/", with: "")
+            .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        return try await api.rawData(.berkas(path: path))
+    }
+
     func refreshSession() async -> Bool {
         await api.refreshTokens()
     }

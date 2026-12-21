@@ -709,6 +709,7 @@ pub struct RefreshRow {
     pub id: Uuid,
     pub personel_id: Uuid,
     pub device_id: Option<String>,
+    pub kanal: Option<String>,
     pub expires_at: DateTime<Utc>,
     pub revoked_at: Option<DateTime<Utc>>,
 }
@@ -720,11 +721,12 @@ pub async fn create_refresh_token(
     device_id: Option<&str>,
     user_agent: Option<&str>,
     expires_at: DateTime<Utc>,
+    kanal: Option<&str>,
 ) -> AppResult<Uuid> {
     let id = Uuid::now_v7();
     sqlx::query(
-        "INSERT INTO refresh_token (id, personel_id, token_hash, device_id, user_agent, expires_at)
-         VALUES ($1, $2, $3, $4, $5, $6)",
+        "INSERT INTO refresh_token (id, personel_id, token_hash, device_id, user_agent, expires_at, kanal)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
     )
     .bind(id)
     .bind(personel_id)
@@ -732,6 +734,7 @@ pub async fn create_refresh_token(
     .bind(device_id)
     .bind(user_agent)
     .bind(expires_at)
+    .bind(kanal)
     .execute(pool)
     .await?;
     Ok(id)
@@ -739,7 +742,7 @@ pub async fn create_refresh_token(
 
 pub async fn find_refresh_token(pool: &PgPool, token_hash: &str) -> AppResult<Option<RefreshRow>> {
     Ok(sqlx::query_as::<_, RefreshRow>(
-        "SELECT id, personel_id, device_id, expires_at, revoked_at
+        "SELECT id, personel_id, device_id, kanal, expires_at, revoked_at
            FROM refresh_token
           WHERE token_hash = $1",
     )

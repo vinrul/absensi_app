@@ -11,6 +11,7 @@
 		TitikDinas
 	} from '#lib/types';
 	import { LABEL_STATUS_KEHADIRAN } from '#lib/types';
+	import { labelKanal } from '#lib/kanal';
 	import {
 		htmlPenandaSatker,
 		lepasIkonSatker,
@@ -93,6 +94,11 @@
 	);
 	const dinasAktif = $derived(titikDinas.filter((row) => row.is_active));
 	const strongAktif = $derived(strongPoint.filter((row) => row.is_active));
+	const satkerMap = $derived(new Map(satker.map((row) => [row.id, row.nama])));
+
+	function namaSatker(satkerId: string) {
+		return satkerMap.get(satkerId) ?? '-';
+	}
 
 	function esc(nilai: string) {
 		return nilai.replace(
@@ -133,10 +139,16 @@
 		const bagian = [
 			`<strong>${esc(row.personel_nama)}</strong>`,
 			`${esc(row.personel_pangkat)} · ${esc(row.personel_nrp)}`,
-			esc(row.unit ?? '-'),
+			`Satker: <b>${esc(namaSatker(row.satker_id))}</b>`,
+			...(row.unit ? [`Unit: ${esc(row.unit)}`] : []),
 			`Status: <b>${esc(labelStatusAbsensi(row))}</b>`,
 			`Masuk: <b>${esc(row.masuk_jam ?? '-')}</b> · Pulang: <b>${esc(row.pulang_jam ?? '-')}</b>`
 		];
+		if (row.masuk_kanal || row.pulang_kanal) {
+			const masuk = labelKanal(row.masuk_kanal) || '-';
+			const pulang = labelKanal(row.pulang_kanal) || '-';
+			bagian.push(`Kanal: Masuk <b>${esc(masuk)}</b> · Pulang <b>${esc(pulang)}</b>`);
+		}
 		if (row.menit_telat > 0) bagian.push(`Telat: <b>${row.menit_telat} menit</b>`);
 		if (row.menit_pulang_cepat > 0) {
 			bagian.push(`Pulang cepat: <b>${row.menit_pulang_cepat} menit</b>`);
@@ -152,11 +164,17 @@
 		const bagian = [
 			`<strong>${esc(row.nama)}</strong>`,
 			`${esc(row.pangkat)} · ${esc(row.nrp)}`,
-			esc(row.unit ?? '-'),
+			`Satker: <b>${esc(namaSatker(row.satker_id))}</b>`,
+			...(row.unit ? [`Unit: ${esc(row.unit)}`] : []),
 			`Sesi: <b>${labelSesi(row.sesi)} ${esc(row.jam_mulai)}–${esc(row.jam_selesai)}</b>`,
 			`Titik: ${esc(row.strong_point_nama)}`,
 			`Check-in: <b>${esc(row.masuk_jam ?? '-')}</b> · Check-out: <b>${esc(row.pulang_jam ?? '-')}</b>`
 		];
+		if (row.masuk_kanal || row.pulang_kanal) {
+			const masuk = labelKanal(row.masuk_kanal) || '-';
+			const pulang = labelKanal(row.pulang_kanal) || '-';
+			bagian.push(`Kanal: Masuk <b>${esc(masuk)}</b> · Pulang <b>${esc(pulang)}</b>`);
+		}
 		if (row.pulang_jam === null) {
 			bagian.push('<span style="color:#b45309;font-weight:600">TC · belum check-out</span>');
 		}

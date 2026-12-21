@@ -251,7 +251,9 @@ pub async fn update_satker(
         .await?
         .ok_or_else(|| AppError::NotFound("Satker tidak ditemukan".into()))?;
 
-    if !user.is_admin_any() || !akses::boleh_kelola_satker(user.role_scopes(), &existing) {
+    if !user.is_admin_any()
+        || !akses::boleh_kelola_satker(&state.pool, user.role_scopes(), &existing).await?
+    {
         return Err(AppError::Forbidden(
             "Anda tidak berhak mengubah satker ini".into(),
         ));
@@ -382,7 +384,9 @@ pub async fn upload_foto(
     let existing = satker::find(&state.pool, id)
         .await?
         .ok_or_else(|| AppError::NotFound("Satker tidak ditemukan".into()))?;
-    if !user.is_admin_any() || !akses::boleh_kelola_satker(user.role_scopes(), &existing) {
+    if !user.is_admin_any()
+        || !akses::boleh_kelola_satker(&state.pool, user.role_scopes(), &existing).await?
+    {
         return Err(AppError::Forbidden(
             "Anda tidak berhak mengubah ikon satker ini".into(),
         ));
@@ -449,7 +453,9 @@ pub async fn hapus_foto(
     let existing = satker::find(&state.pool, id)
         .await?
         .ok_or_else(|| AppError::NotFound("Satker tidak ditemukan".into()))?;
-    if !user.is_admin_any() || !akses::boleh_kelola_satker(user.role_scopes(), &existing) {
+    if !user.is_admin_any()
+        || !akses::boleh_kelola_satker(&state.pool, user.role_scopes(), &existing).await?
+    {
         return Err(AppError::Forbidden(
             "Anda tidak berhak mengubah ikon satker ini".into(),
         ));

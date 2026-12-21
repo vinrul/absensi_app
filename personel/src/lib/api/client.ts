@@ -1,3 +1,5 @@
+import type { FotoWajah } from '#lib/types';
+
 const BASE = '/api/v1';
 
 let accessToken: string | null = null;
@@ -175,4 +177,21 @@ export async function unggahFotoProfil(file: File): Promise<unknown> {
 	const form = new FormData();
 	form.append('file', file, file.name);
 	return api('/auth/foto', { method: 'POST', body: form });
+}
+
+/** Daftar foto wajah (face match) milik personel yang login. */
+export async function daftarFotoWajah(): Promise<FotoWajah[]> {
+	return api('/foto-wajah');
+}
+
+/** Unggah satu atau beberapa foto wajah sekaligus ke `POST /foto-wajah`. */
+export async function unggahFotoWajah(files: File[]): Promise<unknown> {
+	const form = new FormData();
+	for (const file of files) form.append('foto', file, file.name);
+	return api('/foto-wajah', { method: 'POST', body: form });
+}
+
+/** Hapus satu foto wajah milik sendiri. */
+export async function hapusFotoWajah(id: string): Promise<void> {
+	await api(`/foto-wajah/${id}`, { method: 'DELETE' });
 }

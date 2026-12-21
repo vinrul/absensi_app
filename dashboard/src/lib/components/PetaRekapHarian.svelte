@@ -115,6 +115,7 @@
 	});
 
 	const jumlahPersonel = $derived(daftarPeta.length);
+	const satkerMap = $derived(new Map(satker.map((row) => [row.id, row.nama])));
 
 	function statusEfektif(hari: AbsensiMatriksHari): StatusKehadiran | null {
 		const status = hari.status ?? hari.status_masuk ?? hari.status_pulang;
@@ -151,7 +152,8 @@
 		const bagian = [
 			`<strong>${esc(orang.nama)}</strong>`,
 			`${esc(orang.pangkat)} · ${esc(orang.nrp)}`,
-			esc(orang.unit || orang.satker_nama),
+			`Satker: <b>${esc(orang.satker_nama || satkerMap.get(orang.satker_id) || '-')}</b>`,
+			...(orang.unit ? [`Unit: ${esc(orang.unit)}`] : []),
 			`Status: <b>${esc(
 				hari.alih_dari === 'dinas_kantor' && status === 'dinas_luar'
 					? 'DK → DL'

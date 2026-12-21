@@ -72,6 +72,7 @@ final class StrongPointViewModel: ObservableObject {
     @Published private(set) var mengirim = false
     @Published private(set) var pesanSukses: String?
     @Published private(set) var pesanAntrean: String?
+    @Published private(set) var lanjutStatus = "selesai"
 
     @Published var galat: String?
     @Published var galatLokasi: String?
@@ -254,6 +255,7 @@ final class StrongPointViewModel: ObservableObject {
         pesanSukses = nil
         sesiDipilih = sesi
         self.jenis = jenis
+        lanjutStatus = "selesai"
         lat = nil
         lng = nil
         akurasi = nil
@@ -317,9 +319,17 @@ final class StrongPointViewModel: ObservableObject {
 
         do {
             _ = try await strongPoint.kirim(request)
-            pesanSukses = jenis == "pulang"
-                ? "Check-out Strong Point berhasil dicatat."
-                : "Check-in Strong Point berhasil dicatat."
+            if jenis == "pulang" {
+                if bisaLanjut && lanjutStatus == "dinas_kantor" {
+                    pesanSukses = "Check-out Strong Point tercatat. Lanjut Dinas Kantor: jangan lupa check-out di kantor di akhir hari."
+                } else if bisaLanjut && lanjutStatus == "dinas_luar" {
+                    pesanSukses = "Check-out Strong Point tercatat. Lanjut Dinas Luar: jangan lupa check-out Dinas Luar di akhir tugas."
+                } else {
+                    pesanSukses = "Check-out Strong Point berhasil dicatat."
+                }
+            } else {
+                pesanSukses = "Check-in Strong Point berhasil dicatat."
+            }
             halaman = .selesai
             onSelesai()
         } catch let error as ApiError {
@@ -443,6 +453,17 @@ final class StrongPointViewModel: ObservableObject {
         jenis == "pulang" ? "Check-out" : "Check-in"
     }
 
+    /// Pilihan lanjutan hanya untuk check-out strong point pagi.
+    var bisaLanjut: Bool {
+        guard jenis == "pulang", let sesi = sesiDipilih else { return false }
+        return sesi.sesi == "pagi" || (sesi.sesi == nil && sesi.jamMulai < "12:00")
+    }
+
+    func pilihLanjut(_ nilai: String) {
+        guard ["selesai", "dinas_kantor", "dinas_luar"].contains(nilai) else { return }
+        lanjutStatus = nilai
+    }
+
     var titikPeta: TitikDinas? {
         guard let titikAktif else { return nil }
         return TitikDinas(
@@ -468,7 +489,10 @@ final class StrongPointViewModel: ObservableObject {
             akurasiM: akurasi,
             isMockSuspect: false,
             isOffline: isOffline,
-            fotoBase64: fotoBase64
+            fotoBase64: fotoBase64,
+            lanjutStatus: jenis == "pulang" && bisaLanjut && lanjutStatus != "selesai"
+                ? lanjutStatus
+                : nil
         )
     }
 
@@ -483,6 +507,7 @@ final class StrongPointViewModel: ObservableObject {
     private func bersihkanPilihan() {
         sesiDipilih = nil
         jenis = "masuk"
+        lanjutStatus = "selesai"
         lat = nil
         lng = nil
         akurasi = nil

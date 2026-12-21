@@ -8,6 +8,13 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Modal from '#lib/components/Modal.svelte';
 	import Pagination from '#lib/components/Pagination.svelte';
+	import FilterWilayah from '#lib/components/FilterWilayah.svelte';
+	import {
+		labelSemuaSatker,
+		opsiSatkerWilayah,
+		personelDalamWilayah,
+		satkerEfektif
+	} from '#lib/satker';
 
 	let data = $state<Output[]>([]);
 	let meta = $state({ page: 1, per_page: 25, total: 0 });
@@ -21,11 +28,16 @@
 	let personelList = $state<Personel[]>([]);
 	let periodeId = $state('');
 	let satkerId = $state('');
+	let poldaId = $state('');
+	let polresId = $state('');
 	let personelId = $state('');
 	let status = $state<Output['status'] | ''>('');
 
+	const satkerFilter = $derived(satkerEfektif(satkerId, polresId, poldaId));
+	const opsiSatker = $derived(opsiSatkerWilayah(satkerList, poldaId, polresId));
+	const labelSatker = $derived(labelSemuaSatker(satkerList, poldaId, polresId));
 	const personelTersedia = $derived(
-		satkerId ? personelList.filter((p) => p.satker_id === satkerId) : personelList
+		personelDalamWilayah(personelList, satkerList, satkerFilter)
 	);
 
 	let hasilTerverifikasi = $state<Hasil[]>([]);
@@ -54,7 +66,7 @@
 		try {
 			const params = new URLSearchParams();
 			if (periodeId) params.set('periode_id', periodeId);
-			if (satkerId) params.set('satker_id', satkerId);
+			if (satkerFilter) params.set('satker_id', satkerFilter);
 			if (personelId) params.set('personel_id', personelId);
 			if (status) params.set('status', status);
 			params.set('page', String(page));
@@ -70,11 +82,15 @@
 	}
 
 	function ubahSatker() {
-		const masihCocok = personelList.some(
-			(p) => p.id === personelId && (!satkerId || p.satker_id === satkerId)
-		);
-		if (!masihCocok) personelId = '';
-		muat(1);
+		const sesuai = personelDalamWilayah(personelList, satkerList, satkerFilter);
+		if (personelId && !sesuai.some((p) => p.id === personelId)) personelId = '';
+		void muat(1);
+	}
+
+	function ubahWilayah() {
+		satkerId = '';
+		personelId = '';
+		void muat(1);
 	}
 
 	async function eksporPdf() {
@@ -83,7 +99,7 @@
 		try {
 			const params = new URLSearchParams();
 			if (periodeId) params.set('periode_id', periodeId);
-			if (satkerId) params.set('satker_id', satkerId);
+			if (satkerFilter) params.set('satker_id', satkerFilter);
 			if (personelId) params.set('personel_id', personelId);
 			if (status) params.set('status', status);
 
@@ -274,11 +290,18 @@
 					{/each}
 				</select>
 			</div>
+			<FilterWilayah
+				satkerList={satkerList}
+				bind:poldaId={poldaId}
+				bind:polresId={polresId}
+				idPrefix="output"
+				onchange={ubahWilayah}
+			/>
 			<div class="min-w-48">
 				<label class="label" for="satker">Satker</label>
 				<select id="satker" class="input" bind:value={satkerId} onchange={ubahSatker}>
-					<option value="">Semua Satker</option>
-					{#each satkerList as s}<option value={s.id}>{s.nama}</option>{/each}
+					<option value="">{labelSatker}</option>
+					{#each opsiSatker as s (s.id)}<option value={s.id}>{s.nama}</option>{/each}
 				</select>
 			</div>
 			<div class="min-w-56">

@@ -3,7 +3,7 @@ use axum::http::request::Parts;
 use uuid::Uuid;
 
 use crate::auth::jwt::{self, Claims};
-use crate::domain::enums::AppRole;
+use crate::domain::enums::{AppRole, KanalLogin};
 use crate::error::{AppError, AppResult};
 use crate::repo::personel::{self, RoleScopeRow};
 use crate::service::akses;
@@ -22,6 +22,11 @@ impl AuthUser {
 
     pub fn id(&self) -> Uuid {
         self.claims.sub
+    }
+
+    /// Kanal klien sesi ini; `None` untuk token lama sebelum kolom kanal ditambahkan.
+    pub fn kanal(&self) -> Option<KanalLogin> {
+        self.claims.kanal
     }
 
     pub fn role_scopes(&self) -> &[RoleScopeRow] {

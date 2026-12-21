@@ -67,6 +67,27 @@ pub enum KanalLogin {
     Ios,
 }
 
+impl KanalLogin {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Web => "web",
+            Self::Android => "android",
+            Self::PersonelWeb => "personel_web",
+            Self::Ios => "ios",
+        }
+    }
+
+    pub fn dari_str(nilai: &str) -> Option<Self> {
+        match nilai {
+            "web" => Some(Self::Web),
+            "android" => Some(Self::Android),
+            "personel_web" => Some(Self::PersonelWeb),
+            "ios" => Some(Self::Ios),
+            _ => None,
+        }
+    }
+}
+
 // Peran dashboard. `Pimpinan` (tanpa cakupan) khusus kartu ringkasan + peta;
 // `PimpinanPolda`/`PimpinanPolres` dan turunannya tetap memakai cakupan satker.
 pg_enum!(
@@ -409,6 +430,19 @@ mod tests {
     fn kanal_login_ios_dari_json() {
         let kanal: KanalLogin = serde_json::from_str("\"ios\"").expect("ios harus valid");
         assert_eq!(kanal, KanalLogin::Ios);
+    }
+
+    #[test]
+    fn kanal_login_bolak_balik_str() {
+        for kanal in [
+            KanalLogin::Web,
+            KanalLogin::Android,
+            KanalLogin::PersonelWeb,
+            KanalLogin::Ios,
+        ] {
+            assert_eq!(KanalLogin::dari_str(kanal.as_str()), Some(kanal));
+        }
+        assert_eq!(KanalLogin::dari_str("lain"), None);
     }
 
     #[test]

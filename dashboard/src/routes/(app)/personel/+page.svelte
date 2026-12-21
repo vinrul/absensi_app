@@ -5,6 +5,8 @@
 	import type { FotoWajah, ListResponse, Personel, Role, RoleScope, Satker } from '#lib/types';
 	import Badge from '#lib/components/Badge.svelte';
 	import Combobox from '#lib/components/Combobox.svelte';
+	import FilterWilayah from '#lib/components/FilterWilayah.svelte';
+	import { labelSemuaSatker, opsiSatkerWilayah, satkerEfektif } from '#lib/satker';
 	import Icon from '#lib/components/Icon.svelte';
 	import Modal from '#lib/components/Modal.svelte';
 	import Pagination from '#lib/components/Pagination.svelte';
@@ -105,6 +107,8 @@
 	let meta = $state({ page: 1, per_page: 25, total: 0 });
 	let cari = $state('');
 	let filterSatker = $state('');
+	let poldaId = $state('');
+	let polresId = $state('');
 	let filterPangkat = $state('');
 	let urutPersonel = $state('pangkat_desc');
 	let memuat = $state(true);
@@ -149,6 +153,9 @@
 	const satkerOptions = $derived(
 		satkerList.filter((s) => s.is_active && bolehKelolaSatker(s))
 	);
+	const satkerFilter = $derived(satkerEfektif(filterSatker, polresId, poldaId));
+	const opsiFilterSatker = $derived(opsiSatkerWilayah(satkerList, poldaId, polresId));
+	const labelFilterSatker = $derived(labelSemuaSatker(satkerList, poldaId, polresId));
 	const satkerTerpilih = $derived(satkerList.find((s) => s.id === form.satker_id) ?? null);
 	const atasanOptions = $derived(
 		atasanKandidat.filter(
@@ -352,7 +359,7 @@
 				per_page: String(meta.per_page)
 			});
 			if (cari.trim()) params.set('q', cari.trim());
-			if (filterSatker) params.set('satker_id', filterSatker);
+			if (satkerFilter) params.set('satker_id', satkerFilter);
 			if (filterPangkat) params.set('pangkat', filterPangkat);
 			if (urutPersonel) params.set('urut', urutPersonel);
 			const hasil = await api<ListResponse<Personel>>(`/personel?${params}`);
@@ -757,11 +764,21 @@
 					<label class="label" for="cari">Cari</label>
 					<input id="cari" class="input" placeholder="Nama / NRP" bind:value={cari} onkeydown={(e) => e.key === 'Enter' && muat(1)} />
 				</div>
+				<FilterWilayah
+					satkerList={satkerList}
+					bind:poldaId={poldaId}
+					bind:polresId={polresId}
+					idPrefix="personel"
+					onchange={() => {
+						filterSatker = '';
+						void muat(1);
+					}}
+				/>
 				<div class="min-w-56">
 					<label class="label" for="fsatker">Satker (termasuk turunan)</label>
 					<select id="fsatker" class="input" bind:value={filterSatker} onchange={() => muat(1)}>
-						<option value="">Semua Satker</option>
-						{#each satkerOptions as s}<option value={s.id}>{s.nama}</option>{/each}
+						<option value="">{labelFilterSatker}</option>
+						{#each opsiFilterSatker as s (s.id)}<option value={s.id}>{s.nama}</option>{/each}
 					</select>
 				</div>
 				<div class="min-w-52">

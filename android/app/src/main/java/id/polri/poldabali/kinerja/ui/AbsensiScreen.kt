@@ -141,6 +141,26 @@ private val OPSI_PIKET = listOf(
     OpsiPiket("lepas_dinas", "Lepas Dinas", "Cukup check-in dan selfie")
 )
 
+private data class OpsiLanjutPh(
+    val nilai: String,
+    val label: String,
+    val keterangan: String
+)
+
+private val OPSI_LANJUT_PH = listOf(
+    OpsiLanjutPh("selesai", "Selesai", "Tidak melanjutkan dinas setelah strong point."),
+    OpsiLanjutPh(
+        "dinas_kantor",
+        "Lanjut Dinas Kantor",
+        "Tanpa check-in lagi; check-out di kantor di akhir hari."
+    ),
+    OpsiLanjutPh(
+        "dinas_luar",
+        "Lanjut Dinas Luar",
+        "Check-out strong point menjadi awal Dinas Luar; check-out di akhir tugas."
+    )
+)
+
 private data class SesiStrongRiwayat(
     val sesi: String,
     val jadwal: String,
@@ -173,6 +193,7 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
     var jadwalId by rememberSaveable { mutableStateOf<String?>(null) }
     var checkout by rememberSaveable { mutableStateOf(false) }
     var checkoutLuar by rememberSaveable { mutableStateOf(false) }
+    var lanjutStatus by rememberSaveable { mutableStateOf("selesai") }
     var offline by rememberSaveable { mutableStateOf(false) }
 
     var lat by remember { mutableStateOf<Double?>(null) }
@@ -294,6 +315,11 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
             !checkoutLuar &&
             (vm.konteksAbsensi?.bisaCheckoutLuar == true ||
                     vm.konteksAbsensi?.bisaAlihDinasLuar == true)
+    val pilihanLanjutPh = checkout &&
+            status == "ph" &&
+            sesiTerpilih != null &&
+            (sesiTerpilih.sesi == "pagi" ||
+                    (sesiTerpilih.sesi == null && sesiTerpilih.jamMulai < "12:00"))
     val qrValid = when {
         kodeQr == null -> false
         jenisQr == "apel" -> titikApelQr != null || apelKodeOffline
@@ -475,6 +501,7 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
         jadwalId = null
         checkout = false
         checkoutLuar = false
+        lanjutStatus = "selesai"
         fotoBase64 = null
         liveness = null
         kameraSelfieTerbuka = false
@@ -501,6 +528,7 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
         kodeQr = null
         galatQr = null
         checkoutLuar = false
+        lanjutStatus = "selesai"
         vm.muatKonteksAbsensi()
         val k = vm.konteksAbsensi
         if (k == null) {
@@ -574,6 +602,7 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
         jenis = "masuk"
         piketJenis = null
         checkoutLuar = false
+        lanjutStatus = "selesai"
         if (nilai == "piket") {
             status = "piket"
             jadwalId = null
@@ -609,6 +638,7 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
         jenis = "masuk"
         jadwalId = null
         checkoutLuar = false
+        lanjutStatus = "selesai"
         if (nilai == "lepas_dinas") {
             status = "lepas_dinas"
             piketJenis = null
@@ -637,6 +667,7 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
         piketJenis = null
         jadwalId = null
         checkoutLuar = true
+        lanjutStatus = "selesai"
         lat = null
         lng = null
         akurasi = null
@@ -1229,6 +1260,44 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
                     )
                 }
 
+                if (pilihanLanjutPh) {
+                    Kartu {
+                        JudulBagian(
+                            "Lanjutan setelah Strong Point",
+                            "Pilih kegiatan setelah check-out strong point pagi"
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        OPSI_LANJUT_PH.forEach { opsi ->
+                            val terpilih = lanjutStatus == opsi.nilai
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (terpilih) Warna.NavySoft else Color.White,
+                                border = BorderStroke(
+                                    if (terpilih) 2.dp else 1.dp,
+                                    if (terpilih) Warna.Navy else Color(0xFFE2E8F0)
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 8.dp)
+                                    .clickable { lanjutStatus = opsi.nilai }
+                            ) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text(
+                                        opsi.label,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = Warna.Teks
+                                    )
+                                    Text(
+                                        opsi.keterangan,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Warna.TeksLembut
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Kartu {
                     JudulBagian(
                         "Selfie Wajib",
@@ -1333,7 +1402,12 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
                                 akurasi = akurasi,
                                 mock = mock,
                                 fotoBase64 = fotoBase64,
-                                offline = false
+                                offline = false,
+                                lanjutStatus = if (checkout && status == "ph") {
+                                    lanjutStatus.takeIf { it != "selesai" }
+                                } else {
+                                    null
+                                }
                             ) { sukses, info ->
                                 if (sukses) {
                                     vm.pesanSukses(info)

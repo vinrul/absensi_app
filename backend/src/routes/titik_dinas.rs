@@ -10,6 +10,7 @@ use crate::domain::enums::{AppRole, TitikDinasJenis};
 use crate::error::{AppError, AppResult};
 use crate::repo::titik_dinas::{self, TitikDinasRow};
 use crate::routes::personel::scope_for;
+use crate::service::akses;
 use crate::state::AppState;
 
 pub fn routes() -> Router<AppState> {
@@ -79,16 +80,13 @@ pub async fn list_titik(
     user: AuthUser,
     Query(query): Query<ListQuery>,
 ) -> AppResult<Json<Vec<TitikDinasDto>>> {
-    let mut scope = scope_for(&state, &user).await?;
-
-    if let Some(satker_id) = query.satker_id {
-        if !scope.contains(&satker_id) {
-            return Err(AppError::Forbidden(
-                "Anda tidak berhak melihat titik dinas satker tersebut".into(),
-            ));
-        }
-        scope = vec![satker_id];
-    }
+    let scope = akses::scope_filter(
+        &state.pool,
+        scope_for(&state, &user).await?,
+        query.satker_id,
+        "Anda tidak berhak melihat titik dinas satker tersebut",
+    )
+    .await?;
 
     let rows = titik_dinas::list(&state.pool, &scope).await?;
     Ok(Json(rows.into_iter().map(TitikDinasDto::from).collect()))

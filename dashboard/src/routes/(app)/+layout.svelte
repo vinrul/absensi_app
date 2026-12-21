@@ -93,6 +93,25 @@
 			]
 		},
 		{
+			label: 'Operasi',
+			icon: 'operasi',
+			basis: '/operasi',
+			items: [
+				{
+					href: '/operasi/daftar',
+					label: 'Daftar Operasi',
+					roles: ['admin_sistem', 'admin_polda', 'admin_polres']
+				},
+				{
+					href: '/operasi/titik',
+					label: 'Titik Operasi',
+					roles: ['admin_sistem', 'admin_polda', 'admin_polres']
+				},
+				{ href: '/operasi/rekap-harian', label: 'Rekap Harian Operasi', roles: dashboardRole },
+				{ href: '/operasi/rekap', label: 'Rekap Operasi', roles: dashboardRole }
+			]
+		},
+		{
 			label: 'Pengaturan',
 			icon: 'pengaturan',
 			items: [
@@ -185,6 +204,7 @@
 				'/libur',
 				'/absensi/titik-dinas',
 				'/absensi/titik-apel',
+				'/operasi',
 				'/admin'
 			];
 			if (jalur.startsWith('/absensi/rekap')) {
@@ -330,6 +350,7 @@
 				'/libur',
 				'/absensi/titik-dinas',
 				'/absensi/titik-apel',
+				'/operasi',
 				'/admin'
 			];
 			const bolehJalur =

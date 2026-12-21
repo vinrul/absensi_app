@@ -13,6 +13,7 @@ use crate::error::AppResult;
 use crate::repo::penilaian;
 use crate::repo::periode;
 use crate::repo::ph;
+use crate::service::akses;
 use crate::service::waktu::{awal_bulan, hari_ini_wita};
 use crate::state::AppState;
 
@@ -52,16 +53,13 @@ async fn siapkan(
     }
 
     let periode_row = periode::find_or_current(&state.pool, query.periode_id).await?;
-    let mut scope = crate::routes::personel::scope_for(state, user).await?;
-
-    if let Some(satker_id) = query.satker_id {
-        if !scope.contains(&satker_id) {
-            return Err(crate::error::AppError::Forbidden(
-                "Anda tidak berhak melihat dashboard satker tersebut".into(),
-            ));
-        }
-        scope = vec![satker_id];
-    }
+    let scope = akses::scope_filter(
+        &state.pool,
+        crate::routes::personel::scope_for(state, user).await?,
+        query.satker_id,
+        "Anda tidak berhak melihat dashboard satker tersebut",
+    )
+    .await?;
 
     Ok((periode_row.id, periode_row.nama, scope))
 }
@@ -101,15 +99,13 @@ pub async fn ringkasan_kehadiran(
         ));
     }
     let tanggal = query.tanggal.unwrap_or_else(hari_ini_wita);
-    let mut scope = crate::routes::personel::scope_for(&state, &user).await?;
-    if let Some(satker_id) = query.satker_id {
-        if !scope.contains(&satker_id) {
-            return Err(crate::error::AppError::Forbidden(
-                "Anda tidak berhak melihat dashboard satker tersebut".into(),
-            ));
-        }
-        scope = vec![satker_id];
-    }
+    let scope = akses::scope_filter(
+        &state.pool,
+        crate::routes::personel::scope_for(&state, &user).await?,
+        query.satker_id,
+        "Anda tidak berhak melihat dashboard satker tersebut",
+    )
+    .await?;
     ph::pastikan_jadwal_scope(&state.pool, &scope, tanggal, awal_bulan(hari_ini_wita())).await?;
 
     const TOTAL: &str = r#"
@@ -368,16 +364,13 @@ pub async fn tren(
         ));
     }
     let scope = {
-        let mut scope = crate::routes::personel::scope_for(&state, &user).await?;
-        if let Some(satker_id) = query.satker_id {
-            if !scope.contains(&satker_id) {
-                return Err(crate::error::AppError::Forbidden(
-                    "Anda tidak berhak melihat satker tersebut".into(),
-                ));
-            }
-            scope = vec![satker_id];
-        }
-        scope
+        akses::scope_filter(
+            &state.pool,
+            crate::routes::personel::scope_for(&state, &user).await?,
+            query.satker_id,
+            "Anda tidak berhak melihat satker tersebut",
+        )
+        .await?
     };
 
     const SQL: &str = r#"

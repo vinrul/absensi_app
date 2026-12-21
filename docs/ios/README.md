@@ -399,6 +399,9 @@ atau `CodingKeys` eksplisit.
 | GET | `/auth/me` | Profil pengguna |
 | PATCH | `/auth/profile` | `{nama?, pangkat?, jabatan?, phone?, email?}` |
 | POST | `/auth/foto` | multipart `file` (JPG/PNG, maks. 5 MB) |
+| GET | `/foto-wajah` | Daftar foto wajah milik sendiri (`id`, `foto_url`, `created_at`) |
+| POST | `/foto-wajah` | multipart `foto` (boleh banyak; JPG/PNG maks. 5 MB, 10/unggah, total 20) → daftar terbaru |
+| DELETE | `/foto-wajah/{foto_id}` | Hapus foto wajah milik sendiri (404 bila bukan milik sendiri) |
 | POST | `/auth/change-password` | `{old_password, new_password}`; server mencabut semua refresh token |
 | POST | `/auth/logout` | Mencabut refresh token |
 
@@ -717,6 +720,7 @@ Aturan aktif:
 - Daftar pangkat: salin dari `personel/src/lib/types.ts` (`PANGKAT_POLRI`,
   `PANGKAT_ASN`, `PANGKAT_PPPK`).
 - Unggah foto profil (`POST /auth/foto`) dan tampilkan.
+- Kelola foto wajah face match: `GET/POST /foto-wajah`, `DELETE /foto-wajah/{foto_id}`.
 - Ganti password (`POST /auth/change-password`); setelah sukses logout dan hapus antrean.
 - Logout; hapus token dan antrean.
 
@@ -727,6 +731,10 @@ Aturan aktif:
 - Foto profil dipilih lewat `PhotosPicker`, dinormalisasi maksimal 1024 px JPEG, lalu
   diunggah multipart. `AuthenticatedImage` mengambil `GET /auth/foto/{id}` dengan bearer
   token dan me-reload cache setelah unggahan.
+- Foto wajah (face match) memakai `PhotosPicker` multi-pilih (maks. 10) di kartu **Foto
+  Wajah**, menampilkan thumbnail + tombol hapus; gambar diambil lewat `Endpoint.berkas(path:)`
+  dengan bearer token dari `foto_url` server. Validasi klien: sisa kuota 20, JPG/PNG, 5 MB
+  per foto setelah dikompres `FotoProfil.proses`.
 - Ganti password dari Profil memakai sheet terpisah; sukses mencabut sesi dan mengosongkan
   kedua antrean lewat `AppSession`.
 - Profil dapat dibuka dari ikon orang di toolbar Beranda. Di dalamnya ada tautan ke

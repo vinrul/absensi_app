@@ -1,8 +1,16 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { api, ApiError, unggahFotoProfil } from '#lib/api/client';
+	import {
+		api,
+		apiBlobUrl,
+		ApiError,
+		daftarFotoWajah,
+		hapusFotoWajah,
+		unggahFotoProfil,
+		unggahFotoWajah
+	} from '#lib/api/client';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Pesan from '#lib/components/Pesan.svelte';
@@ -15,7 +23,10 @@
 		simpanPengguna,
 		session
 	} from '#lib/stores/session.svelte';
-	import { PANGKAT_ASN, PANGKAT_POLRI, PANGKAT_PPPK, PANGKAT_SEMUA, labelPangkat, type Pengguna } from '#lib/types';
+	import { PANGKAT_ASN, PANGKAT_POLRI, PANGKAT_PPPK, PANGKAT_SEMUA, labelPangkat, type FotoWajah, type Pengguna } from '#lib/types';
+
+	const MAKS_FOTO_WAJAH = 20;
+	const MAKS_UNGGAH_WAJAH = 10;
 
 	let versiAvatar = $state(0);
 	let memproses = $state(false);
@@ -23,6 +34,13 @@
 	let galat = $state<string | null>(null);
 	let infoFoto = $state<string | null>(null);
 	let galatFoto = $state<string | null>(null);
+
+	let fotoWajah = $state<FotoWajah[]>([]);
+	let urlFotoWajah = $state<Record<string, string>>({});
+	let memuatFotoWajah = $state(true);
+	let memprosesWajah = $state(false);
+	let infoWajah = $state<string | null>(null);
+	let galatWajah = $state<string | null>(null);
 
 	let bukaEdit = $state(false);
 	let bukaPassword = $state(false);
@@ -48,6 +66,95 @@
 			simpanPengguna(user);
 		} catch {
 			// Layout menangani sesi berakhir.
+		}
+	}
+
+	function lepasUrlFotoWajah() {
+		for (const url of Object.values(urlFotoWajah)) URL.revokeObjectURL(url);
+		urlFotoWajah = {};
+	}
+
+	async function muatFotoWajah() {
+		memuatFotoWajah = true;
+		try {
+			const daftar = await daftarFotoWajah();
+			fotoWajah = daftar;
+			const baru: Record<string, string> = {};
+			await Promise.all(
+				daftar.map(async (foto) => {
+					try {
+						baru[foto.id] = await apiBlobUrl(foto.foto_url);
+					} catch {
+						// Foto yang gagal dimuat ditampilkan sebagai placeholder.
+					}
+				})
+			);
+			lepasUrlFotoWajah();
+			urlFotoWajah = baru;
+		} catch (err) {
+			galatWajah = err instanceof ApiError ? err.message : 'Gagal memuat foto wajah.';
+		} finally {
+			memuatFotoWajah = false;
+		}
+	}
+
+	async function pilihFotoWajah(event: Event) {
+		const input = event.currentTarget as HTMLInputElement;
+		const files = Array.from(input.files ?? []);
+		if (files.length === 0) return;
+		galatWajah = null;
+		infoWajah = null;
+		const sisa = MAKS_FOTO_WAJAH - fotoWajah.length;
+		if (sisa <= 0) {
+			galatWajah = `Maksimal ${MAKS_FOTO_WAJAH} foto wajah per personel.`;
+			input.value = '';
+			return;
+		}
+		const batas = Math.min(MAKS_UNGGAH_WAJAH, sisa);
+		if (files.length > batas) {
+			galatWajah = `Pilih maksimal ${batas} foto per unggahan (sisa kuota ${sisa} dari ${MAKS_FOTO_WAJAH}).`;
+			input.value = '';
+			return;
+		}
+		for (const file of files) {
+			if (!['image/jpeg', 'image/png'].includes(file.type)) {
+				galatWajah = 'Foto wajah harus berformat JPG atau PNG.';
+				input.value = '';
+				return;
+			}
+			if (file.size > 5 * 1024 * 1024) {
+				galatWajah = 'Ukuran tiap foto wajah maksimal 5 MB.';
+				input.value = '';
+				return;
+			}
+		}
+		memprosesWajah = true;
+		try {
+			await unggahFotoWajah(files);
+			await muatFotoWajah();
+			infoWajah = `${files.length} foto wajah berhasil diunggah.`;
+		} catch (err) {
+			galatWajah = err instanceof ApiError ? err.message : 'Gagal mengunggah foto wajah.';
+		} finally {
+			memprosesWajah = false;
+			input.value = '';
+		}
+	}
+
+	async function hapusSatuFotoWajah(id: string) {
+		if (memprosesWajah) return;
+		if (!window.confirm('Hapus foto wajah ini?')) return;
+		memprosesWajah = true;
+		galatWajah = null;
+		infoWajah = null;
+		try {
+			await hapusFotoWajah(id);
+			await muatFotoWajah();
+			infoWajah = 'Foto wajah dihapus.';
+		} catch (err) {
+			galatWajah = err instanceof ApiError ? err.message : 'Gagal menghapus foto wajah.';
+		} finally {
+			memprosesWajah = false;
 		}
 	}
 
@@ -171,6 +278,11 @@
 	onMount(() => {
 		isiForm(session.user);
 		void muatProfil();
+		void muatFotoWajah();
+	});
+
+	onDestroy(() => {
+		lepasUrlFotoWajah();
 	});
 </script>
 
@@ -211,6 +323,87 @@
 
 		{#if infoFoto}<Pesan jenis="sukses" pesan={infoFoto} class="mt-2" />{/if}
 		{#if galatFoto}<Pesan jenis="galat" pesan={galatFoto} class="mt-2" />{/if}
+	</section>
+
+	<section class="kartu p-4">
+		<div class="flex items-start justify-between gap-2">
+			<div>
+				<p class="judul-bagian">Foto Wajah (Face Match)</p>
+				<p class="mt-1 text-[11px] leading-relaxed text-ink-500">
+					Unggah foto wajah yang jelas dan menghadap depan untuk pencocokan wajah di
+					aplikasi iOS. JPG/PNG maks. 5 MB per foto, maks. 10 per unggahan dan total 20.
+				</p>
+			</div>
+			<span class="chip shrink-0 bg-brand-50 text-brand-700">{fotoWajah.length}/{MAKS_FOTO_WAJAH}</span>
+		</div>
+
+		{#if infoWajah}<Pesan jenis="sukses" pesan={infoWajah} class="mt-2" />{/if}
+		{#if galatWajah}<Pesan jenis="galat" pesan={galatWajah} class="mt-2" />{/if}
+
+		{#if memuatFotoWajah}
+			<p class="mt-3 text-xs text-ink-500">Memuat foto wajah…</p>
+		{:else if fotoWajah.length === 0}
+			<p
+				class="mt-3 rounded-xl border border-dashed border-ink-200 p-3 text-center text-xs text-ink-500"
+			>
+				Belum ada foto wajah. Unggah minimal satu foto referensi.
+			</p>
+		{:else}
+			<div class="mt-3 grid grid-cols-3 gap-2">
+				{#each fotoWajah as foto (foto.id)}
+					<figure class="overflow-hidden rounded-xl ring-1 ring-ink-200">
+						{#if urlFotoWajah[foto.id]}
+							<img
+								src={urlFotoWajah[foto.id]}
+								alt="Foto wajah"
+								class="aspect-square w-full object-cover"
+							/>
+						{:else}
+							<div
+								class="flex aspect-square items-center justify-center bg-ink-50 text-[10px] text-ink-400"
+							>
+								Tidak dapat dimuat
+							</div>
+						{/if}
+						<figcaption class="flex items-center justify-between gap-1 bg-ink-50 px-2 py-1">
+							<span class="text-[10px] text-ink-500">
+								{new Date(foto.created_at).toLocaleDateString('id-ID', {
+									day: '2-digit',
+									month: 'short',
+									year: 'numeric'
+								})}
+							</span>
+							<button
+								type="button"
+								class="text-[10px] font-medium text-rose-600 disabled:opacity-50"
+								disabled={memprosesWajah}
+								onclick={() => hapusSatuFotoWajah(foto.id)}
+							>
+								Hapus
+							</button>
+						</figcaption>
+					</figure>
+				{/each}
+			</div>
+		{/if}
+
+		<label
+			class="btn btn-kedua mt-3 w-full cursor-pointer {memprosesWajah ||
+			fotoWajah.length >= MAKS_FOTO_WAJAH
+				? 'pointer-events-none opacity-50'
+				: ''}"
+		>
+			<Icon name="camera" size={16} />
+			{memprosesWajah ? 'Mengunggah…' : 'Unggah Foto Wajah'}
+			<input
+				type="file"
+				accept="image/jpeg,image/png"
+				multiple
+				class="sr-only"
+				disabled={memprosesWajah || fotoWajah.length >= MAKS_FOTO_WAJAH}
+				onchange={pilihFotoWajah}
+			/>
+		</label>
 	</section>
 
 	<section class="kartu p-4">

@@ -58,16 +58,13 @@ pub async fn list_output(
     user: AuthUser,
     Query(query): Query<ListQuery>,
 ) -> AppResult<Json<ListResponse<OutputRow>>> {
-    let mut scope = crate::routes::personel::scope_for(&state, &user).await?;
-
-    if let Some(satker_id) = query.satker_id {
-        if !scope.contains(&satker_id) {
-            return Err(AppError::Forbidden(
-                "Anda tidak berhak melihat output satker tersebut".into(),
-            ));
-        }
-        scope = vec![satker_id];
-    }
+    let scope = akses::scope_filter(
+        &state.pool,
+        crate::routes::personel::scope_for(&state, &user).await?,
+        query.satker_id,
+        "Anda tidak berhak melihat output satker tersebut",
+    )
+    .await?;
 
     let claims = user.claims();
     let personel_id = if claims.is_admin() || claims.is_atasan() || claims.is_pimpinan() {
@@ -101,16 +98,13 @@ pub async fn ekspor_output_pdf(
     user: AuthUser,
     Query(query): Query<ListQuery>,
 ) -> AppResult<Response> {
-    let mut scope = crate::routes::personel::scope_for(&state, &user).await?;
-
-    if let Some(satker_id) = query.satker_id {
-        if !scope.contains(&satker_id) {
-            return Err(AppError::Forbidden(
-                "Anda tidak berhak mengekspor output satker tersebut".into(),
-            ));
-        }
-        scope = vec![satker_id];
-    }
+    let scope = akses::scope_filter(
+        &state.pool,
+        crate::routes::personel::scope_for(&state, &user).await?,
+        query.satker_id,
+        "Anda tidak berhak mengekspor output satker tersebut",
+    )
+    .await?;
 
     let claims = user.claims();
     let personel_id = if claims.is_admin() || claims.is_atasan() || claims.is_pimpinan() {
@@ -318,7 +312,13 @@ pub async fn list_verifikasi_output(
         ));
     }
 
-    let scope = crate::routes::personel::scope_for(&state, &user).await?;
+    let scope = akses::scope_filter(
+        &state.pool,
+        crate::routes::personel::scope_for(&state, &user).await?,
+        query.satker_id,
+        "Anda tidak berhak melihat output satker tersebut",
+    )
+    .await?;
     let (page, per_page, offset) = pagination(query.page, query.per_page);
 
     let (rows, total) = output::list(

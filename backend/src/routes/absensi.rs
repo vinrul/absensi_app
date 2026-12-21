@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use uuid::Uuid;
 
 use crate::auth::extractor::AuthUser;
-use crate::domain::enums::{AbsensiJenis, PiketJenis, StatusKehadiran};
+use crate::domain::enums::{AbsensiJenis, KanalLogin, PiketJenis, StatusKehadiran};
 use crate::error::{AppError, AppResult};
 use crate::repo::absensi::{
     self, AbsensiHarianRow, AbsensiRow, ListFilter, ListHarianFilter, NewAbsensi,
@@ -25,6 +25,7 @@ use crate::repo::ph;
 use crate::repo::satker;
 use crate::repo::titik_dinas;
 use crate::repo::{ListResponse, pagination};
+use crate::service::akses;
 use crate::service::geofence;
 use crate::service::storage;
 use crate::service::waktu::{self, ke_wita};
@@ -70,6 +71,8 @@ pub struct AbsensiDto {
     pub jarak_m: Option<f64>,
     pub dalam_radius: bool,
     pub tugas_luar: bool,
+    /// Baris lanjutan setelah check-out strong point pagi.
+    pub lanjut_dari_ph: bool,
     pub is_offline: bool,
     pub is_mock_suspect: bool,
     pub perlu_verifikasi: bool,
@@ -79,6 +82,8 @@ pub struct AbsensiDto {
     pub verified_at: Option<DateTime<Utc>>,
     pub catatan_verifikator: Option<String>,
     pub foto_url: Option<String>,
+    /// Kanal klien saat absensi dicatat (web/android/personel_web/ios).
+    pub kanal: Option<String>,
 }
 
 impl From<AbsensiRow> for AbsensiDto {
@@ -101,6 +106,7 @@ impl From<AbsensiRow> for AbsensiDto {
             jarak_m: row.jarak_m,
             dalam_radius: row.dalam_radius,
             tugas_luar: row.tugas_luar,
+            lanjut_dari_ph: row.lanjut_dari_ph,
             is_offline: row.is_offline,
             is_mock_suspect: row.is_mock_suspect,
             perlu_verifikasi: row.perlu_verifikasi,
@@ -110,6 +116,7 @@ impl From<AbsensiRow> for AbsensiDto {
             verified_at: row.verified_at,
             catatan_verifikator: row.catatan_verifikator,
             foto_url: row.foto_path.map(|key| format!("/api/v1/files/{key}")),
+            kanal: row.kanal,
         }
     }
 }
@@ -700,6 +707,8 @@ pub async fn create_absensi(
         jarak_m: hasil.jarak_m,
         dalam_radius: hasil.dalam_radius,
         tugas_luar: checkout_luar,
+        lanjut_dari_ph: open.as_ref().is_some_and(|row| row.lanjut_dari_ph),
+        kanal: user.kanal().map(KanalLogin::as_str),
         is_mock_suspect: is_mock,
         is_offline: req.is_offline.unwrap_or(false),
         foto_path: foto_path.as_deref(),
@@ -972,6 +981,7 @@ pub struct AbsensiListDto {
     pub verified_at: Option<DateTime<Utc>>,
     pub catatan_verifikator: Option<String>,
     pub foto_url: Option<String>,
+    pub kanal: Option<String>,
 }
 
 pub async fn list_absensi(
@@ -979,16 +989,13 @@ pub async fn list_absensi(
     user: AuthUser,
     Query(query): Query<ListQuery>,
 ) -> AppResult<Json<ListResponse<AbsensiListDto>>> {
-    let mut scope = crate::routes::personel::scope_for(&state, &user).await?;
-
-    if let Some(satker_id) = query.satker_id {
-        if !scope.contains(&satker_id) {
-            return Err(AppError::Forbidden(
-                "Anda tidak berhak melihat absensi satker tersebut".into(),
-            ));
-        }
-        scope = vec![satker_id];
-    }
+    let scope = akses::scope_filter(
+        &state.pool,
+        crate::routes::personel::scope_for(&state, &user).await?,
+        query.satker_id,
+        "Anda tidak berhak melihat absensi satker tersebut",
+    )
+    .await?;
 
     let (page, per_page, offset) = pagination(query.page, query.per_page);
     let hanya_pengelola = user.is_admin_any() || user.is_pimpinan_any() || user.is_atasan();
@@ -1038,6 +1045,7 @@ pub async fn list_absensi(
             verified_at: row.verified_at,
             catatan_verifikator: row.catatan_verifikator,
             foto_url: row.foto_path.map(|key| format!("/api/v1/files/{key}")),
+            kanal: row.kanal,
         })
         .collect();
 
@@ -1078,6 +1086,11 @@ pub struct AbsensiHarianDto {
     pub alih_dari: Option<StatusKehadiran>,
     /// Check-out Dinas Kantor di luar kantor (tugas luar) dalam satu siklus.
     pub tugas_luar: bool,
+    /// Lanjutan setelah check-out strong point pagi (`dinas_kantor`/`dinas_luar`).
+    pub lanjut_status: Option<StatusKehadiran>,
+    /// Kanal klien saat check-in/check-out (web/android/personel_web/ios).
+    pub masuk_kanal: Option<String>,
+    pub pulang_kanal: Option<String>,
     pub is_offline: bool,
     pub is_mock_suspect: bool,
     pub luar_radius: bool,
@@ -1118,6 +1131,9 @@ impl From<AbsensiHarianRow> for AbsensiHarianDto {
             piket_jenis: row.piket_jenis,
             alih_dari: row.alih_dari,
             tugas_luar: row.tugas_luar,
+            lanjut_status: row.lanjut_status,
+            masuk_kanal: row.masuk_kanal,
+            pulang_kanal: row.pulang_kanal,
             is_offline: row.is_offline,
             is_mock_suspect: row.is_mock_suspect,
             luar_radius: row.luar_radius,
@@ -1147,16 +1163,13 @@ pub async fn list_harian(
     user: AuthUser,
     Query(query): Query<HarianQuery>,
 ) -> AppResult<Json<ListResponse<AbsensiHarianDto>>> {
-    let mut scope = crate::routes::personel::scope_for(&state, &user).await?;
-
-    if let Some(satker_id) = query.satker_id {
-        if !scope.contains(&satker_id) {
-            return Err(AppError::Forbidden(
-                "Anda tidak berhak melihat absensi satker tersebut".into(),
-            ));
-        }
-        scope = vec![satker_id];
-    }
+    let scope = akses::scope_filter(
+        &state.pool,
+        crate::routes::personel::scope_for(&state, &user).await?,
+        query.satker_id,
+        "Anda tidak berhak melihat absensi satker tersebut",
+    )
+    .await?;
 
     let (page, per_page, offset) = pagination(query.page, query.per_page);
     let hanya_pengelola = user.is_admin_any() || user.is_pimpinan_any() || user.is_atasan();
@@ -1203,6 +1216,8 @@ pub struct MatriksSesiStrongDto {
     pub pulang_jam: Option<String>,
     pub menit_telat: i64,
     pub menit_pulang_cepat: i64,
+    /// Pilihan lanjutan setelah check-out strong point pagi.
+    pub lanjut_status: Option<StatusKehadiran>,
     /// Check-in tercatat tanpa check-out pada tanggal yang sudah lewat.
     pub tc: bool,
     /// Sesi sudah lewat tanpa check-in sama sekali.
@@ -1219,6 +1234,11 @@ pub struct MatriksHariDto {
     pub alih_dari: Option<StatusKehadiran>,
     /// Check-out Dinas Kantor di luar kantor (tugas luar) dalam satu siklus.
     pub tugas_luar: bool,
+    /// Lanjutan setelah check-out strong point pagi (`dinas_kantor`/`dinas_luar`).
+    pub lanjut_status: Option<StatusKehadiran>,
+    /// Kanal klien saat check-in/check-out (web/android/personel_web/ios).
+    pub masuk_kanal: Option<String>,
+    pub pulang_kanal: Option<String>,
     pub masuk_jam: Option<String>,
     pub pulang_jam: Option<String>,
     pub menit_telat: i64,
@@ -1263,6 +1283,9 @@ impl MatriksHariDto {
             piket_jenis: None,
             alih_dari: None,
             tugas_luar: false,
+            lanjut_status: None,
+            masuk_kanal: None,
+            pulang_kanal: None,
             masuk_jam: None,
             pulang_jam: None,
             menit_telat: 0,
@@ -1333,15 +1356,13 @@ pub async fn matriks_absensi(
     let (dari, sampai) = tentukan_rentang(query.dari, query.sampai)?;
     validasi_rentang_matriks(dari, sampai)?;
 
-    let mut scope = crate::routes::personel::scope_for(&state, &user).await?;
-    if let Some(satker_id) = query.satker_id {
-        if !scope.contains(&satker_id) {
-            return Err(AppError::Forbidden(
-                "Anda tidak berhak melihat absensi satker tersebut".into(),
-            ));
-        }
-        scope = vec![satker_id];
-    }
+    let scope = akses::scope_filter(
+        &state.pool,
+        crate::routes::personel::scope_for(&state, &user).await?,
+        query.satker_id,
+        "Anda tidak berhak melihat absensi satker tersebut",
+    )
+    .await?;
 
     let data = muat_data_matriks(&state, scope, dari, sampai, query.personel_id).await?;
     let jumlah_hari = (sampai - dari).num_days() + 1;
@@ -1444,6 +1465,9 @@ async fn muat_data_matriks(
             piket_jenis: row.piket_jenis,
             alih_dari: row.alih_dari,
             tugas_luar: row.tugas_luar,
+            lanjut_status: row.lanjut_status,
+            masuk_kanal: row.masuk_kanal,
+            pulang_kanal: row.pulang_kanal,
             masuk_jam: row.masuk_jam.map(|jam| jam.format("%H:%M").to_string()),
             pulang_jam: row.pulang_jam.map(|jam| jam.format("%H:%M").to_string()),
             menit_telat: row.menit_telat,
@@ -1494,6 +1518,7 @@ async fn muat_data_matriks(
             pulang_jam: row.pulang_jam.map(|jam| jam.format("%H:%M").to_string()),
             menit_telat: row.menit_telat,
             menit_pulang_cepat: row.menit_pulang_cepat,
+            lanjut_status: row.lanjut_status,
             tc: sesi_tc,
             tidak_absen: sesi_ta,
         };
@@ -1643,6 +1668,13 @@ async fn muat_data_matriks(
 }
 
 fn status_matriks_pdf(hari: &MatriksHariDto) -> Option<(&'static str, &'static str)> {
+    if let Some(lanjut) = hari.lanjut_status {
+        match lanjut {
+            StatusKehadiran::DinasKantor => return Some(("PH→DK", "s-hadir")),
+            StatusKehadiran::DinasLuar => return Some(("PH→DL", "s-luar")),
+            _ => {}
+        }
+    }
     let status = hari.status.or(hari.status_masuk).or(hari.status_pulang);
     // Hari yang beralih Dinas Kantor -> Dinas Luar di tengah hari.
     if hari.alih_dari == Some(StatusKehadiran::DinasKantor)
@@ -1720,7 +1752,7 @@ fn jam_matriks_pdf(hari: &MatriksHariDto) -> String {
     }
 }
 
-const LEGENDA_MATRIKS_PDF: &str = r#"<div class="legenda"><b>DK</b> Dinas Kantor · <b>DK-Apel</b> Dinas Kantor via Apel · <b>TL</b> tugas luar (check-out di luar kantor) · <b>DK→DL</b> Dinas Kantor lalu Dinas Luar (data lama) · <b>DL</b> Dinas Luar · <b>PH</b> Strong Point · <b>LD</b> Lepas dinas · <b>Piket 8j/12j/24j</b> Piket berdurasi · <b>Piket Bebas</b> · <b>Ops</b> Operasi/Pam · <b>Pend</b> Pendidikan · <b>Cuti</b> · <b>Izin</b> · <b>Sakit</b> · <b>TK</b> Tanpa Keterangan · <b>TA</b> tidak absen · <b>TC</b> check-in tanpa check-out · <b>TM</b> check-out tanpa check-in · <b>T</b> telat · <b>PC</b> pulang cepat</div>"#;
+const LEGENDA_MATRIKS_PDF: &str = r#"<div class="legenda"><b>DK</b> Dinas Kantor · <b>DK-Apel</b> Dinas Kantor via Apel · <b>TL</b> tugas luar (check-out di luar kantor) · <b>PH→DK</b>/<b>PH→DL</b> lanjutan setelah strong point pagi · <b>DK→DL</b> Dinas Kantor lalu Dinas Luar (data lama) · <b>DL</b> Dinas Luar · <b>PH</b> Strong Point · <b>LD</b> Lepas dinas · <b>Piket 8j/12j/24j</b> Piket berdurasi · <b>Piket Bebas</b> · <b>Ops</b> Operasi/Pam · <b>Pend</b> Pendidikan · <b>Cuti</b> · <b>Izin</b> · <b>Sakit</b> · <b>TK</b> Tanpa Keterangan · <b>TA</b> tidak absen · <b>TC</b> check-in tanpa check-out · <b>TM</b> check-out tanpa check-in · <b>T</b> telat · <b>PC</b> pulang cepat</div>"#;
 
 const CSS_MATRIKS_PDF: &str = r#"
 @page { size: A4 landscape; margin: 8mm 8mm 10mm; }
@@ -2157,14 +2189,13 @@ async fn rentang_dan_scope(
     pesan_satker: &str,
 ) -> AppResult<(NaiveDate, NaiveDate, Vec<Uuid>)> {
     let (dari, sampai) = tentukan_rentang(dari, sampai)?;
-    let mut scope = crate::routes::personel::scope_for(state, user).await?;
-
-    if let Some(satker_id) = satker_id {
-        if !scope.contains(&satker_id) {
-            return Err(AppError::Forbidden(pesan_satker.into()));
-        }
-        scope = vec![satker_id];
-    }
+    let scope = akses::scope_filter(
+        &state.pool,
+        crate::routes::personel::scope_for(state, user).await?,
+        satker_id,
+        pesan_satker,
+    )
+    .await?;
 
     Ok((dari, sampai, scope))
 }
@@ -2247,6 +2278,13 @@ fn label_status_kehadiran(status: StatusKehadiran) -> &'static str {
 }
 
 fn label_status_harian(row: &AbsensiHarianRow) -> &'static str {
+    if let Some(lanjut) = row.lanjut_status {
+        return match lanjut {
+            StatusKehadiran::DinasKantor => "PH→DK",
+            StatusKehadiran::DinasLuar => "PH→DL",
+            _ => "-",
+        };
+    }
     match (row.status_masuk, row.status_pulang) {
         (Some(StatusKehadiran::Piket), _) | (_, Some(StatusKehadiran::Piket)) => row
             .piket_jenis
@@ -2988,6 +3026,21 @@ mod tests {
     }
 
     #[test]
+    fn status_pdf_lanjut_setelah_strong_point_pagi() {
+        let mut lanjut_dk = hari_dengan(Some("07:05"), Some("16:05"), StatusKehadiran::DinasKantor);
+        lanjut_dk.lanjut_status = Some(StatusKehadiran::DinasKantor);
+        assert_eq!(status_matriks_pdf(&lanjut_dk), Some(("PH→DK", "s-hadir")));
+
+        let mut lanjut_dl = hari_dengan(Some("07:05"), Some("17:00"), StatusKehadiran::DinasLuar);
+        lanjut_dl.lanjut_status = Some(StatusKehadiran::DinasLuar);
+        assert_eq!(status_matriks_pdf(&lanjut_dl), Some(("PH→DL", "s-luar")));
+
+        let mut selesai = hari_dengan(Some("07:05"), Some("09:00"), StatusKehadiran::Ph);
+        selesai.ph_absen = true;
+        assert_eq!(status_matriks_pdf(&selesai), Some(("PH", "s-hadir")));
+    }
+
+    #[test]
     fn matriks_menandai_ta_tc_tm_di_pdf() {
         let tanggal = vec![
             NaiveDate::from_ymd_opt(2026, 11, 2).unwrap(),
@@ -3051,6 +3104,7 @@ mod tests {
                 pulang_jam: None,
                 menit_telat: 5,
                 menit_pulang_cepat: 0,
+                lanjut_status: None,
                 tc: true,
                 tidak_absen: false,
             },
@@ -3064,6 +3118,7 @@ mod tests {
                 pulang_jam: Some("18:10".into()),
                 menit_telat: 5,
                 menit_pulang_cepat: 0,
+                lanjut_status: None,
                 tc: false,
                 tidak_absen: false,
             },
@@ -3112,6 +3167,7 @@ mod tests {
             pulang_jam: None,
             menit_telat: 0,
             menit_pulang_cepat: 0,
+            lanjut_status: None,
             tc: false,
             tidak_absen: true,
         }];

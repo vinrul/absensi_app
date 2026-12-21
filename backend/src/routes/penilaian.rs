@@ -40,15 +40,13 @@ pub async fn list_penilaian(
 ) -> AppResult<Json<ListResponse<PenilaianRow>>> {
     let periode_row = periode::find_or_current(&state.pool, query.periode_id).await?;
 
-    let mut scope = crate::routes::personel::scope_for(&state, &user).await?;
-    if let Some(satker_id) = query.satker_id {
-        if !scope.contains(&satker_id) {
-            return Err(AppError::Forbidden(
-                "Anda tidak berhak melihat penilaian satker tersebut".into(),
-            ));
-        }
-        scope = vec![satker_id];
-    }
+    let scope = akses::scope_filter(
+        &state.pool,
+        crate::routes::personel::scope_for(&state, &user).await?,
+        query.satker_id,
+        "Anda tidak berhak melihat penilaian satker tersebut",
+    )
+    .await?;
 
     let (page, per_page, offset) = pagination(query.page, query.per_page);
     let claims = user.claims();

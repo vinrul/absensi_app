@@ -46,6 +46,12 @@ export interface ListResponse<T> {
 	meta: Meta;
 }
 
+export interface FotoWajah {
+	id: string;
+	foto_url: string;
+	created_at: string;
+}
+
 // --------------------------------------------------------------------- absensi
 
 export type JenisAbsen = 'masuk' | 'pulang';
@@ -78,6 +84,8 @@ export interface Absensi {
 	piket_jenis?: PiketJenis | null;
 	/** Check-out Dinas Kantor di luar kantor (tugas luar). */
 	tugas_luar?: boolean;
+	/** Baris lanjutan setelah check-out strong point pagi. */
+	lanjut_dari_ph?: boolean;
 	jam: string;
 	jarak_m: number | null;
 	dalam_radius: boolean;
@@ -221,6 +229,7 @@ export interface AbsensiPh {
 	catatan_verifikator: string | null;
 	menit_telat: number;
 	menit_pulang_cepat: number;
+	lanjut_status?: StatusKehadiran | null;
 }
 
 export interface AbsensiPhRequest {
@@ -234,6 +243,7 @@ export interface AbsensiPhRequest {
 	is_mock_suspect: boolean;
 	is_offline: boolean;
 	foto_base64: string | null;
+	lanjut_status?: 'dinas_kantor' | 'dinas_luar' | null;
 }
 
 export interface AbsensiPhAntrean extends AbsensiPhRequest {

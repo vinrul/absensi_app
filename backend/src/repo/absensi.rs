@@ -26,6 +26,10 @@ pub struct AbsensiRow {
     pub jarak_m: Option<f64>,
     pub dalam_radius: bool,
     pub tugas_luar: bool,
+    /// Baris lanjutan setelah check-out strong point pagi.
+    pub lanjut_dari_ph: bool,
+    /// Kanal klien saat absensi dicatat (web/android/personel_web/ios).
+    pub kanal: Option<String>,
     pub is_mock_suspect: bool,
     pub is_offline: bool,
     pub foto_path: Option<String>,
@@ -62,6 +66,8 @@ pub struct AbsensiListItem {
     pub verified_at: Option<DateTime<Utc>>,
     pub catatan_verifikator: Option<String>,
     pub foto_path: Option<String>,
+    /// Kanal klien saat absensi dicatat.
+    pub kanal: Option<String>,
 }
 
 pub struct NewAbsensi<'a> {
@@ -84,6 +90,8 @@ pub struct NewAbsensi<'a> {
     pub jarak_m: Option<f64>,
     pub dalam_radius: bool,
     pub tugas_luar: bool,
+    pub lanjut_dari_ph: bool,
+    pub kanal: Option<&'a str>,
     pub is_mock_suspect: bool,
     pub is_offline: bool,
     pub foto_path: Option<&'a str>,
@@ -124,6 +132,8 @@ pub async fn insert(pool: &PgPool, data: &NewAbsensi<'_>) -> AppResult<u16> {
         .bind(data.liveness_challenge)
         .bind(data.liveness_skor)
         .bind(data.tugas_luar)
+        .bind(data.lanjut_dari_ph)
+        .bind(data.kanal)
         .execute(pool)
         .await?;
 
@@ -136,14 +146,14 @@ const ABSENSI_INSERT_SQL: &str = r#"
         status_kehadiran, piket_jenis, captured_at, jam, latitude, longitude, akurasi_m,
         jarak_m, dalam_radius, is_mock_suspect, is_offline, foto_path, device_id,
         perlu_verifikasi, titik_apel_id, liveness_passed, liveness_challenge, liveness_skor,
-        tugas_luar
+        tugas_luar, lanjut_dari_ph, kanal
     )
     VALUES (
         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
         $11, $12, $13::float8::numeric, $14::float8::numeric,
         $15::float8::numeric, $16::float8::numeric, $17,
         $18, $19, $20, $21, $22, $23, $24, $25, $26::float8::numeric,
-        $27
+        $27, $28, $29
     )
     ON CONFLICT (client_uuid) DO NOTHING
 "#;
@@ -159,7 +169,7 @@ pub async fn find_by_client_uuid(
                longitude::float8 AS longitude,
                akurasi_m::float8 AS akurasi_m,
                jarak_m::float8   AS jarak_m,
-               dalam_radius, tugas_luar, is_mock_suspect, is_offline, foto_path,
+               dalam_radius, tugas_luar, lanjut_dari_ph, kanal, is_mock_suspect, is_offline, foto_path,
                perlu_verifikasi, liveness_passed, liveness_challenge,
                liveness_skor::float8 AS liveness_skor,
                verified_at, catatan_verifikator
@@ -180,7 +190,7 @@ pub async fn find(pool: &PgPool, id: Uuid) -> AppResult<Option<AbsensiRow>> {
                a.longitude::float8 AS longitude,
                a.akurasi_m::float8 AS akurasi_m,
                a.jarak_m::float8   AS jarak_m,
-               a.dalam_radius, a.tugas_luar, a.is_mock_suspect, a.is_offline, a.foto_path,
+               a.dalam_radius, a.tugas_luar, a.lanjut_dari_ph, a.kanal, a.is_mock_suspect, a.is_offline, a.foto_path,
                a.perlu_verifikasi, a.liveness_passed, a.liveness_challenge,
                a.liveness_skor::float8 AS liveness_skor,
                a.verified_at, a.catatan_verifikator
@@ -220,6 +230,7 @@ pub struct AbsensiTerbukaRow {
     pub piket_jenis: Option<PiketJenis>,
     pub captured_at: DateTime<Utc>,
     pub jam: NaiveTime,
+    pub lanjut_dari_ph: bool,
 }
 
 pub async fn catatan_terbuka(
@@ -229,7 +240,8 @@ pub async fn catatan_terbuka(
 ) -> AppResult<Option<AbsensiTerbukaRow>> {
     const SQL: &str = r#"
         SELECT m.id, coalesce(m.grup_id, m.id) AS grup_id, m.tanggal,
-               m.status_kehadiran, m.piket_jenis, m.captured_at, m.jam
+               m.status_kehadiran, m.piket_jenis, m.captured_at, m.jam,
+               m.lanjut_dari_ph
           FROM absensi m
          WHERE m.personel_id = $1
            AND m.tanggal >= $2
@@ -320,7 +332,7 @@ pub async fn list_personel(
                a.longitude::float8 AS longitude,
                a.akurasi_m::float8 AS akurasi_m,
                a.jarak_m::float8   AS jarak_m,
-               a.dalam_radius, a.tugas_luar, a.is_mock_suspect, a.is_offline, a.foto_path,
+               a.dalam_radius, a.tugas_luar, a.lanjut_dari_ph, a.kanal, a.is_mock_suspect, a.is_offline, a.foto_path,
                a.perlu_verifikasi, a.liveness_passed, a.liveness_challenge,
                a.liveness_skor::float8 AS liveness_skor,
                a.verified_at, a.catatan_verifikator
@@ -344,7 +356,7 @@ const LIST_SELECT: &str = r#"
            a.tanggal, a.jenis, a.status_kehadiran, a.piket_jenis, a.jam,
            a.jarak_m::float8 AS jarak_m, a.dalam_radius, a.is_offline,
            a.is_mock_suspect, a.perlu_verifikasi, a.verified_at,
-           a.catatan_verifikator, a.foto_path,
+           a.catatan_verifikator, a.foto_path, a.kanal,
            a.liveness_passed, a.liveness_challenge,
            a.liveness_skor::float8 AS liveness_skor
       FROM absensi a
@@ -433,6 +445,11 @@ pub struct AbsensiHarianRow {
     pub alih_dari: Option<StatusKehadiran>,
     /// Check-out Dinas Kantor di luar kantor (tugas luar) dalam satu siklus.
     pub tugas_luar: bool,
+    /// Lanjutan setelah check-out strong point pagi (`dinas_kantor`/`dinas_luar`).
+    pub lanjut_status: Option<StatusKehadiran>,
+    /// Kanal klien saat check-in dan check-out (audit dashboard).
+    pub masuk_kanal: Option<String>,
+    pub pulang_kanal: Option<String>,
     pub is_offline: bool,
     pub is_mock_suspect: bool,
     pub luar_radius: bool,
@@ -481,7 +498,9 @@ const HARIAN_SELECT: &str = r#"
            p.nrp AS personel_nrp,
            p.pangkat AS personel_pangkat,
            p.unit,
-           CASE WHEN bool_or(phd.tanggal IS NOT NULL)
+           CASE WHEN bool_or(phd.tanggal IS NOT NULL) AND bool_or(a.lanjut_dari_ph)
+                THEN min(a.jam) FILTER (WHERE a.jenis = 'masuk')
+                WHEN bool_or(phd.tanggal IS NOT NULL)
                 THEN max(a.jam) FILTER (
                     WHERE a.jenis = 'masuk' AND a.status_kehadiran = 'ph'
                 )
@@ -491,7 +510,9 @@ const HARIAN_SELECT: &str = r#"
                 )
                 ELSE max(a.jam) FILTER (WHERE a.jenis = 'masuk')
            END AS masuk_jam,
-           CASE WHEN bool_or(phd.tanggal IS NOT NULL)
+           CASE WHEN bool_or(phd.tanggal IS NOT NULL) AND bool_or(a.lanjut_dari_ph)
+                THEN max(a.jam) FILTER (WHERE a.jenis = 'pulang')
+                WHEN bool_or(phd.tanggal IS NOT NULL)
                 THEN max(a.jam) FILTER (
                     WHERE a.jenis = 'pulang' AND a.status_kehadiran = 'ph'
                 )
@@ -521,7 +542,9 @@ const HARIAN_SELECT: &str = r#"
                 )
                 ELSE max(a.longitude::float8) FILTER (WHERE a.jenis = 'masuk')
            END AS masuk_longitude,
-           CASE WHEN bool_or(phd.tanggal IS NOT NULL)
+           CASE WHEN bool_or(phd.tanggal IS NOT NULL) AND bool_or(a.lanjut_dari_ph)
+                THEN max(a.latitude::float8) FILTER (WHERE a.jenis = 'pulang')
+                WHEN bool_or(phd.tanggal IS NOT NULL)
                 THEN max(a.latitude::float8) FILTER (
                     WHERE a.jenis = 'pulang' AND a.status_kehadiran = 'ph'
                 )
@@ -531,7 +554,9 @@ const HARIAN_SELECT: &str = r#"
                 )
                 ELSE max(a.latitude::float8) FILTER (WHERE a.jenis = 'pulang')
            END AS pulang_latitude,
-           CASE WHEN bool_or(phd.tanggal IS NOT NULL)
+           CASE WHEN bool_or(phd.tanggal IS NOT NULL) AND bool_or(a.lanjut_dari_ph)
+                THEN max(a.longitude::float8) FILTER (WHERE a.jenis = 'pulang')
+                WHEN bool_or(phd.tanggal IS NOT NULL)
                 THEN max(a.longitude::float8) FILTER (
                     WHERE a.jenis = 'pulang' AND a.status_kehadiran = 'ph'
                 )
@@ -555,6 +580,15 @@ const HARIAN_SELECT: &str = r#"
                 THEN 'dinas_kantor'::status_kehadiran
                 ELSE NULL
            END AS alih_dari,
+           (array_agg(a.status_kehadiran ORDER BY a.captured_at) FILTER (
+               WHERE a.lanjut_dari_ph AND a.jenis = 'masuk'
+           ))[1] AS lanjut_status,
+           (array_agg(a.kanal ORDER BY a.captured_at DESC) FILTER (
+               WHERE a.jenis = 'masuk' AND a.kanal IS NOT NULL
+           ))[1] AS masuk_kanal,
+           (array_agg(a.kanal ORDER BY a.captured_at DESC) FILTER (
+               WHERE a.jenis = 'pulang' AND a.kanal IS NOT NULL
+           ))[1] AS pulang_kanal,
            bool_or(a.tugas_luar) AS tugas_luar,
            bool_or(a.is_offline) AS is_offline,
            bool_or(a.is_mock_suspect) AS is_mock_suspect,
@@ -594,6 +628,18 @@ const HARIAN_SELECT: &str = r#"
                         AND a.status_kehadiran = 'dinas_kantor'
                         AND NOT (coalesce(al.ada_dk, false) AND coalesce(al.ada_dl, false))
                         AND a.jam < s.jam_pulang
+                        AND NOT (
+                            a.lanjut_dari_ph
+                            AND EXISTS (
+                                SELECT 1
+                                  FROM absensi_ph apx
+                                  JOIN jadwal_ph jx ON jx.id = apx.jadwal_ph_id
+                                 WHERE apx.personel_id = a.personel_id
+                                   AND jx.tanggal = a.tanggal
+                                   AND apx.jenis = 'masuk'
+                                   AND apx.captured_at >= a.captured_at
+                            )
+                        )
                        THEN floor(extract(epoch FROM (s.jam_pulang - a.jam)) / 60)::bigint
                    WHEN a.jenis = 'pulang'
                         AND a.status_kehadiran = 'ph'

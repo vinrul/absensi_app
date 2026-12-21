@@ -37,6 +37,11 @@
 	let ikonUrl = new Map<string, string>();
 	let tokenIkon = 0;
 	const penanda = new Map<number, Marker>();
+	const satkerMap = $derived(new Map(satker.map((row) => [row.id, row.nama])));
+
+	function namaSatker(satkerId: string) {
+		return satkerMap.get(satkerId) ?? '-';
+	}
 
 	const titikUnik = $derived.by(() => {
 		const petaTitik = new Map<
@@ -108,7 +113,8 @@
 		const bagian = [
 			`<strong>${esc(row.nama)}</strong>`,
 			`${esc(row.pangkat)} · ${esc(row.nrp)}`,
-			esc(row.unit ?? '-'),
+			`Satker: <b>${esc(namaSatker(row.satker_id))}</b>`,
+			...(row.unit ? [`Unit: ${esc(row.unit)}`] : []),
 			`Sesi: <b>${labelSesi(row.sesi)} ${esc(row.jam_mulai)}–${esc(row.jam_selesai)}</b>`,
 			`Strong point: ${esc(row.strong_point_nama)}`,
 			`Check-in: <b>${esc(row.masuk_jam ?? '-')}</b> · Check-out: <b>${esc(row.pulang_jam ?? '-')}</b>`

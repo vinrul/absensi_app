@@ -10,6 +10,7 @@ use uuid::Uuid;
 use crate::auth::extractor::AuthUser;
 use crate::error::{AppError, AppResult};
 use crate::repo::{penilaian, periode, satker};
+use crate::service::akses;
 use crate::state::AppState;
 
 pub fn routes() -> Router<AppState> {
@@ -37,15 +38,13 @@ pub async fn laporan_penilaian(
 
     let periode_row = periode::find_or_current(&state.pool, query.periode_id).await?;
 
-    let mut scope = crate::routes::personel::scope_for(&state, &user).await?;
-    if let Some(satker_id) = query.satker_id {
-        if !scope.contains(&satker_id) {
-            return Err(AppError::Forbidden(
-                "Anda tidak berhak melihat laporan satker tersebut".into(),
-            ));
-        }
-        scope = vec![satker_id];
-    }
+    let scope = akses::scope_filter(
+        &state.pool,
+        crate::routes::personel::scope_for(&state, &user).await?,
+        query.satker_id,
+        "Anda tidak berhak melihat laporan satker tersebut",
+    )
+    .await?;
 
     let (rows, _) = penilaian::list(
         &state.pool,

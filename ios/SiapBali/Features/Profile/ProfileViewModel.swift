@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import UIKit
 
 enum PangkatSemua {
     static let polri = [
@@ -33,6 +34,12 @@ enum PangkatSemua {
     }
 }
 
+struct FotoWajahTampil: Identifiable, Sendable {
+    let id: String
+    let createdAt: String
+    let gambar: UIImage?
+}
+
 @MainActor
 final class ProfileViewModel: ObservableObject {
     private let auth: AuthRepository
@@ -43,6 +50,9 @@ final class ProfileViewModel: ObservableObject {
     @Published private(set) var menyimpan = false
     @Published private(set) var mengunggah = false
     @Published private(set) var fotoVersi = UUID().uuidString
+    @Published private(set) var fotoWajah: [FotoWajahTampil] = []
+    @Published private(set) var memuatFotoWajah = false
+    @Published private(set) var memprosesWajah = false
     @Published var galat: String?
     @Published var info: String?
 
@@ -93,6 +103,7 @@ final class ProfileViewModel: ObservableObject {
         } catch {
             info = "Menampilkan data tersimpan. Profil server belum dapat diperbarui."
         }
+        await muatFotoWajah()
     }
 
     func simpan() async {
@@ -142,6 +153,76 @@ final class ProfileViewModel: ObservableObject {
             terapkan(terbaru)
             fotoVersi = UUID().uuidString
             info = "Foto profil berhasil diperbarui."
+        } catch {
+            galat = pesan(error)
+        }
+    }
+
+    func muatFotoWajah() async {
+        memuatFotoWajah = true
+        defer { memuatFotoWajah = false }
+        do {
+            let daftar = try await auth.daftarFotoWajah()
+            var hasil: [FotoWajahTampil] = []
+            for item in daftar {
+                let data = try? await auth.fotoWajahData(fotoUrl: item.fotoUrl)
+                hasil.append(
+                    FotoWajahTampil(
+                        id: item.id,
+                        createdAt: item.createdAt,
+                        gambar: data.flatMap { UIImage(data: $0) }
+                    )
+                )
+            }
+            fotoWajah = hasil
+        } catch {
+            // Pertahankan daftar terakhir bila jaringan gagal.
+        }
+    }
+
+    func unggahFotoWajah(_ daftar: [Data]) async {
+        guard !daftar.isEmpty else { return }
+        galat = nil
+        info = nil
+        if daftar.count > 10 {
+            galat = "Maksimal 10 foto per unggahan."
+            return
+        }
+        if fotoWajah.count + daftar.count > 20 {
+            galat = "Maksimal 20 foto wajah per personel."
+            return
+        }
+        memprosesWajah = true
+        defer { memprosesWajah = false }
+        do {
+            var berkas: [BerkasFotoWajah] = []
+            for (indeks, mentah) in daftar.enumerated() {
+                let jpeg = try FotoProfil.proses(mentah)
+                berkas.append(
+                    BerkasFotoWajah(
+                        data: jpeg,
+                        nama: "foto-wajah-\(indeks + 1).jpg",
+                        mime: "image/jpeg"
+                    )
+                )
+            }
+            _ = try await auth.unggahFotoWajah(berkas)
+            await muatFotoWajah()
+            info = "\(daftar.count) foto wajah berhasil diunggah."
+        } catch {
+            galat = pesan(error)
+        }
+    }
+
+    func hapusFotoWajah(_ id: String) async {
+        galat = nil
+        info = nil
+        memprosesWajah = true
+        defer { memprosesWajah = false }
+        do {
+            try await auth.hapusFotoWajah(id: id)
+            await muatFotoWajah()
+            info = "Foto wajah dihapus."
         } catch {
             galat = pesan(error)
         }

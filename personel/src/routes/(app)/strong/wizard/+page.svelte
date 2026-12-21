@@ -29,6 +29,7 @@
 
 	let langkah = $state(1);
 	let jenis = $state<'masuk' | 'pulang'>('masuk');
+	let lanjutStatus = $state<'selesai' | 'dinas_kantor' | 'dinas_luar'>('selesai');
 	let clientUuid = $state('');
 	let capturedAt = $state('');
 	let offline = $state(false);
@@ -46,6 +47,25 @@
 	let namaFoto = $state<string | null>(null);
 	let lewatiFoto = $state(false);
 
+	const pilihanLanjut = [
+		{
+			nilai: 'selesai' as const,
+			label: 'Selesai',
+			keterangan: 'Tidak melanjutkan dinas setelah strong point.'
+		},
+		{
+			nilai: 'dinas_kantor' as const,
+			label: 'Lanjut Dinas Kantor',
+			keterangan: 'Tanpa check-in lagi; check-out di kantor di akhir hari.'
+		},
+		{
+			nilai: 'dinas_luar' as const,
+			label: 'Lanjut Dinas Luar',
+			keterangan:
+				'Check-out strong point menjadi awal Dinas Luar; check-out di akhir tugas.'
+		}
+	];
+
 	const hariIni = $derived(tanggalHariIni());
 	const daftarHariIni = $derived(jadwal.filter((item) => item.tanggal === hariIni));
 	const jadwalHariIni = $derived(
@@ -61,6 +81,12 @@
 			: '-'
 	);
 	const totalLangkah = $derived(jenis === 'pulang' ? 2 : 3);
+	const sesiPagi = $derived(
+		!!jadwalHariIni &&
+			(jadwalHariIni.sesi === 'pagi' ||
+				(jadwalHariIni.sesi === null && jadwalHariIni.jam_mulai < '12:00'))
+	);
+	const bisaLanjut = $derived(jenis === 'pulang' && sesiPagi);
 	const nomorLangkah = $derived(jenis === 'pulang' && langkah === 3 ? 2 : langkah);
 	const judul = $derived(
 		nomorLangkah === 1
@@ -124,6 +150,7 @@
 		gagalKirim = false;
 		jenis = jenisDipilih;
 		offline = modeOffline;
+		lanjutStatus = 'selesai';
 		clientUuid = crypto.randomUUID();
 		capturedAt = new Date().toISOString();
 		fotoBase64 = null;
@@ -166,7 +193,9 @@
 			akurasi_m: posisi?.akurasi ?? null,
 			is_mock_suspect: false,
 			is_offline: offline,
-			foto_base64: jenis === 'masuk' ? fotoBase64 : null
+			foto_base64: jenis === 'masuk' ? fotoBase64 : null,
+			lanjut_status:
+				jenis === 'pulang' && bisaLanjut && lanjutStatus !== 'selesai' ? lanjutStatus : null
 		};
 	}
 
@@ -197,8 +226,14 @@
 				body: { ...permintaan, is_offline: false }
 			});
 			const jarak = hasil.jarak_m !== null ? ` (${Math.round(hasil.jarak_m)} m dari strong point)` : '';
+			const pesanLanjut =
+				jenis === 'pulang' && lanjutStatus === 'dinas_kantor'
+					? ' Lanjut Dinas Kantor: silakan check-out di kantor di akhir hari.'
+					: jenis === 'pulang' && lanjutStatus === 'dinas_luar'
+						? ' Lanjut Dinas Luar: silakan check-out Dinas Luar di akhir tugas.'
+						: '';
 			await goto(
-				`/strong?pesan=${encodeURIComponent(`Strong point ${jenis} tercatat pukul ${hasil.jam}${jarak}.`)}`,
+				`/strong?pesan=${encodeURIComponent(`Strong point ${jenis} tercatat pukul ${hasil.jam}${jarak}.${pesanLanjut}`)}`,
 				{ replaceState: true }
 			);
 		} catch (err) {
@@ -439,6 +474,29 @@
 					alt="Dokumentasi strong point"
 					class="mt-3 h-44 w-full rounded-xl object-cover ring-1 ring-ink-100"
 				/>
+			{/if}
+
+			{#if bisaLanjut}
+				<div class="mt-4 border-t border-ink-100 pt-3">
+					<p class="judul-bagian">Lanjutan setelah Strong Point</p>
+					<p class="mt-1 text-[11px] text-ink-500">
+						Pilih kegiatan setelah check-out strong point pagi.
+					</p>
+					<div class="mt-2 space-y-2">
+						{#each pilihanLanjut as opsi (opsi.nilai)}
+							<button
+								type="button"
+								class="w-full rounded-2xl p-3 text-left transition {lanjutStatus === opsi.nilai
+									? 'bg-brand-50 ring-2 ring-brand-500'
+									: 'bg-white ring-1 ring-ink-100'}"
+								onclick={() => (lanjutStatus = opsi.nilai)}
+							>
+								<span class="block text-sm font-semibold text-ink-800">{opsi.label}</span>
+								<span class="mt-0.5 block text-[11px] text-ink-500">{opsi.keterangan}</span>
+							</button>
+						{/each}
+					</div>
+				</div>
 			{/if}
 
 			{#if offline}

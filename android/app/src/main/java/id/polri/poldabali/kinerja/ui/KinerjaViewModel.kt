@@ -1,6 +1,8 @@
 package id.polri.poldabali.kinerja.ui
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.location.Location
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,6 +16,7 @@ import id.polri.poldabali.kinerja.data.AbsensiPh
 import id.polri.poldabali.kinerja.data.AbsensiPhRequest
 import id.polri.poldabali.kinerja.data.AbsensiRequest
 import id.polri.poldabali.kinerja.data.ApiException
+import id.polri.poldabali.kinerja.data.BerkasFotoWajah
 import id.polri.poldabali.kinerja.data.BerkasLampiran
 import id.polri.poldabali.kinerja.data.Graf
 import id.polri.poldabali.kinerja.data.Hasil
@@ -45,12 +48,19 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.io.ByteArrayOutputStream
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
+
+data class FotoWajahTampil(
+    val id: String,
+    val createdAt: String,
+    val foto: ByteArray?
+)
 
 class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
 
@@ -152,6 +162,13 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
 
     /** Foto profil terakhir (byte gambar); null berarti belum diunggah/gagal dimuat. */
     var fotoProfil by mutableStateOf<ByteArray?>(null)
+        private set
+
+    /** Foto wajah (face match) milik personel; byte sudah diperkecil untuk pratinjau. */
+    var fotoWajah by mutableStateOf<List<FotoWajahTampil>>(emptyList())
+        private set
+
+    var memuatFotoWajah by mutableStateOf(false)
         private set
 
     /** Atasan langsung atau pimpinan yang ditunjuk sebagai atasan dapat memverifikasi output. */
@@ -317,6 +334,7 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
     private fun bersihkanDataSesi() {
         pengguna = null
         fotoProfil = null
+        fotoWajah = emptyList()
         riwayat = emptyList()
         riwayatDari = ""
         riwayatSampai = ""
@@ -378,6 +396,63 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
             return
         }
         runCatching { fotoProfil = repo.unduhFotoProfil(url) }
+    }
+
+    fun muatFotoWajah() {
+        viewModelScope.launch { muatFotoWajahLangsung() }
+    }
+
+    private suspend fun muatFotoWajahLangsung() {
+        memuatFotoWajah = true
+        try {
+            val daftar = repo.daftarFotoWajah()
+            fotoWajah = daftar.map { item ->
+                val asli = runCatching { repo.unduhFotoWajah(item.fotoUrl) }.getOrNull()
+                val kecil = asli?.let { perkecilFoto(it) } ?: asli
+                FotoWajahTampil(item.id, item.createdAt, kecil)
+            }
+        } catch (_: Exception) {
+            // Pertahankan daftar terakhir bila jaringan gagal.
+        } finally {
+            memuatFotoWajah = false
+        }
+    }
+
+    fun unggahFotoWajah(berkas: List<BerkasFotoWajah>) {
+        if (berkas.isEmpty()) return
+        jalankan {
+            repo.unggahFotoWajah(berkas)
+            muatFotoWajahLangsung()
+            pesan = "${berkas.size} foto wajah diunggah"
+        }
+    }
+
+    fun hapusFotoWajah(id: String) {
+        jalankan {
+            repo.hapusFotoWajah(id)
+            muatFotoWajahLangsung()
+            pesan = "Foto wajah dihapus"
+        }
+    }
+
+    private fun perkecilFoto(byte: ByteArray, maksSisi: Int = 480): ByteArray? {
+        val opsi = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(byte, 0, byte.size, opsi)
+        if (opsi.outWidth <= 0 || opsi.outHeight <= 0) return null
+        var sampel = 1
+        while (opsi.outWidth / sampel > maksSisi || opsi.outHeight / sampel > maksSisi) {
+            sampel *= 2
+        }
+        val bitmap = BitmapFactory.decodeByteArray(
+            byte,
+            0,
+            byte.size,
+            BitmapFactory.Options().apply { inSampleSize = sampel }
+        ) ?: return null
+        val keluaran = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 80, keluaran)
+        bitmap.recycle()
+        return keluaran.toByteArray()
     }
 
     // --------------------------------------------------------------- absensi
@@ -1167,6 +1242,7 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
         mock: Boolean,
         fotoBase64: String?,
         offline: Boolean,
+        lanjutStatus: String? = null,
         selesai: (Boolean, String) -> Unit
     ) {
         viewModelScope.launch {
@@ -1183,8 +1259,19 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
                 akurasiM = akurasi,
                 isMockSuspect = mock,
                 isOffline = offline,
-                fotoBase64 = fotoBase64
+                fotoBase64 = fotoBase64,
+                lanjutStatus = lanjutStatus
             )
+
+            fun pesanSetelahPulang(nilai: String?): String = when (nilai) {
+                "dinas_kantor" ->
+                    "Check-out strong point tercatat. Lanjut Dinas Kantor — jangan lupa check-out di kantor di akhir hari."
+
+                "dinas_luar" ->
+                    "Check-out strong point tercatat. Lanjut Dinas Luar — jangan lupa check-out Dinas Luar di akhir tugas."
+
+                else -> "Terima kasih telah melaksanakan tugas hari ini."
+            }
             try {
                 if (offline) {
                     repo.antreAbsensiPh(request)
@@ -1193,10 +1280,15 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
                     perbaruiPelacakanSetelahPh(jadwalId, jenis, latitude, longitude)
                     selesai(
                         true,
-                        if (jenis == "pulang") {
-                            "Terima kasih telah melaksanakan tugas hari ini."
-                        } else {
-                            "Selamat bertugas"
+                        when {
+                            jenis != "pulang" -> "Selamat bertugas"
+                            lanjutStatus == "dinas_kantor" ->
+                                "Check-out strong point disimpan di perangkat. Lanjut Dinas Kantor akan tercatat setelah terkirim."
+
+                            lanjutStatus == "dinas_luar" ->
+                                "Check-out strong point disimpan di perangkat. Lanjut Dinas Luar akan tercatat setelah terkirim."
+
+                            else -> "Terima kasih telah melaksanakan tugas hari ini."
                         }
                     )
                 } else {
@@ -1206,7 +1298,7 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
                     selesai(
                         true,
                         if (hasil.jenis == "pulang") {
-                            "Terima kasih telah melaksanakan tugas hari ini."
+                            pesanSetelahPulang(hasil.lanjutStatus ?: lanjutStatus)
                         } else {
                             "Selamat bertugas"
                         }

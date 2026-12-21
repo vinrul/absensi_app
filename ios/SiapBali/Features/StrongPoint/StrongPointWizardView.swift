@@ -167,6 +167,24 @@ struct StrongPointSelfieView: View {
     @ObservedObject var viewModel: StrongPointViewModel
     let bukaKamera: () -> Void
 
+    private let pilihanLanjut: [PilihanLanjutPh] = [
+        PilihanLanjutPh(
+            id: "selesai",
+            label: "Selesai",
+            keterangan: "Tidak melanjutkan dinas setelah strong point."
+        ),
+        PilihanLanjutPh(
+            id: "dinas_kantor",
+            label: "Lanjut Dinas Kantor",
+            keterangan: "Tanpa check-in lagi; check-out di kantor di akhir hari."
+        ),
+        PilihanLanjutPh(
+            id: "dinas_luar",
+            label: "Lanjut Dinas Luar",
+            keterangan: "Check-out strong point menjadi awal Dinas Luar; check-out di akhir tugas."
+        )
+    ]
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -199,6 +217,46 @@ struct StrongPointSelfieView: View {
                                     label: "Jarak",
                                     nilai: String(format: "%.0f meter", jarak)
                                 )
+                            }
+                        }
+                    }
+                }
+
+                if viewModel.bisaLanjut {
+                    Kartu {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Lanjutan setelah Strong Point")
+                                .font(Tipografi.judulKecil)
+                                .foregroundStyle(Warna.tinta)
+                            Text("Pilih kegiatan setelah check-out strong point pagi.")
+                                .font(Tipografi.kecil)
+                                .foregroundStyle(Warna.tintaLembut)
+                            ForEach(pilihanLanjut) { opsi in
+                                let terpilih = viewModel.lanjutStatus == opsi.id
+                                Button {
+                                    viewModel.pilihLanjut(opsi.id)
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(opsi.label)
+                                            .font(Tipografi.label)
+                                            .foregroundStyle(Warna.tinta)
+                                        Text(opsi.keterangan)
+                                            .font(Tipografi.kecil)
+                                            .foregroundStyle(Warna.tintaLembut)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(12)
+                                    .background(terpilih ? Warna.brand.opacity(0.12) : Color.white)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 12)
+                                            .stroke(
+                                                terpilih ? Warna.brand : Warna.garis,
+                                                lineWidth: terpilih ? 2 : 1
+                                            )
+                                    )
+                                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                                }
+                                .buttonStyle(.plain)
                             }
                         }
                     }
@@ -308,6 +366,12 @@ struct StrongPointSelfieView: View {
 }
 
 // MARK: - Selesai
+
+private struct PilihanLanjutPh: Identifiable {
+    let id: String
+    let label: String
+    let keterangan: String
+}
 
 struct StrongPointSelesaiView: View {
     @ObservedObject var viewModel: StrongPointViewModel

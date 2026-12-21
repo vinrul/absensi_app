@@ -249,7 +249,8 @@ final class StrongPointQueueTests: XCTestCase {
             akurasiM: 5,
             isMockSuspect: false,
             isOffline: false,
-            fotoBase64: "abc"
+            fotoBase64: "abc",
+            lanjutStatus: nil
         )
     }
 

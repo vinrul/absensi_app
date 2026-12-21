@@ -5,6 +5,7 @@ export interface SesiStrongPoint {
 	waktu: number;
 	jam: string;
 	menungguKirim: boolean;
+	lanjutStatus?: 'dinas_kantor' | 'dinas_luar' | null;
 }
 
 export interface StatusStrongPoint {
@@ -55,7 +56,11 @@ export function statusStrongPoint(
 			jenis: item.jenis,
 			waktu: dariIso(item.captured_at),
 			jam: item.jam,
-			menungguKirim: false
+			menungguKirim: false,
+			lanjutStatus:
+				item.lanjut_status === 'dinas_kantor' || item.lanjut_status === 'dinas_luar'
+					? item.lanjut_status
+					: null
 		}));
 
 	const dariAntrean: SesiStrongPoint[] = antrean
@@ -64,7 +69,8 @@ export function statusStrongPoint(
 			jenis: item.jenis,
 			waktu: dariIso(item.captured_at),
 			jam: jamWita(new Date(item.captured_at)),
-			menungguKirim: true
+			menungguKirim: true,
+			lanjutStatus: item.lanjut_status ?? null
 		}));
 
 	const sesi = [...dariServer, ...dariAntrean].sort((a, b) => a.waktu - b.waktu);

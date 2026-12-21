@@ -165,6 +165,7 @@ async fn issue_session(
     roles: &[AppRole],
     device_id: Option<&str>,
     user_agent: Option<&str>,
+    kanal: KanalLogin,
 ) -> AppResult<(String, i64, String)> {
     let (access_token, expires_in) = jwt::issue(
         jwt::TokenSubject {
@@ -176,6 +177,7 @@ async fn issue_session(
             satker_id: personel.satker_id,
             satker_level: personel.satker_level,
             roles,
+            kanal: Some(kanal),
         },
         &state.settings.jwt_secret,
         state.settings.access_token_ttl_minutes,
@@ -191,6 +193,7 @@ async fn issue_session(
         device_id,
         user_agent,
         expires_at,
+        Some(kanal.as_str()),
     )
     .await?;
 
@@ -263,6 +266,7 @@ pub async fn login(
         &roles,
         req.device_id.as_deref(),
         user_agent.as_deref(),
+        kanal,
     )
     .await?;
 
@@ -338,6 +342,7 @@ pub async fn refresh(
         ));
     }
 
+    let kanal = stored.kanal.as_deref().and_then(KanalLogin::dari_str);
     let (access_token, expires_in) = jwt::issue(
         jwt::TokenSubject {
             id: personel.id,
@@ -348,6 +353,7 @@ pub async fn refresh(
             satker_id: personel.satker_id,
             satker_level: personel.satker_level,
             roles: &roles,
+            kanal,
         },
         &state.settings.jwt_secret,
         state.settings.access_token_ttl_minutes,
@@ -364,6 +370,7 @@ pub async fn refresh(
         stored.device_id.as_deref(),
         None,
         Utc::now() + Duration::days(state.settings.refresh_token_ttl_days),
+        stored.kanal.as_deref(),
     )
     .await?;
 

@@ -4,7 +4,7 @@ use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header, Validation};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::domain::enums::{AppRole, JenisAkun, SatkerLevel};
+use crate::domain::enums::{AppRole, JenisAkun, KanalLogin, SatkerLevel};
 use crate::error::{AppError, AppResult};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -20,6 +20,9 @@ pub struct Claims {
     pub satker_id: Uuid,
     pub satker_level: SatkerLevel,
     pub roles: Vec<AppRole>,
+    /// Kanal klien saat sesi dibuat (web/android/personel_web/ios).
+    #[serde(default)]
+    pub kanal: Option<KanalLogin>,
     pub iat: i64,
     pub exp: i64,
 }
@@ -85,6 +88,7 @@ pub struct TokenSubject<'a> {
     pub satker_id: Uuid,
     pub satker_level: SatkerLevel,
     pub roles: &'a [AppRole],
+    pub kanal: Option<KanalLogin>,
 }
 
 /// Mengembalikan (token, expires_in_detik).
@@ -105,6 +109,7 @@ pub fn issue(
         satker_id: subject.satker_id,
         satker_level: subject.satker_level,
         roles: subject.roles.to_vec(),
+        kanal: subject.kanal,
         iat: now,
         exp: now + expires_in,
     };

@@ -4,6 +4,8 @@
 	import type { Kategori, Penilaian, Periode, Satker } from '#lib/types';
 	import { LABEL_KATEGORI } from '#lib/types';
 	import Icon from '#lib/components/Icon.svelte';
+	import FilterWilayah from '#lib/components/FilterWilayah.svelte';
+	import { labelSemuaSatker, opsiSatkerWilayah, satkerEfektif } from '#lib/satker';
 
 	interface Laporan {
 		periode: { id: string; nama: string; tanggal_mulai: string; tanggal_selesai: string };
@@ -17,9 +19,20 @@
 	let satkerList = $state<Satker[]>([]);
 	let periodeId = $state('');
 	let satkerId = $state('');
+	let poldaId = $state('');
+	let polresId = $state('');
 	let laporan = $state<Laporan | null>(null);
 	let memuat = $state(true);
 	let error = $state<string | null>(null);
+
+	const satkerFilter = $derived(satkerEfektif(satkerId, polresId, poldaId));
+	const opsiSatker = $derived(opsiSatkerWilayah(satkerList, poldaId, polresId));
+	const labelSatker = $derived(labelSemuaSatker(satkerList, poldaId, polresId));
+
+	function ubahWilayah() {
+		satkerId = '';
+		void muat();
+	}
 
 	async function muat() {
 		memuat = true;
@@ -27,7 +40,7 @@
 		try {
 			const params = new URLSearchParams();
 			if (periodeId) params.set('periode_id', periodeId);
-			if (satkerId) params.set('satker_id', satkerId);
+			if (satkerFilter) params.set('satker_id', satkerFilter);
 			laporan = await api<Laporan>(`/laporan/penilaian?${params}`);
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : 'Gagal memuat laporan';
@@ -39,7 +52,7 @@
 	async function unduhCsv() {
 		const params = new URLSearchParams();
 		if (periodeId) params.set('periode_id', periodeId);
-		if (satkerId) params.set('satker_id', satkerId);
+		if (satkerFilter) params.set('satker_id', satkerFilter);
 		params.set('format', 'csv');
 
 		const res = await fetch(`/api/v1/laporan/penilaian?${params}`, {
@@ -79,11 +92,18 @@
 					{#each periodeList as p}<option value={p.id}>{p.nama}</option>{/each}
 				</select>
 			</div>
+			<FilterWilayah
+				satkerList={satkerList}
+				bind:poldaId={poldaId}
+				bind:polresId={polresId}
+				idPrefix="laporan"
+				onchange={ubahWilayah}
+			/>
 			<div class="min-w-44">
 				<label class="label" for="satker">Satker</label>
 				<select id="satker" class="input" bind:value={satkerId} onchange={muat}>
-					<option value="">Semua Satker</option>
-					{#each satkerList as s}<option value={s.id}>{s.nama}</option>{/each}
+					<option value="">{labelSatker}</option>
+					{#each opsiSatker as s (s.id)}<option value={s.id}>{s.nama}</option>{/each}
 				</select>
 			</div>
 		</div>

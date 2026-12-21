@@ -66,6 +66,25 @@ class Repositori(
 
     suspend fun unduhFotoProfil(fotoUrl: String): ByteArray = api.unduh(fotoUrl)
 
+    suspend fun daftarFotoWajah(): List<FotoWajah> {
+        val teks = api.panggil("GET", "foto-wajah")
+        return json.decodeFromString(ListSerializer(FotoWajah.serializer()), teks)
+    }
+
+    suspend fun unggahFotoWajah(berkas: List<BerkasFotoWajah>): List<FotoWajah> {
+        val teks = api.unggahFotoWajah(berkas)
+        return json.decodeFromString(ListSerializer(FotoWajah.serializer()), teks)
+    }
+
+    suspend fun hapusFotoWajah(id: String) {
+        api.panggil("DELETE", "foto-wajah/$id")
+    }
+
+    suspend fun unduhFotoWajah(fotoUrl: String): ByteArray {
+        val path = fotoUrl.substringAfter("/api/v1/", fotoUrl).removePrefix("/")
+        return api.unduh(path)
+    }
+
     /** Ganti password lalu hapus sesi lokal karena server mencabut seluruh refresh token. */
     suspend fun ubahPassword(oldPassword: String, newPassword: String) {
         val body = json.encodeToString(

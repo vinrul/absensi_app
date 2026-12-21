@@ -19,6 +19,7 @@
     { "name": "dashboard", "description": "Agregat untuk dashboard pimpinan" },
     { "name": "laporan", "description": "Laporan cetak dan CSV" },
     { "name": "pengaturan", "description": "Pengaturan global jam buka absensi dan strong point (superuser)" },
+    { "name": "operasi", "description": "Operasi: daftar operasi, titik operasi, rekap harian dan rekap rentang tanggal" },
     { "name": "sistem", "description": "Kesehatan, notifikasi, audit" }
   ],
   "components": {
@@ -350,6 +351,9 @@
           "piket_jenis": { "type": "string", "nullable": true },
           "alih_dari": { "type": "string", "nullable": true },
           "tugas_luar": { "type": "boolean" },
+          "lanjut_status": { "type": "string", "nullable": true, "description": "Lanjutan setelah check-out strong point pagi: dinas_kantor atau dinas_luar" },
+          "masuk_kanal": { "type": "string", "nullable": true, "enum": ["web", "android", "personel_web", "ios"], "description": "Kanal klien saat check-in (audit dashboard); null untuk data lama" },
+          "pulang_kanal": { "type": "string", "nullable": true, "enum": ["web", "android", "personel_web", "ios"], "description": "Kanal klien saat check-out (audit dashboard); null untuk data lama" },
           "masuk_jam": { "type": "string", "nullable": true },
           "pulang_jam": { "type": "string", "nullable": true },
           "menit_telat": { "type": "integer" },
@@ -391,6 +395,7 @@
           "pulang_jam": { "type": "string", "nullable": true },
           "menit_telat": { "type": "integer" },
           "menit_pulang_cepat": { "type": "integer" },
+          "lanjut_status": { "type": "string", "nullable": true },
           "tc": { "type": "boolean" },
           "tidak_absen": { "type": "boolean" }
         }
@@ -542,6 +547,41 @@
         "summary": "Foto profil personel",
         "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
         "responses": { "200": { "description": "Gambar" }, "404": { "description": "Belum ada foto" } }
+      }
+    },
+    "/foto-wajah": {
+      "get": {
+        "tags": ["auth"],
+        "summary": "Daftar foto wajah milik sendiri (face match)",
+        "responses": { "200": { "description": "Foto wajah personel yang login", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/FotoWajah" } } } } } }
+      },
+      "post": {
+        "tags": ["auth"],
+        "summary": "Unggah foto wajah milik sendiri (multipart, JPG/PNG maks. 5 MB)",
+        "description": "Personel dapat mengunggah beberapa foto referensi face match. Maksimal 10 berkas per unggahan dan total 20 foto per personel.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "foto": { "type": "array", "items": { "type": "string", "format": "binary" } }
+                },
+                "required": ["foto"]
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Daftar foto wajah terbaru", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/FotoWajah" } } } } }, "413": { "description": "Foto lebih dari 5 MB" }, "422": { "description": "Format bukan JPG/PNG atau batas jumlah foto terlampaui" } }
+      }
+    },
+    "/foto-wajah/{foto_id}": {
+      "delete": {
+        "tags": ["auth"],
+        "summary": "Hapus foto wajah milik sendiri",
+        "parameters": [{ "name": "foto_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": { "200": { "description": "Foto wajah dihapus" }, "404": { "description": "Foto wajah milik sendiri tidak ditemukan" } }
       }
     },
     "/auth/change-password": {
@@ -821,7 +861,7 @@
         "parameters": [
           { "name": "page", "in": "query", "schema": { "type": "integer" } },
           { "name": "per_page", "in": "query", "schema": { "type": "integer" } },
-          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" }, "description": "Filter satker; memilih satker induk (Polda/Polres) mencakup seluruh turunannya dalam cakupan akses" },
           { "name": "unit", "in": "query", "schema": { "type": "string" } },
           { "name": "q", "in": "query", "schema": { "type": "string" } },
           { "name": "pangkat", "in": "query", "schema": { "type": "string" } },
@@ -980,7 +1020,7 @@
       }
     },
     "/titik-dinas": {
-      "get": { "tags": ["master"], "summary": "Daftar titik dinas (termasuk kode QR)", "parameters": [{ "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" } }], "responses": { "200": { "description": "Daftar titik; setiap item memuat `kode` 12 karakter untuk kartu QR" } } },
+      "get": { "tags": ["master"], "summary": "Daftar titik dinas (termasuk kode QR)", "parameters": [{ "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" }, "description": "Filter satker; memilih satker induk (Polda/Polres) mencakup seluruh turunannya dalam cakupan akses" }], "responses": { "200": { "description": "Daftar titik; setiap item memuat `kode` 12 karakter untuk kartu QR" } } },
       "post": { "tags": ["master"], "summary": "Tambah titik dinas (admin/atasan dalam cakupan; radius hanya admin global/Polda)", "responses": { "200": { "description": "Titik dibuat" }, "403": { "description": "Role tidak berhak atau radius bukan bawaan 20 m" } } }
     },
     "/titik-dinas/{id}": {
@@ -1079,7 +1119,7 @@
         "tags": ["ph"],
         "summary": "Penempatan anggota pada titik strong point (satu anggota dapat memiliki beberapa titik)",
         "parameters": [
-          { "name": "satker_id", "in": "query", "required": true, "schema": { "type": "string", "format": "uuid" } }
+          { "name": "satker_id", "in": "query", "required": true, "schema": { "type": "string", "format": "uuid" }, "description": "Filter satker; memilih satker induk (Polda/Polres) mencakup seluruh turunannya dalam cakupan akses" }
         ],
         "responses": { "200": { "description": "Daftar anggota + titik tetap" } }
       },
@@ -1169,7 +1209,7 @@
         "parameters": [
           { "name": "dari", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Tanggal mulai (default 30 hari terakhir)" },
           { "name": "sampai", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Tanggal selesai (default hari ini)" },
-          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" } }
+          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" }, "description": "Filter satker; memilih satker induk (Polda/Polres) mencakup seluruh turunannya dalam cakupan akses" }
         ],
         "responses": { "200": { "description": "Daftar jadwal" } }
       },
@@ -1210,7 +1250,7 @@
         "summary": "Status jadwal bulan terpilih dan pengingat bulan depan",
         "parameters": [
           { "name": "bulan", "in": "query", "schema": { "type": "string", "example": "2026-11" }, "description": "Default bulan berjalan" },
-          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" } }
+          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" }, "description": "Filter satker; memilih satker induk (Polda/Polres) mencakup seluruh turunannya dalam cakupan akses" }
         ],
         "responses": { "200": { "description": "Status jadwal mentah tanpa memicu fallback" } }
       }
@@ -1222,7 +1262,7 @@
         "parameters": [
           { "name": "dari", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Tanggal mulai (default 30 hari terakhir)" },
           { "name": "sampai", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Tanggal selesai (default hari ini)" },
-          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" } }
+          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" }, "description": "Filter satker; memilih satker induk (Polda/Polres) mencakup seluruh turunannya dalam cakupan akses" }
         ],
         "responses": { "200": { "description": "Berkas PDF" }, "403": { "description": "Di luar cakupan" } }
       }
@@ -1301,7 +1341,7 @@
       "post": {
         "tags": ["ph"],
         "summary": "Check-in / check-out Strong Point (wajib lokasi)",
-          "description": "Lokasi wajib berada dalam radius salah satu titik penempatan anggota (server memilih titik terdekat dan menyimpannya). Satu jadwal = satu sesi pagi/sore, satu check-in dan satu check-out. Check-in hanya dalam jendela sesi (30 menit sebelum mulai sampai jam selesai); keterlambatan dicatat dalam menit. Check-out setelah check-in dan dicatat sebagai pulang cepat bila sebelum jam selesai. Mock GPS ditolak bila kebijakan server reject.",
+          "description": "Lokasi wajib berada dalam radius salah satu titik penempatan anggota (server memilih titik terdekat dan menyimpannya). Satu jadwal = satu sesi pagi/sore, satu check-in dan satu check-out. Check-in hanya dalam jendela sesi (30 menit sebelum mulai sampai jam selesai); keterlambatan dicatat dalam menit. Check-out setelah check-in dan dicatat sebagai pulang cepat bila sebelum jam selesai. Khusus check-out strong point pagi, `lanjut_status` (`dinas_kantor` atau `dinas_luar`) membuat sesi absensi lanjutan otomatis dalam satu hari: Dinas Kantor cukup check-out di akhir hari, Dinas Luar dimulai dari check-out strong point dan cukup check-out di akhir tugas; kosong/null berarti selesai. Lanjutan berakhir otomatis saat check-in strong point sore. Mock GPS ditolak bila kebijakan server reject.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1318,14 +1358,15 @@
                   "akurasi_m": { "type": "number", "nullable": true },
                   "is_mock_suspect": { "type": "boolean" },
                   "is_offline": { "type": "boolean" },
-                  "foto_base64": { "type": "string", "nullable": true }
+                  "foto_base64": { "type": "string", "nullable": true },
+                  "lanjut_status": { "type": "string", "enum": ["dinas_kantor", "dinas_luar"], "nullable": true, "description": "Hanya check-out strong point pagi; kosong berarti selesai" }
                 },
                 "required": ["client_uuid", "jadwal_ph_id", "jenis", "captured_at", "latitude", "longitude"]
               }
             }
           }
         },
-        "responses": { "200": { "description": "Tercatat" }, "403": { "description": "Bukan peserta jadwal" }, "409": { "description": "Sudah check-in/check-out pada sesi ini" }, "422": { "description": "Di luar radius / GPS tidak ada / di luar jam sesi / check-out tanpa check-in" } }
+        "responses": { "200": { "description": "Tercatat; respons absensi memuat `kanal` klien (web/android/personel_web/ios)" }, "403": { "description": "Bukan peserta jadwal" }, "409": { "description": "Sudah check-in/check-out pada sesi ini" }, "422": { "description": "Di luar radius / GPS tidak ada / di luar jam sesi / check-out tanpa check-in" } }
       }
     },
     "/ph/absensi/saya": {
@@ -1363,7 +1404,7 @@
         "parameters": [
           { "name": "dari", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Tanggal mulai (default 30 hari terakhir)" },
           { "name": "sampai", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Tanggal selesai (default hari ini)" },
-          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" } }
+          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" }, "description": "Filter satker; memilih satker induk (Polda/Polres) mencakup seluruh turunannya dalam cakupan akses" }
         ],
         "responses": { "200": { "description": "Rekap PH" }, "403": { "description": "Di luar cakupan" } }
       }
@@ -1375,10 +1416,10 @@
         "parameters": [
           { "name": "dari", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Tanggal mulai (default 30 hari terakhir)" },
           { "name": "sampai", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Tanggal selesai (default hari ini)" },
-          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" }, "description": "Filter satker; memilih satker induk (Polda/Polres) mencakup seluruh turunannya dalam cakupan akses" },
           { "name": "personel_id", "in": "query", "schema": { "type": "string", "format": "uuid" }, "description": "Filter satu personel (untuk halaman detail)" }
         ],
-        "responses": { "200": { "description": "Baris jadwal × personel beserta realisasi" }, "403": { "description": "Di luar cakupan" }, "422": { "description": "Rentang lebih dari 31 hari" } }
+        "responses": { "200": { "description": "Baris jadwal × personel beserta realisasi dan `masuk_kanal`/`pulang_kanal` untuk audit kanal klien" }, "403": { "description": "Di luar cakupan" }, "422": { "description": "Rentang lebih dari 31 hari" } }
       }
     },
     "/ph/rekap/harian/ekspor": {
@@ -1388,7 +1429,7 @@
         "parameters": [
           { "name": "dari", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Tanggal mulai (default 30 hari terakhir)" },
           { "name": "sampai", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Tanggal selesai (default hari ini)" },
-          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" } }
+          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" }, "description": "Filter satker; memilih satker induk (Polda/Polres) mencakup seluruh turunannya dalam cakupan akses" }
         ],
         "responses": { "200": { "description": "Berkas PDF" }, "403": { "description": "Di luar cakupan" }, "422": { "description": "Rentang lebih dari 31 hari" } }
       }
@@ -1401,7 +1442,7 @@
           { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
           { "name": "dari", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Tanggal mulai (default 30 hari terakhir)" },
           { "name": "sampai", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Tanggal selesai (default hari ini)" },
-          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" } }
+          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" }, "description": "Filter satker; memilih satker induk (Polda/Polres) mencakup seluruh turunannya dalam cakupan akses" }
         ],
         "responses": { "200": { "description": "Berkas PDF" }, "403": { "description": "Di luar cakupan" }, "404": { "description": "Personel tidak ditemukan" }, "422": { "description": "Rentang lebih dari 31 hari" } }
       }
@@ -1413,7 +1454,7 @@
         "parameters": [
           { "name": "dari", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Tanggal mulai (default 30 hari terakhir)" },
           { "name": "sampai", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Tanggal selesai (default hari ini)" },
-          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" }, "description": "Filter satker; memilih satker induk (Polda/Polres) mencakup seluruh turunannya dalam cakupan akses" },
           { "name": "personel_id", "in": "query", "schema": { "type": "string", "format": "uuid" } }
         ],
         "responses": { "200": { "description": "Daftar foto" }, "403": { "description": "Di luar cakupan" } }
@@ -1426,7 +1467,7 @@
         "parameters": [
           { "name": "dari", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Tanggal mulai (default 30 hari terakhir)" },
           { "name": "sampai", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Tanggal selesai (default hari ini)" },
-          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" } }
+          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" }, "description": "Filter satker; memilih satker induk (Polda/Polres) mencakup seluruh turunannya dalam cakupan akses" }
         ],
         "responses": { "200": { "description": "Berkas PDF" }, "403": { "description": "Di luar cakupan" } }
       }
@@ -1449,14 +1490,14 @@
         "parameters": [
           { "name": "page", "in": "query", "schema": { "type": "integer" } },
           { "name": "per_page", "in": "query", "schema": { "type": "integer" } },
-          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" }, "description": "Filter satker; memilih satker induk (Polda/Polres) mencakup seluruh turunannya dalam cakupan akses" },
           { "name": "tanggal", "in": "query", "schema": { "type": "string", "format": "date" } },
           { "name": "perlu_verifikasi", "in": "query", "schema": { "type": "boolean" } },
           { "name": "personel_id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
           { "name": "dari", "in": "query", "schema": { "type": "string", "format": "date" } },
           { "name": "sampai", "in": "query", "schema": { "type": "string", "format": "date" } }
         ],
-        "responses": { "200": { "description": "Daftar absensi" } }
+        "responses": { "200": { "description": "Daftar absensi; setiap item memuat `kanal` klien (web/android/personel_web/ios) untuk audit" } }
       }
     },
     "/absensi/saya": {
@@ -1492,24 +1533,24 @@
         "parameters": [
           { "name": "page", "in": "query", "schema": { "type": "integer" } },
           { "name": "per_page", "in": "query", "schema": { "type": "integer" } },
-          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" }, "description": "Filter satker; memilih satker induk (Polda/Polres) mencakup seluruh turunannya dalam cakupan akses" },
           { "name": "personel_id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
           { "name": "dari", "in": "query", "schema": { "type": "string", "format": "date" } },
           { "name": "sampai", "in": "query", "schema": { "type": "string", "format": "date" } },
           { "name": "perlu_verifikasi", "in": "query", "schema": { "type": "boolean" } }
         ],
-        "responses": { "200": { "description": "Satu baris per personel per tanggal, termasuk menit telat dan menit pulang cepat" } }
+        "responses": { "200": { "description": "Satu baris per personel per tanggal, termasuk menit telat, menit pulang cepat, serta `masuk_kanal`/`pulang_kanal` untuk audit kanal klien" } }
       }
     },
     "/absensi/matriks": {
       "get": {
         "tags": ["absensi"],
         "summary": "Matriks kehadiran per personel dan tanggal (maksimal 31 hari)",
-        "description": "Setiap sel memuat status, jam masuk/pulang, menit telat, menit pulang cepat, serta koordinat lokasi absensi untuk modal peta. `tugas_luar=true` menandai check-out Dinas Kantor di luar kantor dalam satu siklus; `alih_dari` berisi `dinas_kantor` hanya untuk data lama yang beralih ke Dinas Luar di tengah hari (DK → DL).",
+        "description": "Setiap sel memuat status, jam masuk/pulang, menit telat, menit pulang cepat, koordinat lokasi absensi untuk modal peta, serta `masuk_kanal`/`pulang_kanal` (web/android/personel_web/ios) untuk audit klien. `tugas_luar=true` menandai check-out Dinas Kantor di luar kantor dalam satu siklus; `lanjut_status` terisi `dinas_kantor`/`dinas_luar` bila setelah check-out strong point pagi personel memilih melanjutkan dinas (ditampilkan PH→DK/PH→DL); `alih_dari` berisi `dinas_kantor` hanya untuk data lama yang beralih ke Dinas Luar di tengah hari (DK → DL).",
         "parameters": [
           { "name": "dari", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Tanggal mulai (default 30 hari terakhir)" },
           { "name": "sampai", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Tanggal selesai (default hari ini)" },
-          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" }, "description": "Filter satker; memilih satker induk (Polda/Polres) mencakup seluruh turunannya dalam cakupan akses" },
           { "name": "personel_id", "in": "query", "schema": { "type": "string", "format": "uuid" } }
         ],
         "responses": {
@@ -1529,7 +1570,7 @@
         "parameters": [
           { "name": "dari", "in": "query", "schema": { "type": "string", "format": "date" } },
           { "name": "sampai", "in": "query", "schema": { "type": "string", "format": "date" } },
-          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" }, "description": "Filter satker; memilih satker induk (Polda/Polres) mencakup seluruh turunannya dalam cakupan akses" },
           { "name": "personel_id", "in": "query", "schema": { "type": "string", "format": "uuid" } }
         ],
         "responses": {
@@ -1545,7 +1586,7 @@
         "parameters": [
           { "name": "dari", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Tanggal mulai (default 30 hari terakhir)" },
           { "name": "sampai", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Tanggal selesai (default hari ini)" },
-          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" } }
+          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" }, "description": "Filter satker; memilih satker induk (Polda/Polres) mencakup seluruh turunannya dalam cakupan akses" }
         ],
         "responses": { "200": { "description": "Rekap" } }
       }
@@ -1557,7 +1598,7 @@
         "parameters": [
           { "name": "dari", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Tanggal mulai (default 30 hari terakhir)" },
           { "name": "sampai", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Tanggal selesai (default hari ini)" },
-          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" }, "description": "Filter satker; memilih satker induk (Polda/Polres) mencakup seluruh turunannya dalam cakupan akses" },
           { "name": "personel_id", "in": "query", "schema": { "type": "string", "format": "uuid" } }
         ],
         "responses": { "200": { "description": "Daftar foto" }, "403": { "description": "Di luar cakupan" } }
@@ -1578,7 +1619,7 @@
         "parameters": [
           { "name": "dari", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Tanggal mulai (default 30 hari terakhir)" },
           { "name": "sampai", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Tanggal selesai (default hari ini)" },
-          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" } }
+          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" }, "description": "Filter satker; memilih satker induk (Polda/Polres) mencakup seluruh turunannya dalam cakupan akses" }
         ],
         "responses": { "200": { "description": "Berkas PDF" }, "403": { "description": "Di luar cakupan" } }
       }
@@ -1590,7 +1631,7 @@
         "parameters": [
           { "name": "dari", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Tanggal mulai (default 30 hari terakhir)" },
           { "name": "sampai", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Tanggal selesai (default hari ini)" },
-          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" }, "description": "Filter satker; memilih satker induk (Polda/Polres) mencakup seluruh turunannya dalam cakupan akses" },
           { "name": "personel_id", "in": "query", "schema": { "type": "string", "format": "uuid" } }
         ],
         "responses": { "200": { "description": "Berkas PDF" }, "403": { "description": "Di luar cakupan" } }
@@ -1603,7 +1644,7 @@
         "parameters": [
           { "name": "dari", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Tanggal mulai (default 30 hari terakhir)" },
           { "name": "sampai", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Tanggal selesai (default hari ini)" },
-          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" }, "description": "Filter satker; memilih satker induk (Polda/Polres) mencakup seluruh turunannya dalam cakupan akses" },
           { "name": "personel_id", "in": "query", "required": true, "schema": { "type": "string", "format": "uuid" } }
         ],
         "responses": { "200": { "description": "Berkas PDF" }, "400": { "description": "Personel belum dipilih" }, "403": { "description": "Di luar cakupan" } }
@@ -1664,7 +1705,7 @@
         "summary": "Ekspor PDF daftar rencana kerja (Chrome/Edge headless)",
         "parameters": [
           { "name": "periode_id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
-          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" }, "description": "Filter satker; memilih satker induk (Polda/Polres) mencakup seluruh turunannya dalam cakupan akses" },
           { "name": "personel_id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
           { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["draft", "diajukan", "disetujui", "perlu_revisi", "ditolak"] } }
         ],
@@ -1736,7 +1777,7 @@
         "summary": "Ekspor PDF daftar hasil kerja (Chrome/Edge headless)",
         "parameters": [
           { "name": "periode_id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
-          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" }, "description": "Filter satker; memilih satker induk (Polda/Polres) mencakup seluruh turunannya dalam cakupan akses" },
           { "name": "personel_id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
           { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["draft", "diajukan", "terverifikasi", "perlu_revisi"] } }
         ],
@@ -1821,7 +1862,7 @@
         "summary": "Ekspor PDF daftar output (Chrome/Edge headless)",
         "parameters": [
           { "name": "periode_id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
-          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" }, "description": "Filter satker; memilih satker induk (Polda/Polres) mencakup seluruh turunannya dalam cakupan akses" },
           { "name": "personel_id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
           { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["draft", "menunggu_verifikasi", "dalam_verifikasi", "disetujui", "perlu_revisi"] } }
         ],
@@ -2112,7 +2153,7 @@
         "summary": "Daftar penilaian periode",
         "parameters": [
           { "name": "periode_id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
-          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" }, "description": "Filter satker; memilih satker induk (Polda/Polres) mencakup seluruh turunannya dalam cakupan akses" },
           { "name": "unit", "in": "query", "schema": { "type": "string" } },
           { "name": "kategori", "in": "query", "schema": { "type": "string", "enum": ["sangat_baik", "baik", "cukup", "perlu_pembinaan"] } }
         ],
@@ -2142,7 +2183,7 @@
         "summary": "KPI dashboard",
         "parameters": [
           { "name": "periode_id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
-          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" } }
+          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" }, "description": "Filter satker; memilih satker induk (Polda/Polres) mencakup seluruh turunannya dalam cakupan akses" }
         ],
         "responses": { "200": { "description": "Ringkasan" } }
       }
@@ -2153,7 +2194,7 @@
         "summary": "Ringkasan kehadiran dan strong point pada satu tanggal",
         "parameters": [
           { "name": "tanggal", "in": "query", "schema": { "type": "string", "format": "date" } },
-          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" } }
+          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" }, "description": "Filter satker; memilih satker induk (Polda/Polres) mencakup seluruh turunannya dalam cakupan akses" }
         ],
         "responses": { "200": { "description": "Ringkasan kehadiran + strong point" } }
       }
@@ -2168,7 +2209,7 @@
         "summary": "Data laporan penilaian (JSON atau CSV)",
         "parameters": [
           { "name": "periode_id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
-          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" }, "description": "Filter satker; memilih satker induk (Polda/Polres) mencakup seluruh turunannya dalam cakupan akses" },
           { "name": "format", "in": "query", "schema": { "type": "string", "enum": ["json", "csv"] } }
         ],
         "responses": { "200": { "description": "Laporan" } }
@@ -2195,6 +2236,34 @@
         "responses": { "200": { "description": "Daftar audit" }, "403": { "description": "Hanya admin global dan admin Polda" } }
       }
     },
+    "/operasi": {
+      "get": { "tags": ["operasi"], "summary": "Daftar operasi beserta jumlah titik (atasan/pimpinan/admin)", "responses": { "200": { "description": "Daftar operasi; field `aktif_hari_ini` menandai operasi yang rentangnya memuat hari ini" }, "403": { "description": "Role tidak berhak" } } },
+      "post": { "tags": ["operasi"], "summary": "Tambah operasi (superuser, admin Polda, admin Polres)", "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["nama", "tanggal_mulai", "tanggal_selesai"], "properties": { "nama": { "type": "string" }, "tanggal_mulai": { "type": "string", "format": "date" }, "tanggal_selesai": { "type": "string", "format": "date", "description": "Tidak boleh sebelum tanggal_mulai" } } } } } }, "responses": { "200": { "description": "Operasi dibuat" }, "403": { "description": "Role tidak berhak" }, "422": { "description": "Rentang tanggal tidak valid" } } }
+    },
+    "/operasi/{id}": {
+      "patch": { "tags": ["operasi"], "summary": "Ubah nama/rentang tanggal operasi", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }], "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "properties": { "nama": { "type": "string" }, "tanggal_mulai": { "type": "string", "format": "date" }, "tanggal_selesai": { "type": "string", "format": "date" } } } } } }, "responses": { "200": { "description": "Operasi diperbarui" }, "403": { "description": "Role tidak berhak" }, "404": { "description": "Operasi tidak ditemukan" }, "422": { "description": "Rentang tanggal tidak valid" } } },
+      "delete": { "tags": ["operasi"], "summary": "Hapus operasi beserta titik-titiknya (soft delete)", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }], "responses": { "200": { "description": "Operasi dihapus" }, "403": { "description": "Role tidak berhak" }, "404": { "description": "Operasi tidak ditemukan" } } }
+    },
+    "/operasi/rekap-harian": {
+      "get": { "tags": ["operasi"], "summary": "Rekap harian personel berstatus Operasi dibandingkan titik operasi terdekat", "parameters": [{ "name": "operasi_id", "in": "query", "required": true, "schema": { "type": "string", "format": "uuid" } }, { "name": "tanggal", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Default hari ini WITA; harus dalam rentang operasi agar data ditampilkan" }], "responses": { "200": { "description": "Rekap harian: data sesi operasi (check-in/out, durasi, titik terdekat, jarak, status radius) + ringkasan; `di_luar_rentang=true` bila tanggal di luar rentang operasi" }, "403": { "description": "Role tidak berhak" }, "404": { "description": "Operasi tidak ditemukan" } } }
+    },
+    "/operasi/rekap-harian/ekspor": {
+      "get": { "tags": ["operasi"], "summary": "Ekspor PDF rekap harian operasi", "parameters": [{ "name": "operasi_id", "in": "query", "required": true, "schema": { "type": "string", "format": "uuid" } }, { "name": "tanggal", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Default hari ini WITA" }], "responses": { "200": { "description": "Berkas PDF rekap harian operasi (check-in, check-out, durasi, titik operasi terdekat, jarak, status radius)" }, "403": { "description": "Role tidak berhak" }, "404": { "description": "Operasi tidak ditemukan" } } }
+    },
+    "/operasi/rekap": {
+      "get": { "tags": ["operasi"], "summary": "Rekap operasi pada rentang tanggal (dibatasi rentang operasi)", "parameters": [{ "name": "operasi_id", "in": "query", "required": true, "schema": { "type": "string", "format": "uuid" } }, { "name": "dari", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Default tanggal_mulai operasi" }, { "name": "sampai", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Default tanggal_selesai operasi; data diiris dengan rentang operasi" }], "responses": { "200": { "description": "Rekap operasi pada rentang tanggal + ringkasan" }, "403": { "description": "Role tidak berhak" }, "404": { "description": "Operasi tidak ditemukan" }, "422": { "description": "Tanggal selesai sebelum tanggal mulai" } } }
+    },
+    "/operasi/rekap/ekspor": {
+      "get": { "tags": ["operasi"], "summary": "Ekspor PDF rekap operasi pada rentang tanggal", "parameters": [{ "name": "operasi_id", "in": "query", "required": true, "schema": { "type": "string", "format": "uuid" } }, { "name": "dari", "in": "query", "schema": { "type": "string", "format": "date" } }, { "name": "sampai", "in": "query", "schema": { "type": "string", "format": "date" } }], "responses": { "200": { "description": "Berkas PDF rekap operasi sesuai rentang tanggal" }, "403": { "description": "Role tidak berhak" }, "404": { "description": "Operasi tidak ditemukan" } } }
+    },
+    "/titik-operasi": {
+      "get": { "tags": ["operasi"], "summary": "Daftar titik operasi (superuser, admin Polda, admin Polres)", "parameters": [{ "name": "operasi_id", "in": "query", "schema": { "type": "string", "format": "uuid" }, "description": "Filter titik pada satu operasi" }], "responses": { "200": { "description": "Daftar titik operasi (nama, alamat, koordinat, radius, status, kode)" }, "403": { "description": "Role tidak berhak" } } },
+      "post": { "tags": ["operasi"], "summary": "Tambah titik operasi", "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["operasi_id", "nama", "latitude", "longitude"], "properties": { "operasi_id": { "type": "string", "format": "uuid" }, "nama": { "type": "string" }, "alamat": { "type": "string", "nullable": true }, "latitude": { "type": "number" }, "longitude": { "type": "number" }, "radius_m": { "type": "integer", "minimum": 10, "maximum": 5000, "description": "Default 20" }, "is_active": { "type": "boolean" } } } } } }, "responses": { "200": { "description": "Titik operasi dibuat" }, "403": { "description": "Role tidak berhak" }, "404": { "description": "Operasi tidak ditemukan" }, "422": { "description": "Koordinat/radius tidak valid" } } }
+    },
+    "/titik-operasi/{id}": {
+      "patch": { "tags": ["operasi"], "summary": "Ubah titik operasi", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }], "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "properties": { "operasi_id": { "type": "string", "format": "uuid" }, "nama": { "type": "string" }, "alamat": { "type": "string", "nullable": true }, "latitude": { "type": "number" }, "longitude": { "type": "number" }, "radius_m": { "type": "integer", "minimum": 10, "maximum": 5000 }, "is_active": { "type": "boolean" } } } } } }, "responses": { "200": { "description": "Titik operasi diperbarui" }, "403": { "description": "Role tidak berhak" }, "404": { "description": "Titik operasi tidak ditemukan" } } },
+      "delete": { "tags": ["operasi"], "summary": "Hapus titik operasi (soft delete)", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }], "responses": { "200": { "description": "Titik operasi dihapus" }, "403": { "description": "Role tidak berhak" }, "404": { "description": "Titik operasi tidak ditemukan" } } }
+    },
     "/lokasi": {
       "post": {
         "tags": ["absensi"],
@@ -2209,7 +2278,7 @@
         "tags": ["absensi"],
         "summary": "Lokasi terakhir anggota untuk halaman Tracking dashboard",
         "parameters": [
-          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" }, "description": "Filter satker; memilih satker induk (Polda/Polres) mencakup seluruh turunannya dalam cakupan akses" },
           { "name": "personel_id", "in": "query", "schema": { "type": "string", "format": "uuid" } }
         ],
         "responses": { "200": { "description": "Daftar lokasi terakhir", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/LokasiTerakhir" } } } } }, "403": { "description": "Hanya pimpinan/atasan/admin global/admin Polda; admin satker/polres ditolak" } }

@@ -41,6 +41,20 @@ data class Pengguna(
 }
 
 @Serializable
+data class FotoWajah(
+    val id: String,
+    val fotoUrl: String,
+    val createdAt: String
+)
+
+/** Berkas foto wajah yang siap diunggah lewat multipart. */
+data class BerkasFotoWajah(
+    val nama: String,
+    val mime: String,
+    val isi: ByteArray
+)
+
+@Serializable
 data class LoginResponse(
     val accessToken: String,
     val refreshToken: String,
@@ -96,7 +110,8 @@ data class Absensi(
     val catatanVerifikator: String? = null,
     val fotoUrl: String? = null,
     val viaApel: Boolean = false,
-    val titikApelId: String? = null
+    val titikApelId: String? = null,
+    val lanjutDariPh: Boolean = false
 )
 
 @Serializable
@@ -584,7 +599,8 @@ data class AbsensiPh(
     val verifiedAt: String? = null,
     val catatanVerifikator: String? = null,
     val menitTelat: Int = 0,
-    val menitPulangCepat: Int = 0
+    val menitPulangCepat: Int = 0,
+    val lanjutStatus: String? = null
 )
 
 @Serializable
@@ -598,7 +614,8 @@ data class AbsensiPhRequest(
     val akurasiM: Double? = null,
     val isMockSuspect: Boolean = false,
     val isOffline: Boolean = false,
-    val fotoBase64: String? = null
+    val fotoBase64: String? = null,
+    val lanjutStatus: String? = null
 )
 
 // --------------------------------------------------------------------- umum

@@ -16,6 +16,8 @@
 	import StatCard from '#lib/components/StatCard.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import PetaDashboard from '#lib/components/PetaDashboard.svelte';
+	import FilterWilayah from '#lib/components/FilterWilayah.svelte';
+	import { labelSemuaSatker, opsiSatkerWilayah, satkerEfektif } from '#lib/satker';
 	import { profilAkses } from '#lib/stores/session.svelte';
 
 	interface RingkasanKehadiran {
@@ -47,6 +49,8 @@
 
 	let tanggal = $state(hariIni());
 	let satkerId = $state('');
+	let poldaId = $state('');
+	let polresId = $state('');
 	let satkerList = $state<Satker[]>([]);
 	let ringkasan = $state<RingkasanKehadiran | null>(null);
 	let jadwal = $state<JadwalPh[]>([]);
@@ -60,6 +64,9 @@
 	const profil = $derived(profilAkses());
 
 	const satkerMap = $derived(new Map(satkerList.map((row) => [row.id, row.nama])));
+	const satkerFilter = $derived(satkerEfektif(satkerId, polresId, poldaId));
+	const opsiSatker = $derived(opsiSatkerWilayah(satkerList, poldaId, polresId));
+	const labelSatker = $derived(labelSemuaSatker(satkerList, poldaId, polresId));
 
 	function tanggalPanjang(nilai: string) {
 		return new Date(`${nilai}T00:00:00`).toLocaleDateString('id-ID', {
@@ -79,21 +86,21 @@
 		error = null;
 		try {
 			const params = new URLSearchParams({ tanggal });
-			if (satkerId) params.set('satker_id', satkerId);
+			if (satkerFilter) params.set('satker_id', satkerFilter);
 			const paramsJadwal = new URLSearchParams({ dari: tanggal, sampai: tanggal });
-			if (satkerId) paramsJadwal.set('satker_id', satkerId);
+			if (satkerFilter) paramsJadwal.set('satker_id', satkerFilter);
 			const paramsAbsensi = new URLSearchParams({
 				dari: tanggal,
 				sampai: tanggal,
 				per_page: '500'
 			});
-			if (satkerId) paramsAbsensi.set('satker_id', satkerId);
+			if (satkerFilter) paramsAbsensi.set('satker_id', satkerFilter);
 			const paramsStatus = new URLSearchParams({ bulan: tanggal.slice(0, 7) });
-			if (satkerId) paramsStatus.set('satker_id', satkerId);
+			if (satkerFilter) paramsStatus.set('satker_id', satkerFilter);
 			const paramsTitik = new URLSearchParams();
-			if (satkerId) paramsTitik.set('satker_id', satkerId);
+			if (satkerFilter) paramsTitik.set('satker_id', satkerFilter);
 			const paramsPh = new URLSearchParams({ dari: tanggal, sampai: tanggal });
-			if (satkerId) paramsPh.set('satker_id', satkerId);
+			if (satkerFilter) paramsPh.set('satker_id', satkerFilter);
 
 			const [r, j, a, s, td, sp, ph] = await Promise.all([
 				api<RingkasanKehadiran>(`/dashboard/kehadiran?${params}`),
@@ -153,11 +160,21 @@
 			<label class="label" for="tanggal">Tanggal</label>
 			<input id="tanggal" type="date" class="input" bind:value={tanggal} onchange={muat} />
 		</div>
+		<FilterWilayah
+			satkerList={satkerList}
+			bind:poldaId={poldaId}
+			bind:polresId={polresId}
+			idPrefix="dashboard"
+			onchange={() => {
+				satkerId = '';
+				void muat();
+			}}
+		/>
 		<div class="min-w-52 flex-1">
 			<label class="label" for="satker">Satuan Kerja</label>
 			<select id="satker" class="input" bind:value={satkerId} onchange={muat}>
-				<option value="">Semua Satker</option>
-				{#each satkerList as s}
+				<option value="">{labelSatker}</option>
+				{#each opsiSatker as s (s.id)}
 					<option value={s.id}>{s.nama}</option>
 				{/each}
 			</select>

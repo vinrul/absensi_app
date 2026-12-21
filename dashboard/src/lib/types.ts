@@ -143,6 +143,8 @@ export interface Absensi {
 	liveness_passed?: boolean | null;
 	/** Check-out Dinas Kantor di luar kantor (tugas luar). */
 	tugas_luar?: boolean;
+	/** Baris lanjutan setelah check-out strong point pagi. */
+	lanjut_dari_ph?: boolean;
 	/** Check-in Dinas Kantor dilakukan melalui titik apel. */
 	via_apel?: boolean;
 	titik_apel_id?: string | null;
@@ -152,12 +154,14 @@ export interface Absensi {
 	is_offline?: boolean;
 	is_mock_suspect?: boolean;
 	perlu_verifikasi?: boolean;
-	verified_at?: string | null;
-	catatan_verifikator?: string | null;
-	foto_url?: string | null;
-}
+		verified_at?: string | null;
+		catatan_verifikator?: string | null;
+		foto_url?: string | null;
+		/** Kanal klien saat absensi dicatat (web/android/personel_web/ios). */
+		kanal?: string | null;
+	}
 
-/** Satu baris per personel per tanggal: absen masuk dan pulang digabung. */
+	/** Satu baris per personel per tanggal: absen masuk dan pulang digabung. */
 export interface AbsensiHarian {
 	personel_id: string;
 	satker_id: string;
@@ -177,6 +181,9 @@ export interface AbsensiHarian {
 	piket_jenis: PiketJenis | null;
 	alih_dari: StatusKehadiran | null;
 	tugas_luar: boolean;
+	lanjut_status: StatusKehadiran | null;
+	masuk_kanal?: string | null;
+	pulang_kanal?: string | null;
 	liveness_passed: boolean | null;
 	is_offline: boolean;
 	is_mock_suspect: boolean;
@@ -207,6 +214,7 @@ export interface AbsensiMatriksSesiStrong {
 	pulang_jam: string | null;
 	menit_telat: number;
 	menit_pulang_cepat: number;
+	lanjut_status: StatusKehadiran | null;
 	tc: boolean;
 	tidak_absen: boolean;
 }
@@ -218,6 +226,9 @@ export interface AbsensiMatriksHari {
 	piket_jenis: PiketJenis | null;
 	alih_dari: StatusKehadiran | null;
 	tugas_luar: boolean;
+	lanjut_status: StatusKehadiran | null;
+	masuk_kanal?: string | null;
+	pulang_kanal?: string | null;
 	liveness_passed: boolean | null;
 	masuk_jam: string | null;
 	pulang_jam: string | null;
@@ -334,6 +345,77 @@ export interface TitikApel {
 	is_active: boolean;
 	/** Kode QR pendek yang stabil untuk kartu titik apel. */
 	kode: string;
+}
+
+/** Operasi: nama dan rentang tanggal pelaksanaan. */
+export interface Operasi {
+	id: string;
+	nama: string;
+	tanggal_mulai: string;
+	tanggal_selesai: string;
+	jumlah_titik: number;
+	aktif_hari_ini: boolean;
+}
+
+/** Titik lokasi milik satu operasi (radius untuk perbandingan rekap). */
+export interface TitikOperasi {
+	id: string;
+	operasi_id: string;
+	operasi_nama: string;
+	nama: string;
+	alamat: string | null;
+	latitude: number;
+	longitude: number;
+	radius_m: number;
+	is_active: boolean;
+	kode: string;
+}
+
+export interface RekapOperasiRow {
+	absensi_id: string;
+	personel_id: string;
+	nama: string;
+	nrp: string;
+	pangkat: string;
+	unit: string | null;
+	satker_id: string;
+	satker_nama: string;
+	tanggal: string;
+	masuk_jam: string;
+	pulang_jam: string | null;
+	pulang_tanggal: string | null;
+	menit_durasi: number | null;
+	latitude: number | null;
+	longitude: number | null;
+	titik_operasi_id: string | null;
+	titik_operasi_nama: string | null;
+	titik_operasi_latitude: number | null;
+	titik_operasi_longitude: number | null;
+	radius_m: number | null;
+	jarak_m: number | null;
+	dalam_radius: boolean | null;
+}
+
+export interface RingkasanRekapOperasi {
+	jumlah_sesi: number;
+	jumlah_personel: number;
+	dalam_radius: number;
+	di_luar_radius: number;
+	tanpa_titik: number;
+	belum_checkout: number;
+}
+
+export interface RekapOperasiResponse {
+	operasi: {
+		id: string;
+		nama: string;
+		tanggal_mulai: string;
+		tanggal_selesai: string;
+	};
+	rentang: { dari: string; sampai: string };
+	di_luar_rentang: boolean;
+	data: RekapOperasiRow[];
+	ringkasan: RingkasanRekapOperasi;
 }
 
 export type StatusRencana = 'draft' | 'diajukan' | 'disetujui' | 'perlu_revisi' | 'ditolak';
@@ -673,6 +755,9 @@ export interface AbsensiPh {
 	catatan_verifikator: string | null;
 	menit_telat: number;
 	menit_pulang_cepat: number;
+	lanjut_status?: StatusKehadiran | null;
+	/** Kanal klien saat absensi PH dicatat. */
+	kanal?: string | null;
 }
 
 export interface RekapPh {
@@ -716,6 +801,9 @@ export interface RekapPhHarian {
 	masuk_longitude: number | null;
 	menit_telat: number;
 	menit_pulang_cepat: number;
+	lanjut_status: StatusKehadiran | null;
+	masuk_kanal?: string | null;
+	pulang_kanal?: string | null;
 }
 
 export interface PenempatanPh {

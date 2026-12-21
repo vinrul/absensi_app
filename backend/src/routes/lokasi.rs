@@ -14,6 +14,7 @@ use crate::repo::absensi;
 use crate::repo::lokasi::{self, LokasiBaru, LokasiTerakhirRow};
 use crate::repo::personel;
 use crate::repo::ph;
+use crate::service::akses;
 use crate::service::geofence;
 use crate::service::waktu;
 use crate::state::AppState;
@@ -262,15 +263,13 @@ pub async fn terakhir(
         ));
     }
 
-    let mut scope = crate::routes::personel::scope_for(&state, &user).await?;
-    if let Some(satker_id) = query.satker_id {
-        if !scope.contains(&satker_id) {
-            return Err(AppError::Forbidden(
-                "Anda tidak berhak melihat satker tersebut".into(),
-            ));
-        }
-        scope = vec![satker_id];
-    }
+    let scope = akses::scope_filter(
+        &state.pool,
+        crate::routes::personel::scope_for(&state, &user).await?,
+        query.satker_id,
+        "Anda tidak berhak melihat satker tersebut",
+    )
+    .await?;
 
     let lokal = waktu::ke_wita(waktu::sekarang_utc());
     let rows = lokasi::terakhir(

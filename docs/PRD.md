@@ -84,6 +84,8 @@ memperoleh akses pengelolaan titik apel.
   (sesi pagi/sore), **salin/fallback jadwal bulan sebelumnya**, check-in/out wajib lokasi, telat
   & pulang cepat, rekap + PDF per rentang tanggal
 - **Pengingat jadwal tanpa FCM** (notifikasi lokal WorkManager di Android)
+- **Modul Operasi**: CRUD operasi (nama + rentang tanggal), titik operasi beradius, rekap harian
+  dan rekap rentang tanggal personel berstatus Operasi dibandingkan titik terdekat (+ PDF)
 - Dashboard kehadiran harian (filter tanggal + satker) dan rekap absensi/strong point
 - Audit log mutasi + pembatasan laju permintaan
 - Dokumentasi API (`/docs`, `/api-docs/openapi.json`)
@@ -219,7 +221,12 @@ memperoleh akses pengelolaan titik apel.
   **Data Personel → Foto** (JPG/PNG, maks. 5 MB/foto, 10 berkas/unggahan, total 20/personel).
   Tabel personel menampilkan **satu foto perwakilan** (terbaru) atau label **Belum** pada kolom
   Foto Wajah. Foto disimpan di tabel `personel_foto_wajah` dan endpoint `GET/POST
-  /personel/{id}/foto-wajah` serta `DELETE /personel/{id}/foto-wajah/{foto_id}`. Foto ini
+  /personel/{id}/foto-wajah` serta `DELETE /personel/{id}/foto-wajah/{foto_id}`.
+- Personel juga dapat mengelola **foto wajahnya sendiri** untuk kebutuhan face match melalui
+  **Profil → Foto Wajah** di web personel, Android, dan iOS, memakai endpoint self-service
+  `GET/POST /foto-wajah` dan `DELETE /foto-wajah/{foto_id}` dengan batas yang sama (JPG/PNG,
+  maks. 5 MB/foto, 10 berkas/unggahan, total 20/personel). Berkas `foto_url` disajikan lewat
+  `/api/v1/files/{key}` dengan cek pemilik atau pengelola dalam cakupan satker. Foto ini
   **belum dipakai** untuk absensi; disiapkan untuk face classification/pencocokan wajah tahap
   berikutnya.
 - Foto bukti absensi yang diunggah dari Android dapat dilihat di dashboard: galeri pada rekap
@@ -307,8 +314,11 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
 - Sidebar dashboard memakai menu bergrup: **Dashboard**; **Master Data** (Satker & Jam Kerja,
   Titik Dinas, Titik Apel, Hari Libur, Data Personel); **Absensi** (Rekap Kehadiran, Rekap Harian,
   Detail Rekap, Verifikasi Offline); **Strong Point** (Jadwal, Rekap, Penempatan Anggota, Titik);
+  **Operasi** (Daftar Operasi, Titik Operasi, Rekap Harian Operasi, Rekap Operasi);
   **Pengaturan** (Akun Admin, **Jam Buka Absensi** khusus superuser, Audit Log). Menu Penilaian,
   Print Laporan, Kesiapan Periode, dan Periode dihapus; route lama dialihkan ke `/dashboard`.
+  Grup menu yang tidak aktif terlipat secara default dan terbuka otomatis saat salah satu
+  halamannya dibuka.
 - Halaman **Jam Buka Absensi** (`/jam-buka`, hanya `admin_sistem`) memiliki dua pengaturan
   terpisah: **Jam Buka Absensi** (`menit_buka_absensi`, menit sebelum jam masuk satker) dan
   **Jam Buka Strong Point** (`menit_buka_strong_point`, menit sebelum sesi dimulai); rentang
@@ -323,7 +333,9 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
   dinas. Lapisan dapat dinyalakan/dimatikan, basemap dapat diganti **Jalan/Satelit**, dan klik
   marker membuka detail. Tombol **Layar Penuh** (Fullscreen API) memperbesar peta memenuhi
   layar browser; tekan **Esc** atau tombol **Keluar** untuk kembali. Marker absensi dilewati
-  bila personel sudah check-in strong point agar tidak dobel.
+  bila personel sudah check-in strong point agar tidak dobel. **Info window (popup) Leaflet**
+  untuk marker personel pada dashboard, rekap harian absensi, rekap harian strong point,
+  tracking, dan modal lokasi menampilkan **satker** personel beserta unit (bila ada).
 - **Pembatasan akses dashboard.** `admin_satker_polda`, `admin_polres`, dan
   `admin_satker_polres` dapat mengelola master data, jadwal, penempatan, dan titik strong point
   **dalam cakupan satkernya**, tetapi tidak dapat membuka dashboard, tracking, atau tampilan peta
@@ -413,6 +425,19 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
   tidak dapat dipilih. Kehadiran strong point dicerminkan ke absensi harian (`ph`) sehingga
   dihitung hadir, telat, dan pulang cepat pada rekap kehadiran. Jika sesi sore sudah dibuka saat
   sesi pagi belum check-out, check-in sore diprioritaskan dan sesi pagi ditandai tidak check-out.
+- **Lanjutan setelah check-out Strong Point pagi:** setelah check-out strong point pagi,
+  personel memilih **Selesai**, **Lanjut Dinas Kantor**, atau **Lanjut Dinas Luar**. Lanjut Dinas
+  Kantor tidak memerlukan check-in kantor lagi (cukup check-out kantor di akhir hari untuk jam
+  pulang); Lanjut Dinas Luar menjadikan check-out strong point sebagai awal Dinas Luar (cukup
+  check-out di akhir tugas); Selesai menutup hari sebagai PH. Pilihan hanya ada pada check-out
+  sesi pagi dan berlaku sampai sebelum sesi sore (check-in sesi sore menutup lanjutan otomatis).
+  Laporan menampilkan **PH → DK** / **PH → DL** dan hari tetap dihitung satu kehadiran.
+- **Audit kanal absensi:** setiap absensi harian dan absensi strong point mencatat kanal klien
+  dari sesi login (`web`, `android`, `personel_web`, `ios`) pada kolom `kanal` (disimpan di
+  `refresh_token`, dibawa JWT, dan ditulis ke `absensi`/`absensi_ph`; migrasi `0036`). Kanal
+  dipertahankan saat refresh token. Dashboard menampilkan badge kanal di Rekap Harian (modal
+  detail), Detail per Orang, Riwayat Absensi, serta rekap/detail Strong Point; data lama tanpa
+  kanal tidak menampilkan badge.
 - **Android hanya memiliki tab Beranda dan Absensi** dengan urutan wizard status → GPS → foto →
   kirim. Tab Strong dihapus; sesi strong point ditampilkan di Beranda dan diproses lewat Absensi.
 - **Pemantauan radius realtime saat strong point**: setelah check-in, Android menjalankan
@@ -545,6 +570,15 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
   Dodik). Backend menolak satker di luar cakupan admin.
 - Filter satker pada daftar personel bersifat hierarkis: memilih satker induk (mis. Polres)
   ikut menampilkan personel di seluruh satker turunannya, dibatasi cakupan admin.
+- Semua filter `satker_id` pada API daftar/rekap/ekspor (absensi, dashboard, strong point,
+  rencana/hasil/output, penilaian, laporan, titik dinas, tracking, personel) juga hierarkis:
+  memilih Polda atau Polres mencakup seluruh turunannya, tetap dibatasi cakupan akses aktor.
+  Pengecualian: `GET /personel?...&tepat_satker=true` tetap tepat satu satker untuk form atasan.
+- Dashboard menampilkan filter wilayah **Polda** lalu **Polres** (bila ada satker level Polres
+  dalam cakupan) sebelum filter satker, khusus role `admin_sistem` dan `admin_polda`. Memilih
+  Polda/Polres membatasi opsi filter satker ke subtree wilayah tersebut dan menyaring tabel,
+  peta, serta data rekap/dashboard ke subtree itu; `Semua Satker` pada filter satker mengikuti
+  wilayah terpilih.
 - Peran admin tidak dapat diberikan lewat halaman Data Personel; gunakan halaman Akun Admin.
 - Daftar personel memiliki filter **pangkat** dan pilihan urutan **pangkat tertinggi–terendah**
   (default) atau **nama A–Z**. Tersedia juga urutan **foto** yang menaruh personel sudah
@@ -673,6 +707,34 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
 - Akses data tracking mengikuti cakupan satker: atasan/pimpinan/admin. Akun personel hanya
   dapat mengirim, tidak dapat melihat anggota lain.
 - Detail teknis, batasan, dan kewajiban Play Store: `docs/tracking.md`.
+
+### FR-25 Operasi
+- Sidebar dashboard memiliki grup **Operasi** dengan submenu **Daftar Operasi**, **Titik Operasi**,
+  **Rekap Harian Operasi**, dan **Rekap Operasi**.
+- **Daftar Operasi** (`/operasi/daftar`) mengelola operasi dengan isian **nama operasi**,
+  **tanggal mulai**, dan **tanggal selesai**; tanggal selesai tidak boleh sebelum tanggal mulai.
+  Baris menampilkan rentang tanggal, jumlah titik, status (Berlangsung/Akan datang/Selesai),
+  tombol **Titik** menuju titik operasi terpilih, **Edit**, dan **Hapus**. Menghapus operasi
+  melakukan soft delete beserta seluruh titiknya.
+- **Titik Operasi** (`/operasi/titik`) mengelola titik milik satu operasi: pilih operasi lewat
+  combobox, lalu CRUD titik dengan nama, alamat (opsional), koordinat (peta atau isian manual),
+  radius 10–5000 m (default 20 m), dan status aktif. Kode titik ditampilkan berformat
+  `SB-OP-xxxx-xxxx-xxxx`.
+- Pengelolaan operasi dan titik operasi hanya untuk **superuser, admin Polda, dan admin Polres**.
+- **Rekap Harian Operasi** (`/operasi/rekap-harian`) memilih operasi dan satu tanggal (default
+  hari ini WITA, diklem ke rentang operasi). **Rekap Operasi** (`/operasi/rekap`) memakai rentang
+  `dari`–`sampai` (default rentang operasi; data diiris dengan rentang operasi). Keduanya dapat
+  diakses atasan, pimpinan, dan admin.
+- Rekap memuat absensi **masuk** berstatus **Operasi** beserta pasangan **pulang** pada grup
+  absensi yang sama: personel, satker/unit, tanggal, jam check-in, jam check-out (penanda `+1
+  hari` bila lintas hari), durasi, **titik operasi aktif terdekat**, koordinat absen, jarak ke
+  titik, radius titik, serta status **Dalam Radius** / **Di Luar Radius** (`jarak <= radius`).
+  Ringkasan menampilkan jumlah sesi, personel, dalam radius, di luar radius, tanpa titik, dan
+  belum check-out. Tanggal di luar rentang operasi ditolak sebagai data kosong dengan penanda
+  `di_luar_rentang`.
+- Kedua rekap menyediakan **Export PDF** (A4 landscape, kop Polda Bali) berisi kolom nomor,
+  tanggal, personel, satker/unit, check-in, check-out, durasi, titik operasi terdekat, jarak, dan
+  status radius.
 
 ## 6. Kebutuhan non-fungsional
 

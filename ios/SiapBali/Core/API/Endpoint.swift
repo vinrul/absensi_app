@@ -16,6 +16,10 @@ enum Endpoint: Sendable {
     case ubahProfil
     case unggahFoto
     case fotoProfil(id: String)
+    case fotoWajah
+    case unggahFotoWajah
+    case hapusFotoWajah(id: String)
+    case berkas(path: String)
     case waktu
     case absensiHariIni
     case absensiKonteks
@@ -29,13 +33,16 @@ enum Endpoint: Sendable {
 
     var method: String {
         switch self {
-        case .login, .refresh, .logout, .changePassword, .absensi, .unggahFoto, .phAbsensi:
+        case .login, .refresh, .logout, .changePassword, .absensi, .unggahFoto, .phAbsensi,
+             .unggahFotoWajah:
             return "POST"
         case .ubahProfil:
             return "PATCH"
+        case .hapusFotoWajah:
+            return "DELETE"
         case .me, .waktu, .absensiHariIni, .absensiKonteks, .absensiSaya,
              .absensiTitikTerdekat, .titikApelKode, .fotoProfil,
-             .phJadwalSaya, .phAbsensiSaya:
+             .phJadwalSaya, .phAbsensiSaya, .fotoWajah, .berkas:
             return "GET"
         }
     }
@@ -58,6 +65,12 @@ enum Endpoint: Sendable {
             return "auth/foto"
         case .fotoProfil(let id):
             return "auth/foto/\(id)"
+        case .fotoWajah, .unggahFotoWajah:
+            return "foto-wajah"
+        case .hapusFotoWajah(let id):
+            return "foto-wajah/\(id)"
+        case .berkas(let path):
+            return path
         case .waktu:
             return "waktu"
         case .absensiHariIni:

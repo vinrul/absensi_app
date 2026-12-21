@@ -136,6 +136,11 @@
 										Check-in pukul {status.masukTerakhir?.jam} · belum check-out
 									{:else}
 										Sudah check-out pukul {status.pulangTerakhir?.jam}
+										{#if status.pulangTerakhir?.lanjutStatus}
+											· lanjut {status.pulangTerakhir.lanjutStatus === 'dinas_kantor'
+												? 'Dinas Kantor'
+												: 'Dinas Luar'}
+										{/if}
 									{/if}
 								</p>
 							</div>

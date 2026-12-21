@@ -73,8 +73,8 @@
 		const bagian = [
 			`<strong>${esc(row.nama)}</strong>`,
 			`${esc(row.pangkat)} · ${esc(row.nrp)}`,
-			esc(row.satker_nama),
-			row.unit ? esc(row.unit) : '',
+			`Satker: <b>${esc(row.satker_nama)}</b>`,
+			row.unit ? `Unit: ${esc(row.unit)}` : '',
 			`Terakhir: <b>${esc(waktuLengkap(row.captured_at))} WITA</b>`,
 			row.akurasi_m !== null ? `Akurasi: ±${Math.round(row.akurasi_m)} m` : ''
 		].filter(Boolean);

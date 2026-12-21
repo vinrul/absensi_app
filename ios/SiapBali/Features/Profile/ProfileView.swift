@@ -66,6 +66,7 @@ private struct ProfileContent: View {
     @ObservedObject var viewModel: ProfileViewModel
 
     @State private var pilihanFoto: PhotosPickerItem?
+    @State private var pilihanFotoWajah: [PhotosPickerItem] = []
     @State private var tampilGantiPassword = false
     @State private var konfirmasiKeluar = false
 
@@ -81,6 +82,7 @@ private struct ProfileContent: View {
                     KotakPesan(galat, jenis: .galat)
                 }
 
+                kartuFotoWajah
                 kartuForm
                 kartuAkun
             }
@@ -98,6 +100,13 @@ private struct ProfileContent: View {
             Task {
                 await unggah(item)
                 pilihanFoto = nil
+            }
+        }
+        .onChange(of: pilihanFotoWajah) { items in
+            guard !items.isEmpty else { return }
+            Task {
+                await unggahFotoWajah(items)
+                pilihanFotoWajah = []
             }
         }
         .confirmationDialog(
@@ -170,6 +179,94 @@ private struct ProfileContent: View {
                 Spacer()
             }
             .padding(.top, 4)
+        }
+    }
+
+    private var kartuFotoWajah: some View {
+        let memproses = viewModel.memprosesWajah
+        return Kartu {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("Foto Wajah")
+                        .font(Tipografi.judulKecil)
+                        .foregroundStyle(Warna.tinta)
+                    Spacer()
+                    Text("\(viewModel.fotoWajah.count)/20")
+                        .font(Tipografi.kecil)
+                        .foregroundStyle(Warna.tintaLembut)
+                }
+
+                Text(
+                    "Unggah foto wajah yang jelas dan menghadap depan untuk pencocokan wajah di aplikasi iOS. JPG/PNG maks. 5 MB per foto, maks. 10 per unggahan dan total 20."
+                )
+                .font(Tipografi.kecil)
+                .foregroundStyle(Warna.tintaLembut)
+
+                if viewModel.memuatFotoWajah && viewModel.fotoWajah.isEmpty {
+                    ProgressView()
+                        .tint(Warna.brand)
+                } else if viewModel.fotoWajah.isEmpty {
+                    Text("Belum ada foto wajah.")
+                        .font(Tipografi.kecil)
+                        .foregroundStyle(Warna.tintaLembut)
+                } else {
+                    LazyVGrid(
+                        columns: [GridItem(.adaptive(minimum: 88), spacing: 8)],
+                        spacing: 8
+                    ) {
+                        ForEach(viewModel.fotoWajah) { foto in
+                            VStack(spacing: 4) {
+                                Group {
+                                    if let gambar = foto.gambar {
+                                        Image(uiImage: gambar)
+                                            .resizable()
+                                            .scaledToFill()
+                                    } else {
+                                        ZStack {
+                                            Warna.latar
+                                            Image(systemName: "person.crop.square")
+                                                .foregroundStyle(Warna.tintaLembut)
+                                        }
+                                    }
+                                }
+                                .frame(width: 88, height: 88)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .stroke(Warna.garis, lineWidth: 1)
+                                }
+
+                                Button(role: .destructive) {
+                                    Task { await viewModel.hapusFotoWajah(foto.id) }
+                                } label: {
+                                    Text("Hapus")
+                                        .font(Tipografi.kecil)
+                                }
+                                .disabled(memproses)
+                            }
+                        }
+                    }
+                }
+
+                PhotosPicker(
+                    selection: $pilihanFotoWajah,
+                    maxSelectionCount: 10,
+                    matching: .images
+                ) {
+                    HStack(spacing: 6) {
+                        if memproses {
+                            ProgressView()
+                                .tint(Warna.brandTua)
+                        } else {
+                            Image(systemName: "person.crop.circle.badge.plus")
+                        }
+                        Text(memproses ? "Memproses…" : "Unggah Foto Wajah")
+                            .font(Tipografi.kecil)
+                    }
+                    .foregroundStyle(Warna.brandTua)
+                }
+                .disabled(memproses || viewModel.fotoWajah.count >= 20)
+            }
         }
     }
 
@@ -301,5 +398,27 @@ private struct ProfileContent: View {
             viewModel.galat = (error as? LocalizedError)?.errorDescription
                 ?? error.localizedDescription
         }
+    }
+
+    private func unggahFotoWajah(_ items: [PhotosPickerItem]) async {
+        let sisa = 20 - viewModel.fotoWajah.count
+        guard sisa > 0 else {
+            viewModel.galat = "Maksimal 20 foto wajah per personel."
+            return
+        }
+        let batas = min(10, sisa)
+        guard items.count <= batas else {
+            viewModel.galat = "Pilih maksimal \(batas) foto per unggahan."
+            return
+        }
+        var daftar: [Data] = []
+        for item in items {
+            guard let data = try? await item.loadTransferable(type: Data.self) else {
+                viewModel.galat = "Foto wajah tidak dapat dibaca dari galeri."
+                return
+            }
+            daftar.append(data)
+        }
+        await viewModel.unggahFotoWajah(daftar)
     }
 }

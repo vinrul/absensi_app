@@ -5,6 +5,7 @@ pub mod lampiran;
 pub mod libur;
 pub mod lokasi;
 pub mod notifikasi;
+pub mod operasi;
 pub mod output;
 pub mod pengaturan;
 pub mod penilaian;

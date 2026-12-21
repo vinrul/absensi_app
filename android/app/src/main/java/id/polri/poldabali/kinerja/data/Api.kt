@@ -203,6 +203,42 @@ class Api(private val sesi: PenyimpananSesi) {
             hasil.second
         }
 
+    /** Unggah beberapa foto wajah (multipart) ke `POST /foto-wajah`. */
+    suspend fun unggahFotoWajah(berkas: List<BerkasFotoWajah>): String =
+        withContext(Dispatchers.IO) {
+            val multipart = MultipartBody.Builder()
+                .setType(MultipartBody.FORM)
+                .apply {
+                    for (berkasFoto in berkas) {
+                        addFormDataPart(
+                            "foto",
+                            berkasFoto.nama,
+                            berkasFoto.isi.toRequestBody(berkasFoto.mime.toMediaType())
+                        )
+                    }
+                }
+                .build()
+
+            val kirimSekali = suspend {
+                val pembangun = Request.Builder()
+                    .url(alamat() + "foto-wajah")
+                    .post(multipart)
+                sesi.aksesToken()?.let { pembangun.header("Authorization", "Bearer $it") }
+                klien.newCall(pembangun.build()).execute().use { respons ->
+                    respons.code to (respons.body?.string().orEmpty())
+                }
+            }
+
+            val tokenAwal = sesi.aksesToken()
+            var hasil = kirimSekali()
+            if (hasil.first == 401 && segarkan(tokenAwal)) hasil = kirimSekali()
+
+            if (hasil.first !in 200..299) {
+                throw ApiException(hasil.first, pesanError(hasil.second, hasil.first))
+            }
+            hasil.second
+        }
+
     /** Mengunduh berkas biner (mis. lampiran) dengan bearer token + refresh otomatis. */
     suspend fun unduh(path: String): ByteArray {
         val url = alamat() + path.removePrefix("/")

@@ -156,6 +156,7 @@ struct AbsensiPh: Decodable, Identifiable, Sendable, Equatable {
     let catatanVerifikator: String?
     let menitTelat: Int
     let menitPulangCepat: Int
+    let lanjutStatus: String?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -182,6 +183,7 @@ struct AbsensiPh: Decodable, Identifiable, Sendable, Equatable {
         case catatanVerifikator = "catatan_verifikator"
         case menitTelat = "menit_telat"
         case menitPulangCepat = "menit_pulang_cepat"
+        case lanjutStatus = "lanjut_status"
     }
 
     init(from decoder: Decoder) throws {
@@ -210,6 +212,7 @@ struct AbsensiPh: Decodable, Identifiable, Sendable, Equatable {
         catatanVerifikator = try wadah.decodeIfPresent(String.self, forKey: .catatanVerifikator)
         menitTelat = try wadah.decodeIfPresent(Int.self, forKey: .menitTelat) ?? 0
         menitPulangCepat = try wadah.decodeIfPresent(Int.self, forKey: .menitPulangCepat) ?? 0
+        lanjutStatus = try wadah.decodeIfPresent(String.self, forKey: .lanjutStatus)
     }
 }
 
@@ -226,6 +229,7 @@ struct AbsensiPhRequest: Encodable, Sendable, Equatable {
     let isMockSuspect: Bool
     let isOffline: Bool
     let fotoBase64: String?
+    let lanjutStatus: String?
 
     enum CodingKeys: String, CodingKey {
         case clientUuid = "client_uuid"
@@ -238,5 +242,6 @@ struct AbsensiPhRequest: Encodable, Sendable, Equatable {
         case isMockSuspect = "is_mock_suspect"
         case isOffline = "is_offline"
         case fotoBase64 = "foto_base64"
+        case lanjutStatus = "lanjut_status"
     }
 }

@@ -11,6 +11,7 @@ struct AbsensiPhAntrean: Codable, Identifiable, Sendable, Equatable {
     let akurasiM: Double?
     let isMockSuspect: Bool
     let fotoBase64: String?
+    let lanjutStatus: String?
     let dibuatPada: Int64
 
     var id: String { clientUuid }
@@ -25,6 +26,7 @@ struct AbsensiPhAntrean: Codable, Identifiable, Sendable, Equatable {
         akurasiM: Double?,
         isMockSuspect: Bool,
         fotoBase64: String?,
+        lanjutStatus: String? = nil,
         dibuatPada: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
     ) {
         self.clientUuid = clientUuid
@@ -36,6 +38,7 @@ struct AbsensiPhAntrean: Codable, Identifiable, Sendable, Equatable {
         self.akurasiM = akurasiM
         self.isMockSuspect = isMockSuspect
         self.fotoBase64 = fotoBase64
+        self.lanjutStatus = lanjutStatus
         self.dibuatPada = dibuatPada
     }
 
@@ -49,7 +52,8 @@ struct AbsensiPhAntrean: Codable, Identifiable, Sendable, Equatable {
             longitude: request.longitude,
             akurasiM: request.akurasiM,
             isMockSuspect: request.isMockSuspect,
-            fotoBase64: request.fotoBase64
+            fotoBase64: request.fotoBase64,
+            lanjutStatus: request.lanjutStatus
         )
     }
 
@@ -64,7 +68,8 @@ struct AbsensiPhAntrean: Codable, Identifiable, Sendable, Equatable {
             akurasiM: akurasiM,
             isMockSuspect: isMockSuspect,
             isOffline: true,
-            fotoBase64: fotoBase64
+            fotoBase64: fotoBase64,
+            lanjutStatus: lanjutStatus
         )
     }
 }

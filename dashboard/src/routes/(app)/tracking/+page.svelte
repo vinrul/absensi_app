@@ -4,17 +4,24 @@
 	import type { LokasiTerakhir, Satker } from '#lib/types';
 	import Icon from '#lib/components/Icon.svelte';
 	import PetaTracking from '#lib/components/PetaTracking.svelte';
+	import FilterWilayah from '#lib/components/FilterWilayah.svelte';
+	import { labelSemuaSatker, opsiSatkerWilayah, satkerEfektif } from '#lib/satker';
 	import { profilAkses } from '#lib/stores/session.svelte';
 
 	let data = $state<LokasiTerakhir[]>([]);
 	let satkerList = $state<Satker[]>([]);
 	let satkerId = $state('');
+	let poldaId = $state('');
+	let polresId = $state('');
 	let hanyaStrong = $state(false);
 	let memuat = $state(true);
 	let error = $state<string | null>(null);
 	let diperbarui = $state<Date | null>(null);
 	let timer: ReturnType<typeof setInterval> | null = null;
 	const profil = $derived(profilAkses());
+	const satkerFilter = $derived(satkerEfektif(satkerId, polresId, poldaId));
+	const opsiSatker = $derived(opsiSatkerWilayah(satkerList, poldaId, polresId));
+	const labelSatker = $derived(labelSemuaSatker(satkerList, poldaId, polresId));
 
 	const strongPointAktif = $derived(
 		data.filter((row) => row.strong_point_id !== null)
@@ -92,7 +99,7 @@
 		error = null;
 		try {
 			const params = new URLSearchParams();
-			if (satkerId) params.set('satker_id', satkerId);
+			if (satkerFilter) params.set('satker_id', satkerFilter);
 			data = await api<LokasiTerakhir[]>(`/lokasi/terakhir?${params}`);
 			diperbarui = new Date();
 		} catch (err) {
@@ -135,11 +142,21 @@
 				/>
 				Hanya strong point aktif
 			</label>
+			<FilterWilayah
+				satkerList={satkerList}
+				bind:poldaId={poldaId}
+				bind:polresId={polresId}
+				idPrefix="tracking"
+				onchange={() => {
+					satkerId = '';
+					void muat(true);
+				}}
+			/>
 			<div class="min-w-52">
 				<label class="label" for="satker">Satuan Kerja</label>
 				<select id="satker" class="input" bind:value={satkerId} onchange={() => muat(true)}>
-					<option value="">Semua Satker</option>
-					{#each satkerList as s}
+					<option value="">{labelSatker}</option>
+					{#each opsiSatker as s (s.id)}
 						<option value={s.id}>{s.nama}</option>
 					{/each}
 				</select>
@@ -201,7 +218,7 @@
 				<span class="text-xs text-ink-400">Memuat…</span>
 			{/if}
 		</div>
-		{#key `${satkerId}-${hanyaStrong}`}
+		{#key `${satkerFilter}-${hanyaStrong}`}
 			<PetaTracking lokasi={tampil} />
 		{/key}
 	</div>

@@ -9,6 +9,8 @@
 	import Modal from '#lib/components/Modal.svelte';
 	import Pagination from '#lib/components/Pagination.svelte';
 	import PetaPicker from '#lib/components/PetaPicker.svelte';
+	import FilterWilayah from '#lib/components/FilterWilayah.svelte';
+	import { labelSemuaSatker, opsiSatkerWilayah, satkerEfektif } from '#lib/satker';
 	import { adalahAdminPenuh } from '#lib/stores/session.svelte';
 
 	type FormTitik = {
@@ -25,6 +27,8 @@
 	let satkerList = $state<Satker[]>([]);
 	let data = $state<TitikDinas[]>([]);
 	let satkerId = $state('');
+	let poldaId = $state('');
+	let polresId = $state('');
 	let memuat = $state(true);
 	let error = $state<string | null>(null);
 	let info = $state<string | null>(null);
@@ -48,6 +52,9 @@
 	const opsiSatkerCetak = $derived(
 		satkerList.map((s) => ({ value: s.id, label: s.nama, keterangan: s.kode }))
 	);
+	const satkerFilter = $derived(satkerEfektif(satkerId, polresId, poldaId));
+	const opsiSatker = $derived(opsiSatkerWilayah(satkerList, poldaId, polresId));
+	const labelSatker = $derived(labelSemuaSatker(satkerList, poldaId, polresId));
 
 	function angka(nilai: string): number | null {
 		const teks = nilai.trim();
@@ -100,7 +107,7 @@
 	function bukaCetak() {
 		error = null;
 		info = null;
-		cetakSatkerId = satkerId || satkerList[0]?.id || '';
+		cetakSatkerId = satkerId || opsiSatker[0]?.id || satkerList[0]?.id || '';
 		cetakNonaktif = false;
 		cetakTerbuka = true;
 	}
@@ -265,7 +272,7 @@ h1 { font-size: 14pt; line-height: 1.15; margin: 2.5mm 0 0; max-height: 11mm; ov
 		halaman = 1;
 		try {
 			const params = new URLSearchParams();
-			if (satkerId) params.set('satker_id', satkerId);
+			if (satkerFilter) params.set('satker_id', satkerFilter);
 			data = await api<TitikDinas[]>(`/titik-dinas?${params}`);
 		} catch (err) {
 			error = pesan(err);
@@ -278,7 +285,7 @@ h1 { font-size: 14pt; line-height: 1.15; margin: 2.5mm 0 0; max-height: 11mm; ov
 		error = null;
 		info = null;
 		form = kosong();
-		form.satker_id = satkerId || satkerList[0]?.id || '';
+		form.satker_id = satkerId || opsiSatker[0]?.id || satkerList[0]?.id || '';
 		formTerbuka = true;
 	}
 
@@ -396,11 +403,21 @@ h1 { font-size: 14pt; line-height: 1.15; margin: 2.5mm 0 0; max-height: 11mm; ov
 
 <div class="space-y-4">
 	<div class="card flex flex-wrap items-end justify-between gap-3 p-4">
+		<FilterWilayah
+			satkerList={satkerList}
+			bind:poldaId={poldaId}
+			bind:polresId={polresId}
+			idPrefix="titik-dinas"
+			onchange={() => {
+				satkerId = '';
+				void muat();
+			}}
+		/>
 		<div class="min-w-48">
 			<label class="label" for="satker">Satker</label>
 			<select id="satker" class="input" bind:value={satkerId} onchange={muat}>
-				<option value="">Semua Satker</option>
-				{#each satkerList as s}<option value={s.id}>{s.nama}</option>{/each}
+				<option value="">{labelSatker}</option>
+				{#each opsiSatker as s (s.id)}<option value={s.id}>{s.nama}</option>{/each}
 			</select>
 		</div>
 		<div class="flex flex-wrap gap-2">

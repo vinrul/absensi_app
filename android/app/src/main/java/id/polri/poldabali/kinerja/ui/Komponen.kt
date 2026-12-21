@@ -88,6 +88,39 @@ fun FotoProfil(
 }
 
 @Composable
+fun FotoWajahThumbnail(foto: ByteArray?, ukuran: Dp = 96.dp) {
+    val bitmap = remember(foto) {
+        foto?.let {
+            runCatching {
+                BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap()
+            }.getOrNull()
+        }
+    }
+    Box(
+        Modifier
+            .size(ukuran)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Warna.NavySoft),
+        contentAlignment = Alignment.Center
+    ) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap,
+                contentDescription = "Foto wajah",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize()
+            )
+        } else {
+            Text(
+                "—",
+                style = MaterialTheme.typography.bodySmall,
+                color = Warna.TeksLembut
+            )
+        }
+    }
+}
+
+@Composable
 fun Kartu(
     modifier: Modifier = Modifier,
     isi: @Composable () -> Unit

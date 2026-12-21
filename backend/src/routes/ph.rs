@@ -13,7 +13,9 @@ use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
 use crate::auth::extractor::AuthUser;
-use crate::domain::enums::{AbsensiJenis, AppRole, JenisAkun, StatusKehadiran, TitikDinasJenis};
+use crate::domain::enums::{
+    AbsensiJenis, AppRole, JenisAkun, KanalLogin, StatusKehadiran, TitikDinasJenis,
+};
 use crate::error::{AppError, AppResult};
 use crate::repo::absensi::{self, NewAbsensi};
 use crate::repo::pengaturan;
@@ -227,6 +229,10 @@ pub struct AbsensiPhDto {
     pub catatan_verifikator: Option<String>,
     pub menit_telat: i32,
     pub menit_pulang_cepat: i32,
+    /// Pilihan lanjutan setelah check-out strong point pagi.
+    pub lanjut_status: Option<StatusKehadiran>,
+    /// Kanal klien saat absensi PH dicatat (web/android/personel_web/ios).
+    pub kanal: Option<String>,
 }
 
 impl From<AbsensiPhRow> for AbsensiPhDto {
@@ -256,6 +262,8 @@ impl From<AbsensiPhRow> for AbsensiPhDto {
             catatan_verifikator: row.catatan_verifikator,
             menit_telat: row.menit_telat,
             menit_pulang_cepat: row.menit_pulang_cepat,
+            lanjut_status: row.lanjut_status,
+            kanal: row.kanal,
         }
     }
 }
@@ -351,6 +359,152 @@ async fn pastikan_jadwal_rentang(
 fn geser_menit(jam: NaiveTime, menit: i64) -> NaiveTime {
     let detik = (jam.num_seconds_from_midnight() as i64 + menit * 60).clamp(0, 86_399) as u32;
     NaiveTime::from_num_seconds_from_midnight_opt(detik, 0).unwrap_or(jam)
+}
+
+/// Sesi pagi: `sesi=pagi`, atau jadwal lama tanpa sesi yang dimulai sebelum 12.00.
+fn jadwal_sesi_pagi(jadwal: &JadwalPhRow) -> bool {
+    jadwal.sesi.as_deref() == Some("pagi")
+        || (jadwal.sesi.is_none()
+            && jadwal.jam_mulai < NaiveTime::from_hms_opt(12, 0, 0).expect("jam valid"))
+}
+
+/// Buat baris absensi lanjutan (Dinas Kantor/Dinas Luar) setelah check-out
+/// strong point pagi. Deterministik terhadap id check-out PH agar aman diulang.
+#[allow(clippy::too_many_arguments)]
+async fn buat_lanjutan_ph(
+    state: &AppState,
+    personel_id: Uuid,
+    jadwal: &JadwalPhRow,
+    sumber_id: Uuid,
+    lanjut: StatusKehadiran,
+    acuan: chrono::DateTime<Utc>,
+    jam: NaiveTime,
+    lat: f64,
+    lng: f64,
+    akurasi: Option<f64>,
+    jarak_m: Option<f64>,
+    dalam_radius: bool,
+    foto_path: Option<&str>,
+    is_offline: bool,
+    is_mock: bool,
+    kanal: Option<&str>,
+) -> AppResult<()> {
+    let id = Uuid::new_v5(
+        &Uuid::NAMESPACE_OID,
+        format!("absensi-lanjut-{sumber_id}").as_bytes(),
+    );
+    let client_uuid = Uuid::new_v5(
+        &Uuid::NAMESPACE_OID,
+        format!("absensi-lanjut-client-{sumber_id}").as_bytes(),
+    );
+    absensi::insert(
+        &state.pool,
+        &NewAbsensi {
+            id,
+            grup_id: id,
+            jadwal_ph_id: None,
+            titik_apel_id: None,
+            client_uuid,
+            personel_id,
+            satker_id: jadwal.satker_id,
+            tanggal: jadwal.tanggal,
+            jenis: AbsensiJenis::Masuk,
+            status_kehadiran: lanjut,
+            piket_jenis: None,
+            captured_at: acuan,
+            jam,
+            latitude: Some(lat),
+            longitude: Some(lng),
+            akurasi_m: akurasi,
+            jarak_m,
+            dalam_radius,
+            tugas_luar: false,
+            lanjut_dari_ph: true,
+            kanal,
+            is_mock_suspect: is_mock,
+            is_offline,
+            foto_path,
+            device_id: Some("lanjut-ph"),
+            perlu_verifikasi: false,
+            liveness_passed: None,
+            liveness_challenge: None,
+            liveness_skor: None,
+        },
+    )
+    .await?;
+    Ok(())
+}
+
+/// Tutup otomatis absensi lanjutan saat personel check-in strong point sore
+/// (lanjutan berlaku sampai sebelum sesi sore).
+#[allow(clippy::too_many_arguments)]
+async fn tutup_lanjutan_ph(
+    state: &AppState,
+    personel_id: Uuid,
+    satker_id: Uuid,
+    tanggal: NaiveDate,
+    acuan: chrono::DateTime<Utc>,
+    jam: NaiveTime,
+    lat: f64,
+    lng: f64,
+    akurasi: Option<f64>,
+    jarak_m: Option<f64>,
+    dalam_radius: bool,
+    foto_path: Option<&str>,
+    is_offline: bool,
+    is_mock: bool,
+    kanal: Option<&str>,
+) -> AppResult<()> {
+    let Some(open) = absensi::catatan_terbuka(&state.pool, personel_id, tanggal).await? else {
+        return Ok(());
+    };
+    if !open.lanjut_dari_ph || open.tanggal != tanggal {
+        return Ok(());
+    }
+    let id = Uuid::new_v5(
+        &Uuid::NAMESPACE_OID,
+        format!("absensi-lanjut-tutup-{}", open.id).as_bytes(),
+    );
+    let client_uuid = Uuid::new_v5(
+        &Uuid::NAMESPACE_OID,
+        format!("absensi-lanjut-tutup-client-{}", open.id).as_bytes(),
+    );
+    absensi::insert(
+        &state.pool,
+        &NewAbsensi {
+            id,
+            grup_id: open.grup_id,
+            jadwal_ph_id: None,
+            titik_apel_id: None,
+            client_uuid,
+            personel_id,
+            satker_id,
+            tanggal,
+            jenis: AbsensiJenis::Pulang,
+            status_kehadiran: open.status_kehadiran,
+            piket_jenis: None,
+            captured_at: acuan,
+            jam,
+            latitude: Some(lat),
+            longitude: Some(lng),
+            akurasi_m: akurasi,
+            jarak_m,
+            dalam_radius,
+            tugas_luar: false,
+            lanjut_dari_ph: true,
+            kanal,
+            is_mock_suspect: is_mock,
+            is_offline,
+            foto_path,
+            device_id: None,
+            perlu_verifikasi: false,
+            liveness_passed: None,
+            liveness_challenge: None,
+            liveness_skor: None,
+        },
+    )
+    .await?;
+    Ok(())
 }
 
 fn validasi_koordinat(lat: f64, lng: f64) -> AppResult<()> {
@@ -460,12 +614,13 @@ pub async fn list_strong_point(
     user: AuthUser,
     Query(query): Query<StrongPointQuery>,
 ) -> AppResult<Json<Vec<StrongPointDto>>> {
-    let scope = if let Some(id) = query.satker_id {
-        user.require_satker(id)?;
-        vec![id]
-    } else {
-        user.satker_akses().to_vec()
-    };
+    let scope = akses::scope_filter(
+        &state.pool,
+        user.satker_akses().to_vec(),
+        query.satker_id,
+        "Anda tidak berhak melihat satker tersebut",
+    )
+    .await?;
     let induk = ph::induk_titik_ids(&state.pool, &scope).await?;
     let rows = ph::list_strong_points(&state.pool, &induk).await?;
     Ok(Json(rows.into_iter().map(StrongPointDto::from).collect()))
@@ -614,8 +769,14 @@ pub async fn list_penempatan(
     Query(query): Query<PenempatanQuery>,
 ) -> AppResult<Json<Vec<PenempatanDto>>> {
     pastikan_pengelola(&user)?;
-    user.require_satker(query.satker_id)?;
-    let rows = ph::list_penempatan_ph(&state.pool, &[query.satker_id]).await?;
+    let scope = akses::scope_filter(
+        &state.pool,
+        user.satker_akses().to_vec(),
+        Some(query.satker_id),
+        "Anda tidak berhak melihat satker tersebut",
+    )
+    .await?;
+    let rows = ph::list_penempatan_ph(&state.pool, &scope).await?;
     Ok(Json(
         rows.into_iter()
             .map(|row| PenempatanDto {
@@ -824,15 +985,13 @@ pub async fn list_jadwal(
 ) -> AppResult<Json<Vec<JadwalDto>>> {
     pastikan_pengelola(&user)?;
     let (dari, sampai) = rentang(query.dari, query.sampai)?;
-    let mut scope = user.satker_akses().to_vec();
-    if let Some(satker_id) = query.satker_id {
-        if !scope.contains(&satker_id) {
-            return Err(AppError::Forbidden(
-                "Anda tidak berhak melihat satker tersebut".into(),
-            ));
-        }
-        scope = vec![satker_id];
-    }
+    let scope = akses::scope_filter(
+        &state.pool,
+        user.satker_akses().to_vec(),
+        query.satker_id,
+        "Anda tidak berhak melihat satker tersebut",
+    )
+    .await?;
     pastikan_jadwal_rentang(&state, &scope, dari, sampai).await?;
     let rows = ph::list_jadwal(&state.pool, &scope, dari, sampai).await?;
     let mut data = Vec::with_capacity(rows.len());
@@ -918,15 +1077,13 @@ pub async fn status_jadwal(
 ) -> AppResult<Json<StatusJadwalResponse>> {
     pastikan_pengelola(&user)?;
     let bulan = bulan_query(query.bulan.as_deref())?;
-    let mut scope = user.satker_akses().to_vec();
-    if let Some(satker_id) = query.satker_id {
-        if !scope.contains(&satker_id) {
-            return Err(AppError::Forbidden(
-                "Anda tidak berhak melihat satker tersebut".into(),
-            ));
-        }
-        scope = vec![satker_id];
-    }
+    let scope = akses::scope_filter(
+        &state.pool,
+        user.satker_akses().to_vec(),
+        query.satker_id,
+        "Anda tidak berhak melihat satker tersebut",
+    )
+    .await?;
     let rows = ph::status_jadwal_bulan(&state.pool, &scope, bulan).await?;
     let jumlah_jadwal = rows.iter().map(|row| row.jumlah).sum();
     let jumlah_bulan_depan = rows.iter().map(|row| row.jumlah_depan).sum();
@@ -1565,6 +1722,9 @@ pub struct AbsensiPhRequest {
     pub is_mock_suspect: Option<bool>,
     pub is_offline: Option<bool>,
     pub foto_base64: Option<String>,
+    /// Pilihan setelah check-out strong point pagi: `dinas_kantor` | `dinas_luar`.
+    /// Kosong/null berarti selesai (tidak lanjut).
+    pub lanjut_status: Option<StatusKehadiran>,
 }
 
 pub async fn create_absensi_ph(
@@ -1575,6 +1735,36 @@ pub async fn create_absensi_ph(
     if let Some(existing) = ph::find_absensi_ph_by_client(&state.pool, req.client_uuid).await? {
         if existing.personel_id != user.id() {
             return Err(AppError::Conflict("client_uuid sudah dipakai".into()));
+        }
+        if existing.jenis == AbsensiJenis::Pulang
+            && let Some(lanjut) = existing.lanjut_status
+        {
+            let jadwal = ph::find_jadwal(&state.pool, existing.jadwal_ph_id)
+                .await?
+                .ok_or_else(|| AppError::NotFound("Jadwal PH tidak ditemukan".into()))?;
+            if jadwal_sesi_pagi(&jadwal)
+                && let (Some(lat), Some(lng)) = (existing.latitude, existing.longitude)
+            {
+                buat_lanjutan_ph(
+                    &state,
+                    existing.personel_id,
+                    &jadwal,
+                    existing.id,
+                    lanjut,
+                    existing.captured_at,
+                    existing.jam,
+                    lat,
+                    lng,
+                    existing.akurasi_m,
+                    existing.jarak_m,
+                    existing.dalam_radius,
+                    existing.foto_path.as_deref(),
+                    existing.is_offline,
+                    existing.is_mock_suspect,
+                    existing.kanal.as_deref(),
+                )
+                .await?;
+            }
         }
         return Ok(Json(existing.into()));
     }
@@ -1608,6 +1798,34 @@ pub async fn create_absensi_ph(
 
     // Satu jadwal = satu sesi. Titik yang sah adalah titik penempatan anggota;
     // server memilih titik terdekat saat check-in.
+    if req.jenis == AbsensiJenis::Masuk && req.lanjut_status.is_some() {
+        return Err(AppError::Unprocessable(
+            "Pilihan lanjutan hanya untuk check-out strong point.".into(),
+        ));
+    }
+    if let Some(lanjut) = req.lanjut_status {
+        if !matches!(
+            lanjut,
+            StatusKehadiran::DinasKantor | StatusKehadiran::DinasLuar
+        ) {
+            return Err(AppError::Unprocessable(
+                "Pilihan lanjutan hanya Dinas Kantor atau Dinas Luar.".into(),
+            ));
+        }
+        if !jadwal_sesi_pagi(&jadwal) {
+            return Err(AppError::Unprocessable(
+                "Pilihan lanjutan hanya untuk check-out strong point pagi.".into(),
+            ));
+        }
+        if let Some(_open) =
+            absensi::catatan_terbuka(&state.pool, user.id(), jadwal.tanggal).await?
+        {
+            return Err(AppError::Unprocessable(
+                "Masih ada absensi yang terbuka. Selesaikan check-out tersebut atau pilih Selesai."
+                    .into(),
+            ));
+        }
+    }
     let masuk_terakhir = ph::sesi_ph_terakhir(&state.pool, jadwal.id, user.id())
         .await?
         .masuk_terakhir;
@@ -1749,6 +1967,7 @@ pub async fn create_absensi_ph(
     }
 
     let perlu_verifikasi = req.is_offline.unwrap_or(false) || is_mock || akurasi > 100.0;
+    let kanal = user.kanal().map(KanalLogin::as_str);
     let id = Uuid::now_v7();
     ph::insert_absensi_ph(
         &state.pool,
@@ -1773,6 +1992,8 @@ pub async fn create_absensi_ph(
             perlu_verifikasi,
             menit_telat,
             menit_pulang_cepat,
+            lanjut_status: req.lanjut_status,
+            kanal: kanal.map(str::to_string),
         },
     )
     .await?;
@@ -1803,6 +2024,8 @@ pub async fn create_absensi_ph(
             jarak_m: hasil.jarak_m,
             dalam_radius: hasil.dalam_radius,
             tugas_luar: false,
+            lanjut_dari_ph: false,
+            kanal,
             is_mock_suspect: is_mock,
             is_offline: req.is_offline.unwrap_or(false),
             foto_path: foto_path.as_deref(),
@@ -1814,6 +2037,47 @@ pub async fn create_absensi_ph(
         },
     )
     .await?;
+
+    if req.jenis == AbsensiJenis::Masuk {
+        tutup_lanjutan_ph(
+            &state,
+            user.id(),
+            jadwal.satker_id,
+            jadwal.tanggal,
+            acuan,
+            jam,
+            lat,
+            lng,
+            req.akurasi_m,
+            hasil.jarak_m,
+            hasil.dalam_radius,
+            foto_path.as_deref(),
+            req.is_offline.unwrap_or(false),
+            is_mock,
+            kanal,
+        )
+        .await?;
+    } else if let Some(lanjut) = req.lanjut_status {
+        buat_lanjutan_ph(
+            &state,
+            user.id(),
+            &jadwal,
+            id,
+            lanjut,
+            acuan,
+            jam,
+            lat,
+            lng,
+            req.akurasi_m,
+            hasil.jarak_m,
+            hasil.dalam_radius,
+            foto_path.as_deref(),
+            req.is_offline.unwrap_or(false),
+            is_mock,
+            kanal,
+        )
+        .await?;
+    }
 
     let row = ph::find_absensi_ph(&state.pool, id)
         .await?
@@ -1883,15 +2147,13 @@ pub async fn rekap_ph(
     // Rekap hanya menghitung jadwal sampai hari ini; tanggal yang belum berjalan
     // tidak boleh dianggap "tidak strong point".
     let sampai = sampai_diminta.min(hari_ini_wita());
-    let mut scope = user.satker_akses().to_vec();
-    if let Some(satker_id) = query.satker_id {
-        if !scope.contains(&satker_id) {
-            return Err(AppError::Forbidden(
-                "Anda tidak berhak melihat satker tersebut".into(),
-            ));
-        }
-        scope = vec![satker_id];
-    }
+    let scope = akses::scope_filter(
+        &state.pool,
+        user.satker_akses().to_vec(),
+        query.satker_id,
+        "Anda tidak berhak melihat satker tersebut",
+    )
+    .await?;
     let rows = if dari > sampai {
         Vec::new()
     } else {
@@ -1948,6 +2210,10 @@ pub struct RekapPhHarianDto {
     pub masuk_longitude: Option<f64>,
     pub menit_telat: i64,
     pub menit_pulang_cepat: i64,
+    pub lanjut_status: Option<StatusKehadiran>,
+    /// Kanal klien saat check-in/check-out (web/android/personel_web/ios).
+    pub masuk_kanal: Option<String>,
+    pub pulang_kanal: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1968,15 +2234,13 @@ pub async fn rekap_ph_harian(
     validasi_rentang_rekap_harian(dari, sampai_diminta)?;
     // Tanggal yang belum berjalan tidak boleh dianggap belum melaksanakan strong point.
     let sampai = sampai_diminta.min(hari_ini_wita());
-    let mut scope = user.satker_akses().to_vec();
-    if let Some(satker_id) = query.satker_id {
-        if !scope.contains(&satker_id) {
-            return Err(AppError::Forbidden(
-                "Anda tidak berhak melihat satker tersebut".into(),
-            ));
-        }
-        scope = vec![satker_id];
-    }
+    let scope = akses::scope_filter(
+        &state.pool,
+        user.satker_akses().to_vec(),
+        query.satker_id,
+        "Anda tidak berhak melihat satker tersebut",
+    )
+    .await?;
     if let Some(personel_id) = query.personel_id {
         let orang = personel::find_by_id(&state.pool, personel_id)
             .await?
@@ -2022,6 +2286,9 @@ pub async fn rekap_ph_harian(
             masuk_longitude: row.masuk_longitude,
             menit_telat: row.menit_telat,
             menit_pulang_cepat: row.menit_pulang_cepat,
+            lanjut_status: row.lanjut_status,
+            masuk_kanal: row.masuk_kanal,
+            pulang_kanal: row.pulang_kanal,
         })
         .collect();
     Ok(Json(serde_json::json!({
@@ -2056,7 +2323,7 @@ pub async fn list_foto_ph(
 ) -> AppResult<Json<Vec<FotoPhDto>>> {
     pastikan_pengelola(&user)?;
     let (dari, sampai) = rentang(query.dari, query.sampai)?;
-    let scope = scope_ekspor(&user, query.satker_id)?;
+    let scope = scope_ekspor(&state, &user, query.satker_id).await?;
     pastikan_jadwal_rentang(&state, &scope, dari, sampai).await?;
     let rows = ph::list_foto_ph(&state.pool, &scope, query.personel_id, dari, sampai).await?;
 
@@ -2092,17 +2359,18 @@ fn respons_pdf(isi: Vec<u8>, nama_berkas: String) -> Response {
     response
 }
 
-fn scope_ekspor(user: &AuthUser, satker_id: Option<Uuid>) -> AppResult<Vec<Uuid>> {
-    let mut scope = user.satker_akses().to_vec();
-    if let Some(id) = satker_id {
-        if !scope.contains(&id) {
-            return Err(AppError::Forbidden(
-                "Anda tidak berhak mengekspor satker tersebut".into(),
-            ));
-        }
-        scope = vec![id];
-    }
-    Ok(scope)
+async fn scope_ekspor(
+    state: &AppState,
+    user: &AuthUser,
+    satker_id: Option<Uuid>,
+) -> AppResult<Vec<Uuid>> {
+    akses::scope_filter(
+        &state.pool,
+        user.satker_akses().to_vec(),
+        satker_id,
+        "Anda tidak berhak mengekspor satker tersebut",
+    )
+    .await
 }
 
 async fn nama_satker_ekspor(state: &AppState, satker_id: Option<Uuid>) -> AppResult<String> {
@@ -2218,7 +2486,7 @@ pub async fn ekspor_jadwal_pdf(
 ) -> AppResult<Response> {
     pastikan_pengelola(&user)?;
     let (dari, sampai) = rentang(query.dari, query.sampai)?;
-    let scope = scope_ekspor(&user, query.satker_id)?;
+    let scope = scope_ekspor(&state, &user, query.satker_id).await?;
     pastikan_jadwal_rentang(&state, &scope, dari, sampai).await?;
     let rows = ph::list_jadwal(&state.pool, &scope, dari, sampai).await?;
 
@@ -2320,7 +2588,7 @@ pub async fn ekspor_rekap_pdf(
     let (dari, sampai_diminta) = rentang(query.dari, query.sampai)?;
     // Sama seperti tampilan rekap: hitung sampai hari ini saja.
     let sampai = sampai_diminta.min(hari_ini_wita());
-    let scope = scope_ekspor(&user, query.satker_id)?;
+    let scope = scope_ekspor(&state, &user, query.satker_id).await?;
     let rows = if dari > sampai {
         Vec::new()
     } else {
@@ -2595,7 +2863,7 @@ pub async fn ekspor_rekap_harian_pdf(
     let (dari, sampai_diminta) = rentang(query.dari, query.sampai)?;
     validasi_rentang_rekap_harian(dari, sampai_diminta)?;
     let sampai = sampai_diminta.min(hari_ini_wita());
-    let scope = scope_ekspor(&user, query.satker_id)?;
+    let scope = scope_ekspor(&state, &user, query.satker_id).await?;
     let rows = if dari > sampai {
         Vec::new()
     } else {
@@ -2639,7 +2907,7 @@ pub async fn ekspor_rekap_personel_pdf(
     let (dari, sampai_diminta) = rentang(query.dari, query.sampai)?;
     validasi_rentang_rekap_harian(dari, sampai_diminta)?;
     let sampai = sampai_diminta.min(hari_ini_wita());
-    let scope = scope_ekspor(&user, query.satker_id)?;
+    let scope = scope_ekspor(&state, &user, query.satker_id).await?;
     let orang = personel::find_by_id(&state.pool, personel_id)
         .await?
         .ok_or_else(|| AppError::NotFound("Personel tidak ditemukan".into()))?;

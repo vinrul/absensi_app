@@ -5,6 +5,7 @@
 	import { LABEL_STATUS_KEHADIRAN } from '#lib/types';
 	import Badge from '#lib/components/Badge.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import KanalBadge from '#lib/components/KanalBadge.svelte';
 	import Pagination from '#lib/components/Pagination.svelte';
 
 	let dari = $state('');
@@ -182,6 +183,7 @@
 						<th class="th">Jenis</th>
 						<th class="th">Status</th>
 						<th class="th">Jam</th>
+						<th class="th">Kanal</th>
 						<th class="th text-center">Jarak</th>
 						<th class="th">Catatan</th>
 					</tr>
@@ -197,9 +199,11 @@
 								<div class="flex flex-wrap gap-1">
 									<Badge tone={nada(row.status_kehadiran)}>{LABEL_STATUS_KEHADIRAN[row.status_kehadiran]}</Badge>
 									{#if row.tugas_luar}<Badge tone="amber">Tugas luar</Badge>{/if}
+									{#if row.lanjut_dari_ph}<Badge tone="amber">Lanjut PH</Badge>{/if}
 								</div>
 							</td>
 							<td class="td font-medium text-slate-800">{row.jam}</td>
+							<td class="td"><KanalBadge kanal={row.kanal} /></td>
 							<td class="td text-center text-slate-600">
 								{row.jarak_m != null ? `${row.jarak_m.toFixed(0)} m` : '-'}
 								{#if row.dalam_radius === false && row.status_kehadiran === 'dinas_kantor' && !row.tugas_luar}
@@ -214,7 +218,7 @@
 						</tr>
 					{:else}
 						<tr>
-							<td class="td text-center text-slate-500" colspan="6">
+							<td class="td text-center text-slate-500" colspan="7">
 								{memuat ? 'Memuat…' : 'Belum ada data absensi pada rentang ini.'}
 							</td>
 						</tr>

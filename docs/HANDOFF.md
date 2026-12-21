@@ -3,13 +3,15 @@
 Dokumen ini merangkum kondisi proyek, keputusan teknis, konvensi, dan pekerjaan yang tersisa.
 Baca ini dulu sebelum mengubah kode.
 
-Terakhir diverifikasi: 21 Desember 2026 (58 unit test backend + clippy; `bun run check`/`build`
+Terakhir diverifikasi: 21 Desember 2026 (59 unit test backend + clippy; `bun run check`/`build`
 dashboard & web personel; `gradlew :app:assembleDebug`, `assembleProduksiRelease`,
 `assembleStagingRelease`, `bundleProduksiRelease`; `openapi-check` 111 path; skenario
 status pendidikan, piket 8/12/24 jam/bebas, lepas dinas, jam buka superuser, **check-out Dinas
-Kantor di luar kantor (tugas luar)**, dan metadata liveness lulus lewat API dengan jam palsu
-— 6 cek liveness; skenario check-out luar 10/10 cek lewat skrip sementara).
-**Perubahan iOS belum dapat dikompilasi di Windows.**
+Kantor di luar kantor (tugas luar)**, **lanjutan setelah strong point pagi (DK/DL/selesai dan
+auto-close sesi sore)**, dan metadata liveness lulus lewat API dengan jam palsu — 6 cek
+liveness; skenario check-out luar 10/10 dan lanjutan strong point 21/21 cek lewat skrip sementara).
+**Perubahan iOS lanjutan strong point belum dapat dikompilasi di Windows** (iOS sebelumnya
+sudah dikompilasi di macOS 21 Des 2026).
 Verifikasi sebelumnya (9 Desember 2026): 45 unit test backend; `bun run check`/`build`
 dashboard; foreground service pemantau radius strong point diuji di emulator Pixel 6a API 34:
 notifikasi “keluar dari area” muncul, lokasi terkirim tiap ±30 detik, dan `/lokasi/terakhir`
@@ -46,6 +48,7 @@ Rencana dan status aplikasi iOS (SwiftUI, unlisted App Store): [`ios/README.md`]
 | Kalender hari libur nasional & khusus satker | tabel `hari_libur`, halaman **Hari Libur**, otomatis netral di penilaian |
 | CRUD personel + atasan + peran/cakupan + reset password | halaman **Data Personel**; form tanpa unit/email, jabatan kosong secara default agar diisi manual, pangkat/satker/atasan memakai **Combobox ber-pencarian** (22 tingkat Polri + 17 pangkat ASN + 4 golongan PPPK: III, V, VII, IX); filter satker hierarkis (Polres → termasuk satker anaknya); tombol **Hapus** memakai dialog konfirmasi dan soft delete |
 | **Filter satker/personel ber-pencarian** | `Combobox.svelte` dipakai di Rekap Kehadiran, Rekap Harian, Verifikasi, Detail per Orang, filter Strong Point, serta modal Jadwal/Penempatan; anggota dapat dicari lewat nama/NRP |
+| **Filter satker hierarkis (Polda/Polres)** | Semua endpoint ber-filter `satker_id` memakai `akses::scope_filter`: memilih satker induk (Polda/Polres) mencakup seluruh turunannya, tetap dibatasi cakupan akses aktor. `GET /satker` Admin Polda kini memuat Polres beserta turunannya (32 satker pada seed); otorisasi kelola `boleh_kelola_satker`/`boleh_kelola_personel` juga subtree-aware untuk Admin Polda/Polres. Dashboard memakai `FilterWilayah.svelte` + `#lib/satker.ts` untuk menambah filter **Polda** lalu **Polres** (bila ada Polres dalam cakupan) sebelum filter satker khusus `admin_sistem`/`admin_polda`; opsi satker, daftar personel, peta, dan tabel mengikuti subtree wilayah terpilih (Rekap Kehadiran/Rekap Harian/Verifikasi/Detail, Strong Point, Data Personel, Dashboard, Tracking, Titik Dinas; halaman dorman Laporan/Penilaian/Rencana/Hasil/Output juga diperbarui). Diuji 24 cek API + 15 cek UI Chrome headless (admin_polda memilih Polda/Polres → opsi satker & request ikut tersaring; admin_polres tidak melihat filter wilayah) |
 | Pagination seragam di seluruh modul daftar | komponen `Pagination.svelte` (tombol besar, pilihan 25/50/100 per halaman, default 25); lihat CHECKLIST §3.24 |
 | CRUD akun admin + username + cakupan + reset password | halaman **Akun Admin** (`/admin`); Admin Polres juga dapat membuka dan hanya mengelola `admin_satker_polres` di satker bawah polresnya |
 | Modul PH / Strong Point terpisah | migrasi `0006` + `0017` + `0018` + `0023`; `/ph/*`; halaman **Strong Point** dengan tab Jadwal, Rekap, Penempatan Anggota, Titik |
@@ -60,7 +63,10 @@ Rencana dan status aplikasi iOS (SwiftUI, unlisted App Store): [`ios/README.md`]
 | Wizard izin pertama kali sebelum login | `WizardIzinScreen.kt` + DataStore `wizard_izin_selesai` |
 | **Status Pendidikan, Piket 8/12/24 Jam/Bebas, Lepas Dinas** | migrasi `0030`–`0032`; `personel.sedang_pendidikan` diatur admin lewat Data Personel; `pendidikan` & `lepas_dinas` cukup check-in + selfie tanpa lokasi; wizard piket 8/12/24 jam + bebas + lepas dinas di Android/web personel/iOS (iOS sudah dikompilasi di macOS 21 Des 2026, uji perangkat belum); check-out piket dibatasi durasi + 1 jam; piket bebas tanpa radius/check-out; check-out lintas hari menandai tanggal check-out lepas dinas; sudah diuji lewat API dengan jam palsu (23 cek) |
 | **Check-out Dinas Kantor di luar kantor (tugas luar)** | Saat check-in DK masih terbuka, `POST /absensi` dengan `checkout_luar=true` (atau `status_kehadiran=dinas_luar` dari klien lama) mencatat satu check-out DK di luar kantor: status tetap `dinas_kantor`, `tugas_luar=true` (migrasi `0034`), jam pulang terisi, tanpa radius/QR tetapi tetap GPS + selfie, tanpa sesi Dinas Luar baru / check-out kedua; laporan matriks/PDF menampilkan jam pulang + **TL** (data lama dua siklus `alih_dari`/DK→DL tetap ditampilkan); diuji 10/10 cek via API dengan jam palsu |
-| **Active liveness tahap 1 (kedip + tengok)** | Tantangan seragam `kedip_tengok` di Android (MediaPipe Face Landmarker + `face_landmarker.task` ±3,7 MB), iOS (Vision landmarks; sudah dikompilasi di macOS 21 Des 2026, uji kamera fisik belum), dan web personel (`@mediapipe/tasks-vision` WASM + model `static/mediapipe/` ±17,5 MB); metadata `liveness_passed/challenge/skor` disimpan di `absensi` (migrasi `0033`); `liveness_passed=false`/fallback unggah → `perlu_verifikasi=true`; klien lama tanpa metadata tetap diterima; matriks harian + badge dashboard (Rekap Kehadiran) menampilkan status liveness; 6 cek API dengan jam palsu lulus, unit test `validasi_liveness` lulus (58 test backend) |
+| **Lanjutan setelah check-out Strong Point pagi** | `POST /ph/absensi` check-out strong point pagi menerima `lanjut_status` (`dinas_kantor`/`dinas_luar`, kosong = **Selesai**; migrasi `0035`): lanjut DK membuat siklus `dinas_kantor` lanjutan tanpa check-in ulang dan cukup check-out kantor di akhir hari; lanjut DL menjadikan check-out strong point sebagai awal `dinas_luar` dan cukup check-out DL di akhir tugas; lanjutan berlaku sampai sebelum sesi sore (check-in strong point sore menutup lanjutan otomatis); laporan memakai label **PH→DK/PH→DL** (`lanjut_status` di harian/matriks/sesi/PH), hari tetap 1 hadir; diuji 21/21 cek via API dengan jam palsu |
+| **Audit kanal absensi (web/Android/iOS)** | Migrasi `0036_kanal_absensi.sql`: `kanal` (`web`/`android`/`personel_web`/`ios`, nullable untuk data lama) di `refresh_token`, `absensi`, `absensi_ph`. Kanal login disimpan saat login, dibawa di JWT (`Claims.kanal`, `AuthUser::kanal()`), dipertahankan saat refresh, dan ditulis otomatis ke absensi/absensi PH. DTO: `AbsensiDto.kanal`, `AbsensiListDto.kanal`, `AbsensiPhDto.kanal`, `AbsensiHarianDto.masuk_kanal/pulang_kanal`, `MatriksHariDto.masuk_kanal/pulang_kanal`, `RekapPhHarian.masuk_kanal/pulang_kanal`. Dashboard menampilkan badge **Android/iOS/Web Personel/Web** di Rekap Harian (modal detail), Detail per Orang, Riwayat Absensi, dan Strong Point (rekap harian/detail/modal); data lama tanpa kanal tidak menampilkan badge; diuji 32 cek kanal via API |
+| **Unggah foto wajah mandiri (personel)** | Endpoint self-service `GET/POST /foto-wajah` dan `DELETE /foto-wajah/{foto_id}` (helper bersama `routes/foto_wajah.rs` dengan endpoint admin `/personel/{id}/foto-wajah`): personel mengelola foto wajahnya sendiri (JPG/PNG maks. 5 MB/foto, 10 berkas/unggahan, total 20) untuk kebutuhan face match. UI di **Profil** web personel, Android, dan iOS (daftar thumbnail, unggah banyak, hapus); berkas `/api/v1/files/{key}` tetap memeriksa pemilik atau pengelola dalam cakupan; endpoint admin tidak berubah; diuji 15 cek foto wajah via API (termasuk lintas pengguna dan regresi admin) |
+| **Active liveness tahap 1 (kedip + tengok)** | Tantangan seragam `kedip_tengok` di Android (MediaPipe Face Landmarker + `face_landmarker.task` ±3,7 MB), iOS (Vision landmarks; sudah dikompilasi di macOS 21 Des 2026, uji kamera fisik belum), dan web personel (`@mediapipe/tasks-vision` WASM + model `static/mediapipe/` ±17,5 MB); metadata `liveness_passed/challenge/skor` disimpan di `absensi` (migrasi `0033`); `liveness_passed=false`/fallback unggah → `perlu_verifikasi=true`; klien lama tanpa metadata tetap diterima; matriks harian + badge dashboard (Rekap Kehadiran) menampilkan status liveness; 6 cek API dengan jam palsu lulus, unit test `validasi_liveness` lulus (60 test backend) |
 | **Lingkungan build produksi & staging (Android/iOS)** | Android flavor `produksi` (`id.jagradewata.siapbali`) → `https://absensi.jagradewata.id/api/v1/` dan `staging` (`id.jagradewata.siapbali.staging`, nama **SIAP Bali Staging**) → `https://absensi-staging.vinrul.my.id/api/v1/`; iOS konfigurasi `Staging` + scheme `SiapBaliStaging` (`id.jagradewata.siapbali.staging`, nama **SIAP Bali Staging**) → staging, `Release`/scheme `SiapBali` → produksi, `Debug` → staging; skrip `android\build-release.bat` / `build-staging.bat` dan `ios/build-release.sh` / `build-staging.sh`; build Android produksi & staging lulus; iOS sudah `xcodegen generate` + build Debug/Release/Staging di simulator macOS 21 Des 2026 (target 16.0); archive/uji perangkat belum |
 | Absensi PH check-in/out wajib lokasi + rekap PH | e2e: GPS kosong 422, di luar radius 422; check-in/check-out ganda 409; rekap menandai tidak strong point / hanya check-in serta total telat & pulang cepat |
 | Aplikasi Android dua tab + riwayat harian | bottom nav **Beranda / Absensi** (tab Strong dihapus); wizard status → lokasi → selfie → kirim; riwayat bulan berjalan memakai **filter tanggal mulai/selesai** (default tanggal 1 s.d. akhir bulan) dan menggabungkan absensi masuk/pulang, status, serta sesi strong point (jadwal + realisasi) dalam satu baris per tanggal |
@@ -90,8 +96,9 @@ Rencana dan status aplikasi iOS (SwiftUI, unlisted App Store): [`ios/README.md`]
 | Audit log mutasi | `GET /audit` (admin global & admin Polda) + halaman **Pengaturan → Audit Log** di dashboard; mencatat mis. `PATCH /api/v1/satker/<uuid>` dengan status respons |
 | Rate limit | **Dinonaktifkan sementara**; aktifkan dengan `APP__RATE_LIMIT_ENABLED=true`. Bila aktif: login 5/menit/IP, umum 120/menit/IP |
 | **Ikon satker pada peta** | `POST/DELETE/GET /api/v1/satker/{id}/foto`; halaman Satker memiliki unggah/pratinjau/hapus ikon; dashboard dipisah menjadi tab **Peta Absensi** dan **Peta Strong Point**; marker memakai ikon satker atau marker bawaan |
-| **Peta rekap bernomor** | Rekap absensi harian dan strong point harian memiliki panel **Personel di Peta** (nomor, nama, pangkat, status); marker bernomor; daftar/matriks rekap diurutkan pangkat tertinggi → terendah |
-| Dokumentasi API | `/docs` (106 path), `/api-docs/openapi.json` |
+| **Peta rekap bernomor** | Rekap absensi harian dan strong point harian memiliki panel **Personel di Peta** (nomor, nama, pangkat, status); marker bernomor; daftar/matriks rekap diurutkan pangkat tertinggi → terendah. Popup Leaflet marker personel pada dashboard, rekap harian absensi/strong point, tracking, dan modal lokasi menampilkan **Satker** personel + unit (bila ada); diuji Chrome headless pada popup dashboard & rekap harian (5 cek lulus) |
+| **Modul Operasi** | Migrasi `0037_operasi.sql` (`operasi`, `titik_operasi`); endpoint `/operasi`, `/titik-operasi`, rekap harian/rentang + ekspor PDF; halaman sidebar **Operasi** (Daftar Operasi, Titik Operasi, Rekap Harian Operasi, Rekap Operasi) dengan `RekapOperasiHasil.svelte`. Pengelolaan hanya superuser/admin Polda/admin Polres; rekap untuk atasan/pimpinan/admin. Titik operasi **aktif** terdekat dipakai sebagai pembanding jarak/radius; tanggal di luar rentang operasi → `di_luar_rentang=true` data kosong; rekap rentang diiris dengan rentang operasi. Diuji 62 unit test, skrip API (CRUD, check-in/out operasi jam palsu 08:00–11:30 → durasi 210 menit & dalam radius, rekap, PDF, 403 personel, hapus cascade → 404), dan 10 cek UI Chrome headless (grup sidebar terlipat lalu dibuka, tambah operasi, tautan Titik, tambah titik, pilih operasi via Combobox di rekap harian/rentang, tombol Export PDF aktif); skrip sementara dihapus setelah uji |
+| Dokumentasi API | `/docs` (121 path), `/api-docs/openapi.json` |
 | Backup script | `deploy/backup.sh` (belum dijadwalkan di server) |
 
 **Belum / pekerjaan lanjutan** — lihat §9 backlog.
@@ -451,8 +458,11 @@ mengirim `client=personel_web` dan menyegarkan sesi lewat cookie httpOnly; iOS m
     (default 20 m).
 39. **Foto wajah personel disimpan terpisah dari avatar.** Tabel `personel_foto_wajah` boleh
     memiliki banyak baris per personel; foto disimpan di `APP__UPLOAD_DIR` dengan prefiks
-    `foto-wajah/{personel_id}/`. Semua admin dalam cakupan personel boleh list/upload/hapus;
-    berkas disajikan `/api/v1/files/{key}` dengan cek pemilik/cakupan.
+    `foto-wajah/{personel_id}/`. Semua admin dalam cakupan personel boleh list/upload/hapus
+    lewat `/personel/{id}/foto-wajah`; personel juga boleh mengelola **foto wajahnya sendiri**
+    lewat `/foto-wajah` (GET/POST) dan `DELETE /foto-wajah/{foto_id}` (helper bersama di
+    `routes/foto_wajah.rs`; batas 5 MB/foto, 10/unggah, 20 total). Berkas disajikan
+    `/api/v1/files/{key}` dengan cek pemilik/cakupan (pemilik selalu boleh, personel lain 403).
     Fitur ini disiapkan untuk face classification; **jangan** menganggap foto ini sebagai
     verifikasi identitas sampai model pencocokan wajah diterapkan.
 40. **QR titik dinas + titik apel, scan dulu untuk Dinas Kantor.** Kode 12 karakter
@@ -570,6 +580,73 @@ tidak menampilkan badge "Luar"/luar radius untuk tugas luar; web personel menamp
 **Tugas luar** di Beranda dan Riwayat. `perlu_verifikasi` tidak diisi untuk check-out tugas
 luar (kebijakan saat ini; bila nanti perlu ditandai, ubah di route, bukan di klien). iOS
 sudah dikompilasi di macOS 21 Des 2026 (uji perangkat belum).
+47. **Lanjutan setelah check-out strong point pagi (DK / Dinas Luar / Selesai).** Setelah
+check-out strong point **pagi** (`sesi=pagi` atau jadwal lama tanpa sesi dengan `jam_mulai`
+sebelum 12.00), `POST /ph/absensi` menerima `lanjut_status`: `dinas_kantor`, `dinas_luar`,
+atau kosong/null = **Selesai** (perilaku lama). Nilai hanya diterima pada check-out sesi
+pagi; check-in, check-out sesi sore, nilai selain DK/DL, atau masih ada siklus `absensi`
+terbuka ditolak 422. Migrasi `0035_absensi_ph_lanjut.sql` menambah `absensi_ph.lanjut_status`
+(CHECK hanya DK/DL/null) dan `absensi.lanjut_dari_ph boolean default false`.
+    - **Lanjut Dinas Kantor:** server membuat baris `absensi` `dinas_kantor` `masuk` pada jam
+dan lokasi check-out strong point dengan `lanjut_dari_ph=true` (tanpa check-in ulang, tanpa
+QR/radius/selfie baru). Personel cukup melakukan check-out Dinas Kantor di akhir hari lewat
+`POST /absensi` biasa (QR + radius + selfie bila online; boleh `checkout_luar`).
+    - **Lanjut Dinas Luar:** baris `absensi` `dinas_luar` `masuk` pada jam dan lokasi
+check-out strong point menjadi awal Dinas Luar; tidak perlu check-in Dinas Luar lagi, cukup
+check-out Dinas Luar di akhir tugas (GPS + selfie, sebelum tengah malam).
+    - **Selesai:** tidak membuat baris lanjutan; hari berstatus PH seperti sebelumnya.
+    - **Sesi sore:** bila di hari yang sama ada jadwal strong point sore, lanjutan berlaku
+sampai sebelum sesi sore; check-in sesi sore menutup otomatis siklus lanjutan (`pulang` pada
+waktu check-in sore, `lanjut_dari_ph=true`) dan penutupan otomatis ini tidak dihitung pulang
+cepat. Idempotensi: retry check-out PH memakai `client_uuid` turunan tetap sehingga baris
+lanjutan tidak dibuat dua kali (`ON CONFLICT DO NOTHING`).
+    - **Laporan:** `AbsensiDto.lanjut_dari_ph`; `AbsensiHarianDto.lanjut_status`;
+`MatriksHariDto.lanjut_status`; `MatriksSesiStrongDto.lanjut_status`; `AbsensiPhDto.lanjut_status`;
+`RekapPhHarian.lanjut_status`. DTO harian/matriks memuat `masuk_jam` = check-in paling awal
+(PH pagi), `pulang_jam` = check-out final; hari dengan lanjutan dihitung 1 hadir dan status
+efektifnya mengikuti status lanjutan. Dashboard/PDF menampilkan **PH → DK** / **PH → DL**
+(sel matriks **PH→DK/PH→DL**, legenda PDF); halaman Strong Point dashboard menampilkan
+keterangan lanjut. Android, web personel, dan iOS menampilkan tiga pilihan (**Selesai**,
+**Lanjut Dinas Kantor**, **Lanjut Dinas Luar**) di konfirmasi check-out strong point pagi;
+antrean offline menyimpan `lanjut_status`. iOS belum dikompilasi di Windows.
+48. **Kanal absensi diaudit dari sesi login, bukan `device_id`.** Saat login, `client`
+(`web`/`android`/`personel_web`/`ios`) disimpan ke `refresh_token.kanal` (migrasi
+`0036_kanal_absensi.sql`), dibawa dalam JWT `Claims.kanal` (opsional; token lama tanpa kanal
+tetap valid), dan dipertahankan saat refresh. Setiap `POST /absensi` dan `POST /ph/absensi`
+menulis `user.kanal()` ke kolom `kanal`; baris turunan (cermin PH, lanjutan PH, tutup lanjutan)
+memakai kanal sesi pelaku. Semua kolom `kanal` nullable dan dibatasi CHECK ke empat nilai itu;
+data lama tampil tanpa badge. Dashboard memakai komponen `KanalBadge.svelte` + helper
+`#lib/kanal` di Rekap Harian, Detail per Orang, Riwayat Absensi, dan Strong Point. Jangan
+menurunkan kanal dari `device_id` (nilainya bebas di klien).
+49. **Unggah foto wajah self-service memakai helper yang sama dengan admin.**
+`routes/foto_wajah.rs` berisi `daftar`, `simpan_unggahan`, dan `hapus_satu`; handler admin di
+`routes/personel.rs` memanggil helper tersebut setelah cek cakupan, sedangkan `/foto-wajah`
+makai `user.id()` sebagai pemilik dan pengunggah (`created_by`). `DELETE /foto-wajah/{id}`
+milik orang lain mengembalikan 404 (bukan 403) agar keberadaan foto tidak bocor. Klien
+tidak boleh menyimpan token di luar pola yang ada; gambar diambil lewat endpoint `/files`
+ber-bearer (web `apiBlobUrl`, Android `Api.unduh`, iOS `Endpoint.berkas`). iOS belum
+dikompilasi di Windows.
+50. **Filter `satker_id` selalu subtree lewat `akses::scope_filter`.** Jangan lagi memakai
+`scope = vec![satker_id]` pada endpoint daftar/rekap/ekspor: helper memeriksa `satker_id`
+berada dalam cakupan dasar (403 bila tidak) lalu mengembalikan `subtree(root)` yang
+diiris dengan cakupan aktor. Dengan begitu Polda/Polres sebagai filter mencakup seluruh
+turunannya tanpa membuka data di luar cakupan. `GET /personel?...&tepat_satker=true` tetap
+exact (dipakai form atasan). `GET /satker` untuk `admin_polda`/`admin_polres` memakai seluruh
+subtree cakupan (bukan hanya anak langsung). Dashboard memakai `#lib/satker.ts`
+(`satkerEfektif`, `opsiSatkerWilayah`, `personelDalamWilayah`) dan `FilterWilayah.svelte`; jaga
+urutan state `satker_id > polres_id > polda_id` saat membentuk parameter API.
+51. **Modul Operasi terpisah dari status absensi `operasi`.** Tabel `operasi` (nama, `tanggal_mulai`,
+`tanggal_selesai`, CHECK rentang, soft delete) dan `titik_operasi` (FK `operasi_id` cascade,
+koordinat, `radius_m` default 20, `is_active`, soft delete); kode titik diturunkan dari UUID
+seperti titik dinas (`SB-OP-xxxx-xxxx-xxxx`). Menghapus operasi ikut soft-delete seluruh
+titiknya. Rekap hanya memuat absensi `masuk` berstatus `operasi` dan memasangkan `pulang`
+berdasarkan `grup_id` yang sama; titik pembanding selalu titik operasi **aktif** terdekat, dengan
+`dalam_radius = jarak <= radius_m`, durasi `pulang_at - masuk_at` (menit). Tanggal rekap harian di
+luar rentang operasi mengembalikan `di_luar_rentang=true` dengan data kosong; rekap rentang
+mengiris `dari.max(tanggal_mulai)..sampai.min(tanggal_selesai)`. Hak kelola (`/operasi`
+POST/PATCH/DELETE, `/titik-operasi`*) hanya `admin_sistem`, `admin_polda`, `admin_polres`; daftar/rekap
+(`GET /operasi`, rekap + ekspor) untuk atasan, pimpinan, dan admin. PDF memakai jalur
+`service::laporan` + `service::pdf` (Chrome/Edge headless) yang sama dengan rekap lain.
 
 ---
 
@@ -580,6 +657,8 @@ sudah dikompilasi di macOS 21 Des 2026 (uji perangkat belum).
 - Error: `AppError` di `error.rs`; pesan untuk pengguna berbahasa Indonesia, detail internal
   hanya masuk log (`Self::Internal` tidak membocorkan isi).
 - Query ke DB selalu lewat `repo/`; route tidak menulis SQL langsung (kecuali agregat dashboard).
+- Filter opsional `satker_id` pada endpoint daftar memakai `service::akses::scope_filter`
+  (subtree + batas cakupan), bukan `vec![satker_id]`; `tepat_satker` khusus form atasan tetap exact.
 - Respons daftar: `{ data, meta: { page, per_page, total } }`. DTO enum memakai `snake_case`.
 - Tanggal/waktu: simpan `timestamptz` (UTC), tampilkan WITA (`service/waktu.rs`).
 - Tambah endpoint baru: daftarkan di `routes/<modul>.rs` → `router.rs` → `openapi.json`.
@@ -735,17 +814,24 @@ sudah dikompilasi di macOS 21 Des 2026 (uji perangkat belum).
 
 Base `/api/v1`. Semua butuh `Authorization: Bearer` kecuali login/refresh.
 Login menerima `username` (admin), `nrp` (personel), dan `client`
-(`web`/`android`/`personel_web`/`ios`).
+(`web`/`android`/`personel_web`/`ios`). Kanal login disimpan pada sesi dan ditulis ke `kanal`
+pada setiap absensi/absensi PH; respons `/absensi/harian`, `/absensi/matriks`, dan
+`/ph/rekap/harian` memuat `masuk_kanal`/`pulang_kanal` untuk audit dashboard.
 
 ```
 POST   /auth/login | /auth/refresh | /auth/logout | /auth/change-password
 GET    /auth/me          PATCH /auth/profile     POST /auth/foto     GET /auth/foto/{id}
+GET|POST /foto-wajah     DELETE /foto-wajah/{foto_id}   # self-service foto wajah (face match)
 GET    /satker            POST /satker            GET|PATCH /satker/{id}
 GET    /admin             POST /admin             GET|PATCH /admin/{id}   POST /admin/{id}/reset-password
 GET    /personel          POST /personel          GET|PATCH /personel/{id}
 GET|POST /personel/{id}/roles    POST /personel/{id}/reset-password
 GET|POST /personel/{id}/foto-wajah     DELETE /personel/{id}/foto-wajah/{foto_id}
 GET    /titik-dinas       POST /titik-dinas       PATCH|DELETE /titik-dinas/{id}
+GET|POST /operasi         PATCH|DELETE /operasi/{id}     # kelola: superuser/admin Polda/admin Polres
+GET    /operasi/rekap-harian?operasi_id&tanggal=     GET /operasi/rekap-harian/ekspor?operasi_id&tanggal=
+GET    /operasi/rekap?operasi_id&dari&sampai=        GET /operasi/rekap/ekspor?operasi_id&dari&sampai=
+GET|POST /titik-operasi?operasi_id=     PATCH|DELETE /titik-operasi/{id}
 GET|POST /ph/strong-point?satker_id=   PATCH|DELETE /ph/strong-point/{id}
 GET|POST /ph/penempatan?satker_id=        # satu anggota dapat memiliki beberapa titik
 PUT    /ph/penempatan/{personel_id}       # ganti seluruh titik anggota
@@ -792,12 +878,14 @@ GET    /docs              # di luar /api/v1
 ## 6. Skema database (ringkas)
 
 `satker` (3 level, +`jam_pulang_sabtu`) · `personel` (+`atasan_id`, `jenis_akun`, `username`, `sedang_pendidikan`; kolom `unit`/`email` lama, tidak diisi UI baru) ·
-`personel_role` (+`scope_satker_id`) · `refresh_token` · `titik_dinas` ·
+`personel_role` (+`scope_satker_id`) · `refresh_token` (+`kanal` audit) · `titik_dinas` ·
 `personel_foto_wajah` (banyak foto wajah per personel; PK `id`) ·
-`absensi` (unik personel+tanggal+jenis, `client_uuid` unik, `piket_jenis` untuk status `piket`) · `strong_point` (+`satker_id` induk
+`operasi` (nama, `tanggal_mulai`, `tanggal_selesai`, soft delete) · `titik_operasi` (FK
+`operasi_id`, koordinat, `radius_m` default 20, `is_active`, soft delete) ·
+`absensi` (unik personel+tanggal+jenis, `client_uuid` unik, `piket_jenis` untuk status `piket`, `kanal` audit) · `strong_point` (+`satker_id` induk
 Polda/Polres) · `penempatan_ph` (unik pasangan `personel_id`+`strong_point_id`) ·
 `jadwal_ph` (+`sesi` pagi/sore, `is_arsip`, `disalin_dari_bulan`) ·
-`jadwal_ph_personel` · `absensi_ph` (+`menit_telat`, `menit_pulang_cepat`) · `rencana_kerja` ·
+`jadwal_ph_personel` · `absensi_ph` (+`menit_telat`, `menit_pulang_cepat`, `lanjut_status`, `kanal` audit) · `rencana_kerja` ·
 `rencana_tahapan` · `hasil_kerja` · `output` · `lampiran` · `periode` · `bobot_indikator` ·
 `periode_satker_kesiapan` · `hari_libur` · `pengaturan_absensi` (singleton: `menit_buka_absensi`,
 `menit_buka_strong_point`) · `penilaian` (unik personel+periode) ·
@@ -806,9 +894,10 @@ Polda/Polres) · `penempatan_ph` (unik pasangan `personel_id`+`strong_point_id`)
 `personel.nrp` hanya wajib untuk `jenis_akun='personel'`; `personel.username` hanya wajib
 untuk `jenis_akun='admin'` (constraint `personel_identitas_check`).
 
-Migrasi: `backend/migrations/0001_init.sql` … `0034_absensi_tugas_luar.sql` (penempatan tetap,
+Migrasi: `backend/migrations/0001_init.sql` … `0037_operasi.sql` (penempatan tetap,
 fallback bulanan, hapus pola mingguan, pengaturan jam buka `0029`, enum status & piket `0030`/`0031`,
-`personel.sedang_pendidikan` `0032`, kolom liveness `0033`, `absensi.tugas_luar` `0034`). Status absensi `libur_nasional` menggantikan nama lama
+`personel.sedang_pendidikan` `0032`, kolom liveness `0033`, `absensi.tugas_luar` `0034`, kolom lanjutan strong point `0035`, kolom `kanal` audit `0036`,
+tabel modul Operasi `0037`). Status absensi `libur_nasional` menggantikan nama lama
 `ph` (nama `ph` sekarang khusus modul PH).
 Tambah migrasi baru = file `000N_nama.sql` lalu `sqlx migrate run` + `cargo sqlx prepare` bila
 memakai `query!` (saat ini semua runtime query, jadi `.sqlx` belum diperlukan).
@@ -819,10 +908,12 @@ memakai `query!` (saat ini semua runtime query, jadi `.sqlx` belum diperlukan).
 
 | Lapis | Perintah | Cakupan |
 |---|---|---|
-| Unit | `cd backend; cargo test` | geofence, scoring, deteksi berkas, kanal login, policy mock GPS, validasi liveness, status PDF DK tugas luar (58 test) |
+| Unit | `cd backend; cargo test` | geofence, scoring, deteksi berkas, kanal login (`as_str`/`dari_str`), policy mock GPS, validasi liveness, status PDF DK tugas luar, status PDF lanjutan PH→DK/PH→DL, status matriks, format durasi & titik terdekat operasi (62 test) |
 | Lint Rust | `cargo clippy --all-targets -- -D warnings` | — |
-| API e2e | `bun tools/uji/api-smoke.js` (DB `kinerja_test`, API :8091) | RBAC ber-scope, CRUD satker/personel/admin/titik dinas, kesiapan, libur, **penempatan tetap**, **salin jadwal bulanan**, **status & fallback jadwal bulan sebelumnya**, sesi, check-in telat/pulang cepat, rekap rentang, PDF, jam palsu, mock GPS flag, **jam buka superuser**, **status pendidikan/piket 8/12/24 jam/bebas/lepas dinas**, **check-out Dinas Kantor di luar kantor (tugas luar)**, **metadata liveness**. Catatan: sebagian tanggal masih hardcode `2026-11`/`2026-12` sehingga bisa gagal bila dijalankan di bulan lain; blok check-out luar memakai tanggal tetap `2026-09-10`/`2026-09-09` dan lolos 10/10 lewat skrip sementara pada jam palsu `2026-10-15` |
-| OpenAPI | `bun tools/uji/openapi-check.js` | JSON valid + seluruh `$ref` ada |
+| API e2e | `bun tools/uji/api-smoke.js` (DB `kinerja_test`, API :8091) | RBAC ber-scope, CRUD satker/personel/admin/titik dinas, kesiapan, libur, **penempatan tetap**, **salin jadwal bulanan**, **status & fallback jadwal bulan sebelumnya**, sesi, check-in telat/pulang cepat, rekap rentang, PDF, jam palsu, mock GPS flag, **jam buka superuser**, **status pendidikan/piket 8/12/24 jam/bebas/lepas dinas**, **check-out Dinas Kantor di luar kantor (tugas luar)**, **metadata liveness**. Catatan: sebagian tanggal masih hardcode `2026-11`/`2026-12` sehingga bisa gagal bila dijalankan di bulan lain; blok check-out luar memakai tanggal tetap `2026-09-10`/`2026-09-09` dan lolos 10/10 lewat skrip sementara pada jam palsu `2026-10-15`; **lanjutan strong point pagi** diuji 21/21 lewat skrip sementara (jam palsu `2026-10-14` s.d. `2026-10-19`, termasuk auto-close sesi sore dan validasi 422) |
+| OpenAPI | `bun tools/uji/openapi-check.js` | JSON valid + seluruh `$ref` ada (121 path, 22 schema) |
+| Audit kanal & foto wajah | skrip sementara (DB `kinerja_test`, API :8097) | 47 cek lulus: kanal `android`/`ios`/`personel_web` tersimpan di check-in/check-out (termasuk setelah refresh), riwayat/rekap harian/matriks memuat kanal; self-service unggah/daftar/unduh/hapus foto wajah, lintas pengguna 404/403, admin tetap dapat mengelola; skrip dihapus setelah uji |
+| **Modul Operasi** | skrip sementara API + Chrome headless (DB `kinerja_test`, API :8080, Vite :5173) | API: CRUD operasi/titik, check-in/out status operasi jam palsu 08:00–11:30 → durasi 210 menit & dalam radius, rekap harian/rentang + flag luar rentang, PDF valid, personel 403, hapus operasi cascade. UI: grup Operasi terlipat (buka → 4 submenu), tambah operasi, tautan Titik, titik terikat operasi, tambah titik, pilih operasi via Combobox di rekap harian/rentang, tombol Export PDF aktif (10 cek lulus); skrip dihapus setelah uji |
 | Periode otomatis | `bun tools/uji/periode-auto-check.js` | Hapus periode DB uji → dashboard memicu pembuatan bulan berjalan |
 | Type-check UI | `cd dashboard; bun run check` | 0 error |
 | Type-check web personel | `cd personel; bun run check` | 0 error |

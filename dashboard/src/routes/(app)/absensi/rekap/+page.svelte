@@ -22,11 +22,19 @@
 	import { LABEL_STATUS_KEHADIRAN } from '#lib/types';
 	import Badge from '#lib/components/Badge.svelte';
 	import Combobox from '#lib/components/Combobox.svelte';
+	import KanalBadge from '#lib/components/KanalBadge.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Modal from '#lib/components/Modal.svelte';
 	import Pagination from '#lib/components/Pagination.svelte';
 	import PetaLokasi from '#lib/components/PetaLokasi.svelte';
 	import PetaRekapHarian from '#lib/components/PetaRekapHarian.svelte';
+	import FilterWilayah from '#lib/components/FilterWilayah.svelte';
+	import {
+		labelSemuaSatker,
+		opsiSatkerWilayah,
+		personelDalamWilayah,
+		satkerEfektif
+	} from '#lib/satker';
 	import { alamatDariKoordinat } from '#lib/geocode';
 	import { bandingPangkat, urutPangkat } from '#lib/peta';
 
@@ -89,10 +97,29 @@
 
 	// Filter dipisah per tab agar tidak saling mengubah.
 	let filter = $state({
-		rekap: { ...rentangBawaan(), satker_id: '', personel_id: '', pangkat: '' },
-		harian: { tanggal: tanggalHariIni(), satker_id: '' },
-		verifikasi: { ...rentangBawaan(), satker_id: '', personel_id: '' },
-		detail: { ...rentangBawaan(), satker_id: '', personel_id: '' }
+		rekap: {
+			...rentangBawaan(),
+			satker_id: '',
+			polda_id: '',
+			polres_id: '',
+			personel_id: '',
+			pangkat: ''
+		},
+		harian: { tanggal: tanggalHariIni(), satker_id: '', polda_id: '', polres_id: '' },
+		verifikasi: {
+			...rentangBawaan(),
+			satker_id: '',
+			polda_id: '',
+			polres_id: '',
+			personel_id: ''
+		},
+		detail: {
+			...rentangBawaan(),
+			satker_id: '',
+			polda_id: '',
+			polres_id: '',
+			personel_id: ''
+		}
 	});
 
 	    let rekap = $state<RekapAbsensi[]>([]);
@@ -188,12 +215,53 @@
 		personelList.find((p) => p.id === filter.detail.personel_id) ?? null
 	);
 
-	function personelUntuk(satkerId: string) {
-		return satkerId ? personelList.filter((p) => p.satker_id === satkerId) : personelList;
+	function personelUntuk(rootId: string) {
+		return personelDalamWilayah(personelList, satkerList, rootId);
 	}
 
-	const opsiSatker = $derived(
-		satkerList.map((s) => ({ value: s.id, label: s.nama }))
+	const satkerRekap = $derived(
+		satkerEfektif(filter.rekap.satker_id, filter.rekap.polres_id, filter.rekap.polda_id)
+	);
+	const satkerHarian = $derived(
+		satkerEfektif(filter.harian.satker_id, filter.harian.polres_id, filter.harian.polda_id)
+	);
+	const satkerVerifikasi = $derived(
+		satkerEfektif(
+			filter.verifikasi.satker_id,
+			filter.verifikasi.polres_id,
+			filter.verifikasi.polda_id
+		)
+	);
+	const satkerDetail = $derived(
+		satkerEfektif(filter.detail.satker_id, filter.detail.polres_id, filter.detail.polda_id)
+	);
+
+	const opsiSatker = (daftar: Satker[]) => daftar.map((s) => ({ value: s.id, label: s.nama }));
+	const opsiSatkerRekap = $derived(
+		opsiSatker(opsiSatkerWilayah(satkerList, filter.rekap.polda_id, filter.rekap.polres_id))
+	);
+	const opsiSatkerHarian = $derived(
+		opsiSatker(opsiSatkerWilayah(satkerList, filter.harian.polda_id, filter.harian.polres_id))
+	);
+	const opsiSatkerVerifikasi = $derived(
+		opsiSatker(
+			opsiSatkerWilayah(satkerList, filter.verifikasi.polda_id, filter.verifikasi.polres_id)
+		)
+	);
+	const opsiSatkerDetail = $derived(
+		opsiSatker(opsiSatkerWilayah(satkerList, filter.detail.polda_id, filter.detail.polres_id))
+	);
+	const labelSatkerRekap = $derived(
+		labelSemuaSatker(satkerList, filter.rekap.polda_id, filter.rekap.polres_id)
+	);
+	const labelSatkerHarian = $derived(
+		labelSemuaSatker(satkerList, filter.harian.polda_id, filter.harian.polres_id)
+	);
+	const labelSatkerVerifikasi = $derived(
+		labelSemuaSatker(satkerList, filter.verifikasi.polda_id, filter.verifikasi.polres_id)
+	);
+	const labelSatkerDetail = $derived(
+		labelSemuaSatker(satkerList, filter.detail.polda_id, filter.detail.polres_id)
 	);
 
 	function opsiPersonel(satkerId: string) {
@@ -221,7 +289,7 @@
 	}
 
 	    function statusHarian(row: AbsensiHarian): StatusKehadiran | null {
-	        return row.status_masuk ?? row.status_pulang;
+	        return row.lanjut_status ?? row.status_masuk ?? row.status_pulang;
 	    }
 
 	    function selisihHari(dari: string, sampai: string) {
@@ -249,6 +317,7 @@
 
 	    function statusEfektif(hari: AbsensiMatriksHari): StatusKehadiran | null {
 	        const status = hari.status ?? hari.status_masuk ?? hari.status_pulang;
+	        if (hari.lanjut_status) return hari.lanjut_status;
 	        // Apel adalah Dinas Kantor; status PH tidak boleh menutupi DK-Apel.
 	        if (hari.via_apel && status === 'dinas_kantor') return 'dinas_kantor';
 	        if (hari.ph_absen && (status === null || status === 'dinas_kantor')) return 'ph';
@@ -257,8 +326,11 @@
 
 	    function labelStatusGabungan(
 	        status: StatusKehadiran | null,
-	        alihDari?: StatusKehadiran | null
+	        alihDari?: StatusKehadiran | null,
+	        lanjutStatus?: StatusKehadiran | null
 	    ) {
+	        if (lanjutStatus === 'dinas_kantor') return 'PH → DK';
+	        if (lanjutStatus === 'dinas_luar') return 'PH → DL';
 	        if (alihDari === 'dinas_kantor' && status === 'dinas_luar') return 'DK → DL';
 	        return status ? LABEL_STATUS_KEHADIRAN[status] : '—';
 	    }
@@ -278,7 +350,13 @@
 	        tanpa_keterangan: 'TK'
 	    };
 
-	    function labelMatriks(status: StatusKehadiran | null, alihDari?: StatusKehadiran | null) {
+	    function labelMatriks(
+	        status: StatusKehadiran | null,
+	        alihDari?: StatusKehadiran | null,
+	        lanjutStatus?: StatusKehadiran | null
+	    ) {
+	        if (lanjutStatus === 'dinas_kantor') return 'PH→DK';
+	        if (lanjutStatus === 'dinas_luar') return 'PH→DL';
 	        if (alihDari === 'dinas_kantor' && status === 'dinas_luar') return 'DK→DL';
 	        return status ? LABEL_MATRIKS[status] : '-';
 	    }
@@ -334,7 +412,7 @@
 	        const bagian = [orang.nama, tanggalSingkat(tanggal)];
 	        if (hari.tidak_absen) bagian.push('Tidak absen');
 	        if (hari.lepas_dinas) bagian.push('lepas dinas');
-	        if (status) bagian.push(labelStatusGabungan(status, hari.alih_dari));
+	        if (status) bagian.push(labelStatusGabungan(status, hari.alih_dari, hari.lanjut_status));
 	        if (hari.tugas_luar) bagian.push('tugas luar (check-out di luar kantor)');
 	        if (hari.via_apel) {
 	            bagian.push(
@@ -720,7 +798,7 @@
 	                dari: filter.rekap.dari,
 	                sampai: filter.rekap.sampai
 	            });
-	            if (filter.rekap.satker_id) paramsRekap.set('satker_id', filter.rekap.satker_id);
+	            if (satkerRekap) paramsRekap.set('satker_id', satkerRekap);
 
 	            if (modeRekap === 'matriks') {
 	                const paramsMatriks = new URLSearchParams(paramsRekap);
@@ -768,9 +846,9 @@
 	                dari: filter.harian.tanggal,
 	                sampai: filter.harian.tanggal
 	            });
-	            if (filter.harian.satker_id) params.set('satker_id', filter.harian.satker_id);
+	            if (satkerHarian) params.set('satker_id', satkerHarian);
 	            const paramsTitik = new URLSearchParams();
-	            if (filter.harian.satker_id) paramsTitik.set('satker_id', filter.harian.satker_id);
+	            if (satkerHarian) paramsTitik.set('satker_id', satkerHarian);
 	            const queryTitik = paramsTitik.toString();
 	            const akhiranTitik = queryTitik ? `?${queryTitik}` : '';
 	            const [hasilMatriks, titik, strong] = await Promise.all([
@@ -800,7 +878,7 @@
 
 			params.set('dari', filter.verifikasi.dari);
 			params.set('sampai', filter.verifikasi.sampai);
-			if (filter.verifikasi.satker_id) params.set('satker_id', filter.verifikasi.satker_id);
+			if (satkerVerifikasi) params.set('satker_id', satkerVerifikasi);
 			if (filter.verifikasi.personel_id) params.set('personel_id', filter.verifikasi.personel_id);
 
 			const hasil = await api<ListResponse<AbsensiHarian>>(`/absensi/harian?${params}`);
@@ -829,7 +907,7 @@
 
 			params.set('dari', filter.detail.dari);
 			params.set('sampai', filter.detail.sampai);
-			if (filter.detail.satker_id) params.set('satker_id', filter.detail.satker_id);
+			if (satkerDetail) params.set('satker_id', satkerDetail);
 
 			const hasil = await api<ListResponse<AbsensiHarian>>(`/absensi/harian?${params}`);
 			detail = hasil;
@@ -881,10 +959,24 @@
 	function ubahSatker(id: TabId) {
 		if (id === 'harian') return muatRekapHarian();
 		const aktif = filter[id];
-		const daftar = personelUntuk(aktif.satker_id);
+		const efektif = satkerEfektif(aktif.satker_id, aktif.polres_id, aktif.polda_id);
+		const daftar = personelUntuk(efektif);
 		if (aktif.personel_id && !daftar.some((p) => p.id === aktif.personel_id)) {
 			aktif.personel_id = '';
 		}
+		if (id === 'rekap') filter.rekap.pangkat = '';
+		muatTab(id);
+	}
+
+	function ubahWilayah(id: TabId) {
+		if (id === 'harian') {
+			filter.harian.satker_id = '';
+			void muatRekapHarian();
+			return;
+		}
+		const aktif = filter[id];
+		aktif.satker_id = '';
+		if ('personel_id' in aktif) aktif.personel_id = '';
 		if (id === 'rekap') filter.rekap.pangkat = '';
 		muatTab(id);
 	}
@@ -911,7 +1003,8 @@
 				dari: aktif.dari,
 				sampai: aktif.sampai
 			});
-			if (aktif.satker_id) params.set('satker_id', aktif.satker_id);
+			const efektif = satkerEfektif(aktif.satker_id, aktif.polres_id, aktif.polda_id);
+			if (efektif) params.set('satker_id', efektif);
 			if (tab !== 'rekap' && aktif.personel_id) params.set('personel_id', aktif.personel_id);
 			if (tab === 'rekap' && tampilan === 'matriks' && aktif.personel_id) {
 				params.set('personel_id', aktif.personel_id);
@@ -977,7 +1070,7 @@
 				dari: filter.rekap.dari,
 				sampai: filter.rekap.sampai
 			});
-			if (filter.rekap.satker_id) params.set('satker_id', filter.rekap.satker_id);
+			if (satkerRekap) params.set('satker_id', satkerRekap);
 
 			const hasil = await api<{ data: FotoAbsensi[] }>(`/absensi/foto?${params}`);
 			const item = await Promise.all(
@@ -1178,14 +1271,21 @@
 							onchange={() => muatRekap()}
 						/>
 					</div>
+					<FilterWilayah
+						satkerList={satkerList}
+						bind:poldaId={filter.rekap.polda_id}
+						bind:polresId={filter.rekap.polres_id}
+						idPrefix="rekap"
+						onchange={() => ubahWilayah('rekap')}
+					/>
 					<div class="min-w-64">
 						<label class="label" for="rekap-satker">Satker</label>
 						<Combobox
 							id="rekap-satker"
 							bind:value={filter.rekap.satker_id}
-							options={opsiSatker}
-							placeholder="Semua Satker"
-							labelKosong="Semua Satker"
+							options={opsiSatkerRekap}
+							placeholder={labelSatkerRekap}
+							labelKosong={labelSatkerRekap}
 							onchange={() => ubahSatker('rekap')}
 						/>
 					</div>
@@ -1210,7 +1310,7 @@
 							<Combobox
 								id="rekap-personel"
 								bind:value={filter.rekap.personel_id}
-								options={opsiPersonel(filter.rekap.satker_id)}
+								options={opsiPersonel(satkerRekap)}
 								placeholder="Semua Personel"
 								labelKosong="Semua Personel"
 								onchange={() => muatRekap()}
@@ -1232,14 +1332,21 @@
 						onchange={() => muatRekapHarian()}
 					/>
 				</div>
+			<FilterWilayah
+					satkerList={satkerList}
+					bind:poldaId={filter.harian.polda_id}
+					bind:polresId={filter.harian.polres_id}
+					idPrefix="harian"
+					onchange={() => ubahWilayah('harian')}
+				/>
 				<div class="min-w-64">
 					<label class="label" for="harian-satker">Satker</label>
 					<Combobox
 						id="harian-satker"
 						bind:value={filter.harian.satker_id}
-						options={opsiSatker}
-						placeholder="Semua Satker"
-						labelKosong="Semua Satker"
+						options={opsiSatkerHarian}
+						placeholder={labelSatkerHarian}
+						labelKosong={labelSatkerHarian}
 						onchange={() => muatRekapHarian()}
 					/>
 				</div>
@@ -1277,14 +1384,21 @@
 						onchange={() => muatVerifikasi()}
 					/>
 				</div>
+				<FilterWilayah
+					satkerList={satkerList}
+					bind:poldaId={filter.verifikasi.polda_id}
+					bind:polresId={filter.verifikasi.polres_id}
+					idPrefix="verif"
+					onchange={() => ubahWilayah('verifikasi')}
+				/>
 				<div class="min-w-64">
 					<label class="label" for="verif-satker">Satker</label>
 					<Combobox
 						id="verif-satker"
 						bind:value={filter.verifikasi.satker_id}
-						options={opsiSatker}
-						placeholder="Semua Satker"
-						labelKosong="Semua Satker"
+						options={opsiSatkerVerifikasi}
+						placeholder={labelSatkerVerifikasi}
+						labelKosong={labelSatkerVerifikasi}
 						onchange={() => ubahSatker('verifikasi')}
 					/>
 				</div>
@@ -1293,7 +1407,7 @@
 					<Combobox
 						id="verif-personel"
 						bind:value={filter.verifikasi.personel_id}
-						options={opsiPersonel(filter.verifikasi.satker_id)}
+						options={opsiPersonel(satkerVerifikasi)}
 						placeholder="Semua Personel"
 						labelKosong="Semua Personel"
 						onchange={() => muatVerifikasi()}
@@ -1322,14 +1436,21 @@
 						onchange={() => muatDetail()}
 					/>
 				</div>
+				<FilterWilayah
+					satkerList={satkerList}
+					bind:poldaId={filter.detail.polda_id}
+					bind:polresId={filter.detail.polres_id}
+					idPrefix="detail"
+					onchange={() => ubahWilayah('detail')}
+				/>
 				<div class="min-w-64">
 					<label class="label" for="detail-satker">Satker</label>
 					<Combobox
 						id="detail-satker"
 						bind:value={filter.detail.satker_id}
-						options={opsiSatker}
-						placeholder="Semua Satker"
-						labelKosong="Semua Satker"
+						options={opsiSatkerDetail}
+						placeholder={labelSatkerDetail}
+						labelKosong={labelSatkerDetail}
 						onchange={() => ubahSatker('detail')}
 					/>
 				</div>
@@ -1338,7 +1459,7 @@
 					<Combobox
 						id="detail-personel"
 						bind:value={filter.detail.personel_id}
-						options={opsiPersonel(filter.detail.satker_id)}
+						options={opsiPersonel(satkerDetail)}
 						placeholder="Pilih personel…"
 						labelKosong="Pilih personel…"
 						onchange={() => muatDetail()}
@@ -1361,8 +1482,8 @@
 					</h2>
 					<p class="text-[11px] text-slate-500">
 						{matriksHarian?.data.length ?? 0} personel ·
-						{filter.harian.satker_id
-							? (satkerMap.get(filter.harian.satker_id) ?? '-')
+						{satkerHarian
+							? (satkerMap.get(satkerHarian) ?? '-')
 							: 'Semua Satker'} ·
 						{modeHarian === 'ringkasan'
 							? 'klik kartu untuk melihat daftar orang'
@@ -1483,7 +1604,7 @@
 													<Badge tone="red">Tidak Absen</Badge>
 												{:else if status}
 													<div class="flex flex-wrap gap-1">
-														<Badge tone={nadaStatus(status)}>{labelStatusGabungan(status, hari?.alih_dari)}</Badge>
+														<Badge tone={nadaStatus(status)}>{labelStatusGabungan(status, hari?.alih_dari, hari?.lanjut_status)}</Badge>
 														{#if hari?.via_apel}<Badge tone="blue">Apel</Badge>{/if}
 														{#if hari?.tugas_luar}<Badge tone="amber">Tugas Luar</Badge>{/if}
 													</div>
@@ -1629,7 +1750,7 @@
 																status
 															)}"
 														>
-															{labelMatriks(status, hari.alih_dari)}
+															{labelMatriks(status, hari.alih_dari, hari.lanjut_status)}
 														</span>
 													{/if}
 													{#if hari.via_apel}
@@ -1928,7 +2049,7 @@
 								</td>
 								<td class="td">
 									{#if status}
-										<Badge tone={nadaStatus(status)}>{labelStatusGabungan(status, row.alih_dari)}</Badge>
+										<Badge tone={nadaStatus(status)}>{labelStatusGabungan(status, row.alih_dari, row.lanjut_status)}</Badge>
 									{:else}
 										<span class="text-xs text-slate-400">—</span>
 									{/if}
@@ -2044,14 +2165,24 @@
 									</td>
 									<td class="td text-center font-medium text-slate-800">
 										{row.masuk_jam ?? '—'}
+										{#if row.masuk_kanal}
+											<div class="mt-1 flex justify-center">
+												<KanalBadge kanal={row.masuk_kanal} kecil />
+											</div>
+										{/if}
 									</td>
 									<td class="td text-center font-medium text-slate-800">
 										{row.pulang_jam ?? '—'}
+										{#if row.pulang_kanal}
+											<div class="mt-1 flex justify-center">
+												<KanalBadge kanal={row.pulang_kanal} kecil />
+											</div>
+										{/if}
 									</td>
 									<td class="td">
 										{#if status}
 											<div class="flex flex-wrap gap-1">
-												<Badge tone={nadaStatus(status)}>{labelStatusGabungan(status, row.alih_dari)}</Badge>
+												<Badge tone={nadaStatus(status)}>{labelStatusGabungan(status, row.alih_dari, row.lanjut_status)}</Badge>
 												{#if row.tugas_luar}<Badge tone="amber">Tugas Luar</Badge>{/if}
 												{#if row.via_apel}<Badge tone="blue">Apel</Badge>{/if}
 											</div>
@@ -2203,7 +2334,7 @@
 					{pilihVerifikasi.masuk_jam ?? '—'} · Pulang: {pilihVerifikasi.pulang_jam ?? '—'}
 				</p>
 				<p class="mt-1 text-xs text-slate-600">
-					Status: {status ? labelStatusGabungan(status, pilihVerifikasi.alih_dari) : '—'}
+					Status: {status ? labelStatusGabungan(status, pilihVerifikasi.alih_dari, pilihVerifikasi.lanjut_status) : '—'}
 					{#if pilihVerifikasi.menit_telat > 0}
 						· Telat {pilihVerifikasi.menit_telat} menit
 					{/if}
@@ -2339,7 +2470,7 @@
 					<PetaLokasi
 						latitude={petaDetail.masuk_latitude ?? 0}
 						longitude={petaDetail.masuk_longitude ?? 0}
-						label={`Absensi masuk ${petaDetail.masuk_jam ?? ''}`}
+						label={`${petaDetail.personel_nama} · ${satkerMap.get(petaDetail.satker_id) ?? '-'} · Absensi masuk ${petaDetail.masuk_jam ?? ''}`}
 					/>
 				</div>
 			{/if}
@@ -2351,7 +2482,7 @@
 					<PetaLokasi
 						latitude={petaDetail.pulang_latitude ?? 0}
 						longitude={petaDetail.pulang_longitude ?? 0}
-						label={`Absensi pulang ${petaDetail.pulang_jam ?? ''}`}
+						label={`${petaDetail.personel_nama} · ${satkerMap.get(petaDetail.satker_id) ?? '-'} · Absensi pulang ${petaDetail.pulang_jam ?? ''}`}
 					/>
 				</div>
 			{/if}
@@ -2394,7 +2525,7 @@
 				</div>
 				<div class="mt-2 flex flex-wrap gap-1">
 					{#if status}
-						<Badge tone={nadaStatus(status)}>{labelStatusGabungan(status, hari.alih_dari)}</Badge>
+						<Badge tone={nadaStatus(status)}>{labelStatusGabungan(status, hari.alih_dari, hari.lanjut_status)}</Badge>
 					{/if}
 					{#if hari.tidak_absen}<Badge tone="slate">Tidak absen</Badge>{/if}
 					{#if hari.lepas_dinas}<Badge tone="green">Lepas dinas</Badge>{/if}
@@ -2426,6 +2557,11 @@
 					<p class="mt-1 font-mono text-xl font-semibold text-slate-800">
 						{hari.masuk_jam ?? '-'}
 					</p>
+					{#if hari.masuk_kanal}
+						<div class="mt-1">
+							<KanalBadge kanal={hari.masuk_kanal} />
+						</div>
+					{/if}
 					{#if hari.menit_telat > 0}
 						<p class="text-xs font-medium text-amber-700">
 							Telat {hari.menit_telat} menit
@@ -2441,6 +2577,11 @@
 					<p class="mt-1 font-mono text-xl font-semibold text-slate-800">
 						{hari.pulang_jam ?? '-'}
 					</p>
+					{#if hari.pulang_kanal}
+						<div class="mt-1">
+							<KanalBadge kanal={hari.pulang_kanal} />
+						</div>
+					{/if}
 					{#if hari.menit_pulang_cepat > 0}
 						<p class="text-xs font-medium text-amber-700">
 							Pulang cepat {hari.menit_pulang_cepat} menit
@@ -2501,7 +2642,11 @@
 					</p>
 					{#if bolehPeta}
 						{#key `${lat},${lng}`}
-							<PetaLokasi latitude={lat} longitude={lng} label={`Lokasi ${orang.nama}`} />
+							<PetaLokasi
+								latitude={lat}
+								longitude={lng}
+								label={`Lokasi ${orang.nama} · ${orang.satker_nama || satkerMap.get(orang.satker_id) || '-'}`}
+							/>
 						{/key}
 					{/if}
 				</div>
@@ -2589,7 +2734,7 @@
 								</p>
 								<div class="mt-1 flex flex-wrap gap-1">
 									{#if status}
-										<Badge tone={nadaStatus(status)}>{labelStatusGabungan(status, hari?.alih_dari)}</Badge>
+										<Badge tone={nadaStatus(status)}>{labelStatusGabungan(status, hari?.alih_dari, hari?.lanjut_status)}</Badge>
 									{/if}
 									{#if hari?.tidak_absen}<Badge tone="slate">TA</Badge>{/if}
 									{#if hari?.lepas_dinas}<Badge tone="green">Lepas Dinas</Badge>{/if}

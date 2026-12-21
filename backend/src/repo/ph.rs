@@ -8,7 +8,7 @@ use sqlx::PgPool;
 use std::collections::HashMap;
 use uuid::Uuid;
 
-use crate::domain::enums::AbsensiJenis;
+use crate::domain::enums::{AbsensiJenis, StatusKehadiran};
 use crate::error::{AppError, AppResult};
 use crate::service::waktu::{akhir_bulan, awal_bulan};
 
@@ -73,6 +73,7 @@ pub struct JadwalMatriksRow {
     pub pulang_jam: Option<NaiveTime>,
     pub menit_telat: i64,
     pub menit_pulang_cepat: i64,
+    pub lanjut_status: Option<StatusKehadiran>,
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -112,6 +113,9 @@ pub struct AbsensiPhRow {
     pub catatan_verifikator: Option<String>,
     pub menit_telat: i32,
     pub menit_pulang_cepat: i32,
+    pub lanjut_status: Option<StatusKehadiran>,
+    /// Kanal klien saat check-in/check-out (web/android/personel_web/ios).
+    pub kanal: Option<String>,
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -167,6 +171,10 @@ pub struct RekapPhHarianRow {
     pub masuk_longitude: Option<f64>,
     pub menit_telat: i64,
     pub menit_pulang_cepat: i64,
+    pub lanjut_status: Option<StatusKehadiran>,
+    /// Kanal klien saat check-in/check-out (web/android/personel_web/ios).
+    pub masuk_kanal: Option<String>,
+    pub pulang_kanal: Option<String>,
 }
 
 pub struct NewAbsensiPh {
@@ -190,6 +198,9 @@ pub struct NewAbsensiPh {
     pub perlu_verifikasi: bool,
     pub menit_telat: i32,
     pub menit_pulang_cepat: i32,
+    pub lanjut_status: Option<StatusKehadiran>,
+    /// Kanal klien saat check-in/check-out (web/android/personel_web/ios).
+    pub kanal: Option<String>,
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -851,7 +862,10 @@ pub async fn jadwal_matriks(
                coalesce(
                    max(ap.menit_pulang_cepat) FILTER (WHERE ap.jenis = 'pulang'),
                    0
-               )::bigint AS menit_pulang_cepat
+               )::bigint AS menit_pulang_cepat,
+               (array_agg(ap.lanjut_status ORDER BY ap.captured_at) FILTER (
+                   WHERE ap.jenis = 'pulang' AND ap.lanjut_status IS NOT NULL
+               ))[1] AS lanjut_status
           FROM jadwal_ph j
           JOIN jadwal_ph_personel jp ON jp.jadwal_ph_id = j.id
           JOIN strong_point sp ON sp.id = j.strong_point_id
@@ -1383,7 +1397,7 @@ pub async fn find_absensi_ph(pool: &PgPool, id: Uuid) -> AppResult<Option<Absens
                ap.akurasi_m::float8 AS akurasi_m, ap.jarak_m::float8 AS jarak_m,
                ap.dalam_radius, ap.foto_path, ap.is_offline, ap.is_mock_suspect,
                ap.perlu_verifikasi, ap.verified_at, ap.catatan_verifikator,
-               ap.menit_telat, ap.menit_pulang_cepat
+               ap.menit_telat, ap.menit_pulang_cepat, ap.lanjut_status, ap.kanal
           FROM absensi_ph ap
           JOIN personel p ON p.id = ap.personel_id
           JOIN strong_point sp ON sp.id = ap.strong_point_id
@@ -1408,7 +1422,7 @@ pub async fn find_absensi_ph_by_client(
                ap.akurasi_m::float8 AS akurasi_m, ap.jarak_m::float8 AS jarak_m,
                ap.dalam_radius, ap.foto_path, ap.is_offline, ap.is_mock_suspect,
                ap.perlu_verifikasi, ap.verified_at, ap.catatan_verifikator,
-               ap.menit_telat, ap.menit_pulang_cepat
+               ap.menit_telat, ap.menit_pulang_cepat, ap.lanjut_status, ap.kanal
           FROM absensi_ph ap
           JOIN personel p ON p.id = ap.personel_id
           JOIN strong_point sp ON sp.id = ap.strong_point_id
@@ -1560,11 +1574,11 @@ pub async fn insert_absensi_ph(pool: &PgPool, data: &NewAbsensiPh) -> AppResult<
              id, client_uuid, jadwal_ph_id, personel_id, strong_point_id, satker_id,
              jenis, captured_at, jam, latitude, longitude, akurasi_m, jarak_m,
              dalam_radius, foto_path, is_offline, is_mock_suspect, perlu_verifikasi,
-             menit_telat, menit_pulang_cepat
+             menit_telat, menit_pulang_cepat, lanjut_status, kanal
          )
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
                  $10::float8::numeric, $11::float8::numeric, $12::float8::numeric,
-                 $13::float8::numeric, $14, $15, $16, $17, $18, $19, $20)
+                 $13::float8::numeric, $14, $15, $16, $17, $18, $19, $20, $21, $22)
          ON CONFLICT (client_uuid) DO NOTHING",
     )
     .bind(data.id)
@@ -1587,6 +1601,8 @@ pub async fn insert_absensi_ph(pool: &PgPool, data: &NewAbsensiPh) -> AppResult<
     .bind(data.perlu_verifikasi)
     .bind(data.menit_telat)
     .bind(data.menit_pulang_cepat)
+    .bind(data.lanjut_status)
+    .bind(data.kanal.as_deref())
     .execute(pool)
     .await?;
     Ok(result.rows_affected() as i64)
@@ -1607,7 +1623,7 @@ pub async fn list_absensi_ph_saya(
                ap.akurasi_m::float8 AS akurasi_m, ap.jarak_m::float8 AS jarak_m,
                ap.dalam_radius, ap.foto_path, ap.is_offline, ap.is_mock_suspect,
                ap.perlu_verifikasi, ap.verified_at, ap.catatan_verifikator,
-               ap.menit_telat, ap.menit_pulang_cepat
+               ap.menit_telat, ap.menit_pulang_cepat, ap.lanjut_status, ap.kanal
           FROM absensi_ph ap
           JOIN personel p ON p.id = ap.personel_id
           JOIN strong_point sp ON sp.id = ap.strong_point_id
@@ -1637,7 +1653,7 @@ pub async fn list_absensi_ph_jadwal(
                ap.akurasi_m::float8 AS akurasi_m, ap.jarak_m::float8 AS jarak_m,
                ap.dalam_radius, ap.foto_path, ap.is_offline, ap.is_mock_suspect,
                ap.perlu_verifikasi, ap.verified_at, ap.catatan_verifikator,
-               ap.menit_telat, ap.menit_pulang_cepat
+               ap.menit_telat, ap.menit_pulang_cepat, ap.lanjut_status, ap.kanal
           FROM absensi_ph ap
           JOIN personel p ON p.id = ap.personel_id
           JOIN strong_point sp ON sp.id = ap.strong_point_id
@@ -1772,7 +1788,16 @@ pub async fn rekap_ph_harian(
                coalesce(max(ap.menit_telat) FILTER (WHERE ap.jenis = 'masuk'), 0)::bigint
                    AS menit_telat,
                coalesce(max(ap.menit_pulang_cepat) FILTER (WHERE ap.jenis = 'pulang'), 0)::bigint
-                   AS menit_pulang_cepat
+                   AS menit_pulang_cepat,
+               (array_agg(ap.lanjut_status ORDER BY ap.captured_at) FILTER (
+                   WHERE ap.jenis = 'pulang' AND ap.lanjut_status IS NOT NULL
+               ))[1] AS lanjut_status,
+               (array_agg(ap.kanal ORDER BY ap.captured_at DESC) FILTER (
+                   WHERE ap.jenis = 'masuk' AND ap.kanal IS NOT NULL
+               ))[1] AS masuk_kanal,
+               (array_agg(ap.kanal ORDER BY ap.captured_at DESC) FILTER (
+                   WHERE ap.jenis = 'pulang' AND ap.kanal IS NOT NULL
+               ))[1] AS pulang_kanal
           FROM jadwal_ph j
           JOIN jadwal_ph_personel jp ON jp.jadwal_ph_id = j.id
           JOIN personel p ON p.id = jp.personel_id

@@ -20,12 +20,15 @@
 	} from '#lib/types';
 	import Badge from '#lib/components/Badge.svelte';
 	import Combobox from '#lib/components/Combobox.svelte';
+	import FilterWilayah from '#lib/components/FilterWilayah.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import KanalBadge from '#lib/components/KanalBadge.svelte';
 	import Modal from '#lib/components/Modal.svelte';
 	import Pagination from '#lib/components/Pagination.svelte';
 	import PetaPicker from '#lib/components/PetaPicker.svelte';
 	import PetaRekapHarianPh from '#lib/components/PetaRekapHarianPh.svelte';
 	import { bandingPangkat, urutPangkat } from '#lib/peta';
+	import { labelSemuaSatker, opsiSatkerWilayah, satkerEfektif } from '#lib/satker';
 
 	type Tab = 'jadwal' | 'rekap' | 'harian' | 'penempatan' | 'titik';
 
@@ -134,6 +137,8 @@
 	let sampaiRekap = $state(hariIni);
 	let tab = $state<Tab>('jadwal');
 	let satkerId = $state('');
+	let poldaId = $state('');
+	let polresId = $state('');
 	let satkerList = $state<Satker[]>([]);
 	let jadwal = $state<JadwalPh[]>([]);
 	let statusJadwal = $state<StatusJadwalPh | null>(null);
@@ -477,6 +482,15 @@
 	const opsiSatker = $derived(
 		satkerList.map((s) => ({ value: s.id, label: s.nama, grup: LABEL_LEVEL[s.level] }))
 	);
+	const satkerFilter = $derived(satkerEfektif(satkerId, polresId, poldaId));
+	const opsiSatkerFilter = $derived(
+		opsiSatkerWilayah(satkerList, poldaId, polresId).map((s) => ({
+			value: s.id,
+			label: s.nama,
+			grup: LABEL_LEVEL[s.level]
+		}))
+	);
+	const labelSatkerFilter = $derived(labelSemuaSatker(satkerList, poldaId, polresId));
 	const opsiOwner = $derived(
 		ownerOptions.map((s) => ({ value: s.id, label: s.nama, grup: LABEL_LEVEL[s.level] }))
 	);
@@ -739,9 +753,9 @@
 		try {
 			if (tab === 'jadwal') {
 				const params = new URLSearchParams({ dari: dariAktif, sampai: sampaiAktif });
-				if (satkerId) params.set('satker_id', satkerId);
+				if (satkerFilter) params.set('satker_id', satkerFilter);
 				const paramsStatus = new URLSearchParams({ bulan: bulanJadwal || bulanIni });
-				if (satkerId) paramsStatus.set('satker_id', satkerId);
+				if (satkerFilter) paramsStatus.set('satker_id', satkerFilter);
 				jadwal = await api<JadwalPh[]>(`/ph/jadwal?${params}`);
 				statusJadwal = await api<StatusJadwalPh>(`/ph/jadwal/status?${paramsStatus}`);
 			} else if (tab === 'rekap') {
@@ -751,7 +765,7 @@
 					return;
 				}
 				const params = new URLSearchParams({ dari: dariRekap, sampai: sampaiRekap });
-				if (satkerId) params.set('satker_id', satkerId);
+				if (satkerFilter) params.set('satker_id', satkerFilter);
 				const [hasilRekap, hasilHarian] = await Promise.all([
 					api<{
 						rentang: { dari: string; sampai: string };
@@ -774,7 +788,7 @@
 					dari: tanggalHarianPh,
 					sampai: tanggalHarianPh
 				});
-				if (satkerId) params.set('satker_id', satkerId);
+				if (satkerFilter) params.set('satker_id', satkerFilter);
 				const hasil = await api<{
 					rentang: { dari: string; sampai: string };
 					data: RekapPhHarian[];
@@ -782,9 +796,10 @@
 				harianPh = hasil.data;
 				tutupKategoriHarianPh();
 			} else if (tab === 'penempatan') {
-				let pilihan = satkerId;
+				let pilihan = satkerFilter;
 				if (!pilihan || !satkerRowMap.has(pilihan)) {
-					pilihan = satkerList.find((row) => row.level === 'satker')?.id ?? satkerList[0]?.id ?? '';
+					const daftar = opsiSatkerWilayah(satkerList, poldaId, polresId);
+					pilihan = daftar.find((row) => row.level === 'satker')?.id ?? daftar[0]?.id ?? '';
 					satkerId = pilihan;
 				}
 				if (!pilihan) return;
@@ -813,6 +828,12 @@
 		void muatTab();
 	}
 
+	function ubahWilayahFilter() {
+		satkerId = '';
+		cariPenempatan = '';
+		void muatTab();
+	}
+
 	async function muatPilihanJadwal(satker: string) {
 		cariPersonelJadwal = '';
 		if (!satker) {
@@ -835,7 +856,11 @@
 
 	function pilihSatkerAktif() {
 		if (satkerId) return satkerId;
-		satkerId = satkerList.find((row) => row.level === 'satker')?.id ?? '';
+		const daftar = opsiSatkerWilayah(satkerList, poldaId, polresId);
+		satkerId =
+			daftar.find((row) => row.level === 'satker')?.id ??
+			satkerList.find((row) => row.level === 'satker')?.id ??
+			'';
 		return satkerId;
 	}
 
@@ -1061,7 +1086,15 @@
 		modeTempatPersonel = null;
 		anggotaTempat = [];
 		const opsi = satkerTempatOptions;
-		satkerTempat = opsi.some((row) => row.id === satkerId) ? satkerId : (opsi[0]?.id ?? '');
+		const turunan = opsiSatkerWilayah(satkerList, poldaId, polresId).filter((row) =>
+			opsi.some((item) => item.id === row.id)
+		);
+		satkerTempat = opsi.some((row) => row.id === satkerId)
+			? satkerId
+			: (turunan.find((row) => row.level === 'satker')?.id ??
+				turunan[0]?.id ??
+				opsi[0]?.id ??
+				'');
 		titikTempat = '';
 		titikTempatEdit = [];
 		formTempatTerbuka = true;
@@ -1307,7 +1340,7 @@
 		error = null;
 		try {
 			const params = new URLSearchParams({ dari: dariAktif, sampai: sampaiAktif });
-			if (satkerId) params.set('satker_id', satkerId);
+			if (satkerFilter) params.set('satker_id', satkerFilter);
 			const jenis =
 				tab === 'rekap' ? (modeRekapPh === 'harian' ? 'rekap/harian' : 'rekap') : 'jadwal';
 			const blob = await apiBlob(`/ph/${jenis}/ekspor?${params}`);
@@ -1355,7 +1388,7 @@
 				sampai: sampaiRekap,
 				personel_id: id
 			});
-			if (satkerId) params.set('satker_id', satkerId);
+			if (satkerFilter) params.set('satker_id', satkerFilter);
 			const [orang, hasil] = await Promise.all([
 				api<Personel>(`/personel/${id}`),
 				api<{ rentang: { dari: string; sampai: string }; data: RekapPhHarian[] }>(
@@ -1379,7 +1412,7 @@
 		error = null;
 		try {
 			const params = new URLSearchParams({ dari: dariRekap, sampai: sampaiRekap });
-			if (satkerId) params.set('satker_id', satkerId);
+			if (satkerFilter) params.set('satker_id', satkerFilter);
 			const blob = await apiBlob(`/ph/rekap/personel/${detailId}/ekspor?${params}`);
 			const url = URL.createObjectURL(blob);
 			const tautan = document.createElement('a');
@@ -1408,7 +1441,7 @@
 				dari: dariRekap,
 				sampai: sampaiRekap
 			});
-			if (satkerId) params.set('satker_id', satkerId);
+			if (satkerFilter) params.set('satker_id', satkerFilter);
 			const hasil = await api<FotoPh[]>(`/ph/foto?${params}`);
 			const item = await Promise.all(
 				hasil.map(async (foto) => ({
@@ -1698,14 +1731,21 @@
 					</button>
 					<p class="pb-2 text-[11px] text-slate-500">Default hari ini.</p>
 				{/if}
+				<FilterWilayah
+					satkerList={satkerList}
+					bind:poldaId={poldaId}
+					bind:polresId={polresId}
+					idPrefix="ph"
+					onchange={ubahWilayahFilter}
+				/>
 				<div class="min-w-56 flex-1">
 					<label class="label" for="satker">Satker</label>
 					<Combobox
 						id="satker"
 						bind:value={satkerId}
-						options={opsiSatker}
-						placeholder="Semua Satker"
-						labelKosong="Semua Satker"
+						options={opsiSatkerFilter}
+						placeholder={labelSatkerFilter}
+						labelKosong={labelSatkerFilter}
 						onchange={() => pilihSatker(satkerId)}
 					/>
 				</div>
@@ -1930,8 +1970,8 @@
 						Rekap Harian Strong Point {tanggalPendek(tanggalHarianPh)}
 					</h2>
 					<p class="text-[11px] text-slate-500">
-						{ringkasanHarianPh.personel} personel · {ringkasanHarianPh.sesi} sesi · {satkerId
-							? (satkerMap.get(satkerId) ?? '-')
+						{ringkasanHarianPh.personel} personel · {ringkasanHarianPh.sesi} sesi · {satkerFilter
+							? (satkerMap.get(satkerFilter) ?? '-')
 							: 'Semua Satker'} ·
 						{modeHarianPh === 'ringkasan'
 							? 'klik kartu atau nama personel untuk rincian'
@@ -2057,9 +2097,19 @@
 											</td>
 											<td class="td text-center font-mono text-slate-800">
 												{row.masuk_jam ?? '—'}
+												{#if row.masuk_kanal}
+													<div class="mt-1 flex justify-center">
+														<KanalBadge kanal={row.masuk_kanal} kecil />
+													</div>
+												{/if}
 											</td>
 											<td class="td text-center font-mono text-slate-800">
 												{row.pulang_jam ?? '—'}
+												{#if row.pulang_kanal}
+													<div class="mt-1 flex justify-center">
+														<KanalBadge kanal={row.pulang_kanal} kecil />
+													</div>
+												{/if}
 											</td>
 											<td
 												class="td text-center {row.menit_telat > 0
@@ -2115,8 +2165,8 @@
 									Detail Rekap Strong Point
 								</h2>
 								<p class="text-[11px] text-slate-500">
-									{rekapRentang} · {satkerId
-										? (satkerMap.get(satkerId) ?? '-')
+									{rekapRentang} · {satkerFilter
+										? (satkerMap.get(satkerFilter) ?? '-')
 										: 'Semua Satker'}
 								</p>
 							</div>
@@ -2208,9 +2258,19 @@
 										</td>
 										<td class="td text-center font-medium text-slate-800">
 											{row.masuk_jam ?? '—'}
+											{#if row.masuk_kanal}
+												<div class="mt-1 flex justify-center">
+													<KanalBadge kanal={row.masuk_kanal} kecil />
+												</div>
+											{/if}
 										</td>
 										<td class="td text-center font-medium text-slate-800">
 											{row.pulang_jam ?? '—'}
+											{#if row.pulang_kanal}
+												<div class="mt-1 flex justify-center">
+													<KanalBadge kanal={row.pulang_kanal} kecil />
+												</div>
+											{/if}
 										</td>
 										<td
 											class="td text-center {row.menit_telat > 0
@@ -2225,14 +2285,19 @@
 												: 'text-slate-400'}"
 										>
 											{row.menit_pulang_cepat > 0 ? formatMenit(row.menit_pulang_cepat) : '-'}
-										</td>
-										<td class="td text-center">
+											</td>
+											<td class="td text-center">
 											{#if !row.masuk_jam}
-												<Badge tone="red">TA</Badge>
+											<Badge tone="red">TA</Badge>
 											{:else if !row.pulang_jam}
-												<Badge tone="amber">TC</Badge>
+											<Badge tone="amber">TC</Badge>
 											{:else}
-												<Badge tone="green">Lengkap</Badge>
+											<Badge tone="green">Lengkap</Badge>
+											{/if}
+											{#if row.lanjut_status}
+												<p class="mt-1 text-[10px] font-medium text-amber-700">
+													Lanjut {row.lanjut_status === 'dinas_kantor' ? 'Dinas Kantor' : 'Dinas Luar'}
+												</p>
 											{/if}
 										</td>
 									</tr>
@@ -3259,7 +3324,24 @@
 									<p class="text-[11px] text-slate-500">{p.pangkat} · {p.nrp}</p>
 								</td>
 								<td class="td">{bukaJam(masuk?.jam)}</td>
-								<td class="td">{bukaJam(pulang?.jam)}</td>
+								<td class="td">
+									{bukaJam(pulang?.jam)}
+									{#if masuk?.kanal}
+										<div class="mt-1">
+											<KanalBadge kanal={masuk?.kanal} kecil />
+										</div>
+									{/if}
+									{#if pulang?.kanal}
+										<div class="mt-1">
+											<KanalBadge kanal={pulang?.kanal} kecil />
+										</div>
+									{/if}
+									{#if pulang?.lanjut_status}
+										<p class="mt-1 text-[10px] font-medium text-amber-700">
+											Lanjut {pulang.lanjut_status === 'dinas_kantor' ? 'Dinas Kantor' : 'Dinas Luar'}
+										</p>
+									{/if}
+								</td>
 								<td class="td text-amber-700">{formatMenit(masuk?.menit_telat ?? 0)}</td>
 								<td class="td text-rose-700">{formatMenit(pulang?.menit_pulang_cepat ?? 0)}</td>
 							</tr>
@@ -3337,18 +3419,29 @@
 									<span class="font-mono font-medium text-slate-800">
 										{row.masuk_jam ?? '—'}
 									</span>
+									{#if row.masuk_kanal}
+										<br /><KanalBadge kanal={row.masuk_kanal} kecil />
+									{/if}
 								</p>
 								<p>
 									Pulang
 									<span class="font-mono font-medium text-slate-800">
 										{row.pulang_jam ?? '—'}
 									</span>
+									{#if row.pulang_kanal}
+										<br /><KanalBadge kanal={row.pulang_kanal} kecil />
+									{/if}
 								</p>
 								{#if row.menit_telat > 0}
 									<p class="text-amber-700">Telat {formatMenit(row.menit_telat)}</p>
 								{/if}
 								{#if row.menit_pulang_cepat > 0}
 									<p class="text-rose-700">PC {formatMenit(row.menit_pulang_cepat)}</p>
+								{/if}
+								{#if row.lanjut_status}
+									<p class="text-amber-700">
+										Lanjut {row.lanjut_status === 'dinas_kantor' ? 'Dinas Kantor' : 'Dinas Luar'}
+									</p>
 								{/if}
 								<div class="mt-1 flex justify-end">
 									{#if !row.masuk_jam}
