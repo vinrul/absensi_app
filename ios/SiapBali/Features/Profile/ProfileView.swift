@@ -67,6 +67,7 @@ private struct ProfileContent: View {
 
     @State private var pilihanFoto: PhotosPickerItem?
     @State private var pilihanFotoWajah: [PhotosPickerItem] = []
+    @State private var tampilKameraWajah = false
     @State private var tampilGantiPassword = false
     @State private var konfirmasiKeluar = false
 
@@ -94,6 +95,15 @@ private struct ProfileContent: View {
             NavigationStack {
                 ProfileChangePasswordView()
             }
+        }
+        .fullScreenCover(isPresented: $tampilKameraWajah) {
+            KameraFotoWajahView(
+                onHasil: { data in
+                    tampilKameraWajah = false
+                    Task { await viewModel.unggahFotoWajahSiap([data]) }
+                },
+                onBatal: { tampilKameraWajah = false }
+            )
         }
         .onChange(of: pilihanFoto) { item in
             guard let item else { return }
@@ -197,7 +207,7 @@ private struct ProfileContent: View {
                 }
 
                 Text(
-                    "Unggah foto wajah yang jelas dan menghadap depan untuk pencocokan wajah di aplikasi iOS. JPG/PNG maks. 5 MB per foto, maks. 10 per unggahan dan total 20."
+                    "Ambil foto langsung dari kamera atau pilih dari galeri. Wajah dideteksi dan foto dipotong otomatis ke area wajah sebelum diunggah. Maks. 10 per unggahan dan total 20."
                 )
                 .font(Tipografi.kecil)
                 .foregroundStyle(Warna.tintaLembut)
@@ -248,24 +258,32 @@ private struct ProfileContent: View {
                     }
                 }
 
-                PhotosPicker(
-                    selection: $pilihanFotoWajah,
-                    maxSelectionCount: 10,
-                    matching: .images
-                ) {
-                    HStack(spacing: 6) {
-                        if memproses {
-                            ProgressView()
-                                .tint(Warna.brandTua)
-                        } else {
-                            Image(systemName: "person.crop.circle.badge.plus")
-                        }
-                        Text(memproses ? "Memproses…" : "Unggah Foto Wajah")
-                            .font(Tipografi.kecil)
+                HStack(spacing: 10) {
+                    Button {
+                        tampilKameraWajah = true
+                    } label: {
+                        labelPilihanWajah(
+                            memproses ? "Memproses…" : "Kamera",
+                            ikon: "camera.fill",
+                            aktif: !memproses && viewModel.fotoWajah.count < 20
+                        )
                     }
-                    .foregroundStyle(Warna.brandTua)
+                    .buttonStyle(.plain)
+                    .disabled(memproses || viewModel.fotoWajah.count >= 20)
+
+                    PhotosPicker(
+                        selection: $pilihanFotoWajah,
+                        maxSelectionCount: 10,
+                        matching: .images
+                    ) {
+                        labelPilihanWajah(
+                            memproses ? "Memproses…" : "Galeri",
+                            ikon: "photo.on.rectangle",
+                            aktif: !memproses && viewModel.fotoWajah.count < 20
+                        )
+                    }
+                    .disabled(memproses || viewModel.fotoWajah.count >= 20)
                 }
-                .disabled(memproses || viewModel.fotoWajah.count >= 20)
             }
         }
     }
@@ -385,6 +403,24 @@ private struct ProfileContent: View {
                 .foregroundStyle(Warna.tintaLembut)
         }
         .padding(.vertical, 10)
+    }
+
+    private func labelPilihanWajah(_ teks: String, ikon: String, aktif: Bool) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: ikon)
+            Text(teks)
+                .font(Tipografi.kecil)
+                .fontWeight(.medium)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+        .foregroundStyle(aktif ? Warna.brandTua : Warna.tintaLembut)
+        .background(Warna.kartu)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(Warna.garis, lineWidth: 1)
+        }
     }
 
     private func unggah(_ item: PhotosPickerItem) async {

@@ -1,6 +1,8 @@
 package id.polri.poldabali.kinerja.ui
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -36,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,12 +52,17 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import id.polri.poldabali.kinerja.data.BerkasFotoWajah
 import id.polri.poldabali.kinerja.data.Pengguna
 import id.polri.poldabali.kinerja.data.UbahProfilRequest
 import id.polri.poldabali.kinerja.lokasi.Lokasi
 import id.polri.poldabali.kinerja.ui.theme.Warna
+import id.polri.poldabali.kinerja.util.FotoWajah
+import id.polri.poldabali.kinerja.util.HasilFotoWajah
+import kotlinx.coroutines.launch
 
 @Composable
 fun ProfilScreen(
@@ -62,11 +70,14 @@ fun ProfilScreen(
     onLihatIzin: () -> Unit,
     onKeluar: () -> Unit
 ) {
-    val pengguna = vm.pengguna
-    val konteks = LocalContext.current
-    var editProfil by remember { mutableStateOf(false) }
-    var ubahPassword by remember { mutableStateOf(false) }
-    var izinLokasiLatar by remember { mutableStateOf(Lokasi.punyaIzinLatarBelakang(konteks)) }
+    	val pengguna = vm.pengguna
+    	val konteks = LocalContext.current
+    	val skop = rememberCoroutineScope()
+    	var editProfil by remember { mutableStateOf(false) }
+    	var ubahPassword by remember { mutableStateOf(false) }
+    	var kameraWajahTerbuka by remember { mutableStateOf(false) }
+    	var memprosesWajah by remember { mutableStateOf(false) }
+    	var izinLokasiLatar by remember { mutableStateOf(Lokasi.punyaIzinLatarBelakang(konteks)) }
 
     LifecycleResumeEffect(Unit) {
         izinLokasiLatar = Lokasi.punyaIzinLatarBelakang(konteks)
@@ -95,39 +106,66 @@ fun ProfilScreen(
         }
     }
 
-    val pilihFotoWajah = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetMultipleContents()
-    ) { uris ->
-        if (uris.isEmpty()) return@rememberLauncherForActivityResult
-        val sisa = 20 - vm.fotoWajah.size
-        val batas = minOf(10, sisa)
-        if (batas <= 0) {
-            vm.pesanGalat("Maksimal 20 foto wajah per personel")
-            return@rememberLauncherForActivityResult
-        }
-        if (uris.size > batas) {
-            vm.pesanGalat("Pilih maksimal $batas foto per unggahan")
-            return@rememberLauncherForActivityResult
-        }
-        val berkas = mutableListOf<BerkasFotoWajah>()
-        var galatBaca: String? = null
-        for (uri in uris) {
-            runCatching {
-                val nama = namaBerkas(konteks, uri)
-                val mime = konteks.contentResolver.getType(uri) ?: "image/jpeg"
-                val isi = konteks.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                when {
-                    isi == null || isi.isEmpty() -> galatBaca = "Berkas foto kosong"
-                    isi.size > 5 * 1024 * 1024 -> galatBaca = "Ukuran tiap foto maksimal 5 MB"
-                    else -> berkas.add(BerkasFotoWajah(nama, mime, isi))
-                }
-            }.onFailure { galatBaca = "Gagal membaca foto: ${it.message}" }
-        }
-        when {
-            galatBaca != null -> vm.pesanGalat(galatBaca)
-            berkas.isNotEmpty() -> vm.unggahFotoWajah(berkas)
-        }
-    }
+    	val pilihFotoWajah = rememberLauncherForActivityResult(
+    		ActivityResultContracts.GetMultipleContents()
+    	) { uris ->
+    		if (uris.isEmpty()) return@rememberLauncherForActivityResult
+    		val sisa = 20 - vm.fotoWajah.size
+    		val batas = minOf(10, sisa)
+    		if (batas <= 0) {
+    			vm.pesanGalat("Maksimal 20 foto wajah per personel")
+    			return@rememberLauncherForActivityResult
+    		}
+    		if (uris.size > batas) {
+    			vm.pesanGalat("Pilih maksimal $batas foto per unggahan")
+    			return@rememberLauncherForActivityResult
+    		}
+    		skop.launch {
+    			memprosesWajah = true
+    			try {
+    				val berkas = mutableListOf<BerkasFotoWajah>()
+    				var dilewati = 0
+    				var pesanGagal: String? = null
+    				for (uri in uris) {
+    					when (val hasil = FotoWajah.prosesUri(konteks, uri)) {
+    						is HasilFotoWajah.Berhasil -> berkas.add(hasil.berkas)
+    						is HasilFotoWajah.Gagal -> {
+    							dilewati += 1
+    							if (pesanGagal == null) pesanGagal = hasil.pesan
+    						}
+    					}
+    				}
+    				if (berkas.isEmpty()) {
+    					vm.pesanGalat(
+    						pesanGagal ?: "Wajah tidak terdeteksi pada foto yang dipilih"
+    					)
+    				} else {
+    					vm.unggahFotoWajah(berkas, dilewati)
+    				}
+    			} finally {
+    				memprosesWajah = false
+    			}
+    		}
+    	}
+
+    	val mintaKameraWajah = rememberLauncherForActivityResult(
+    		ActivityResultContracts.RequestPermission()
+    	) { diberikan ->
+    		if (diberikan) kameraWajahTerbuka = true
+    		else vm.pesanGalat("Izin kamera diperlukan untuk mengambil foto wajah")
+    	}
+
+    	fun bukaKameraWajah() {
+    		if (ContextCompat.checkSelfPermission(konteks, Manifest.permission.CAMERA) ==
+    			PackageManager.PERMISSION_GRANTED
+    		) {
+    			kameraWajahTerbuka = true
+    		} else {
+    			mintaKameraWajah.launch(Manifest.permission.CAMERA)
+    		}
+    	}
+
+    	val sibukWajah = vm.sedangMemproses || memprosesWajah
 
     Column(
         Modifier
@@ -197,10 +235,10 @@ fun ProfilScreen(
         }
 
         Kartu {
-            JudulBagian("Foto Wajah", "Referensi face match di iOS")
+            JudulBagian("Foto Wajah", "Referensi face match")
             Spacer(Modifier.height(8.dp))
             Text(
-                "Unggah foto wajah yang jelas dan menghadap depan. JPG/PNG maks. 5 MB per foto, maks. 10 per unggahan dan total 20 foto.",
+                "Ambil foto langsung dari kamera atau pilih dari galeri. Wajah dideteksi dan foto dipotong otomatis ke area wajah. Maks. 10 per unggahan dan total 20 foto.",
                 style = MaterialTheme.typography.bodySmall,
                 color = Warna.TeksLembut
             )
@@ -255,11 +293,20 @@ fun ProfilScreen(
                 }
             }
             Spacer(Modifier.height(8.dp))
-            TombolKedua(
-                teks = if (vm.fotoWajah.size >= 20) "Kuota foto wajah penuh" else "Unggah Foto Wajah",
-                aktif = !vm.sedangMemproses && vm.fotoWajah.size < 20,
-                onClick = { pilihFotoWajah.launch("image/*") }
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TombolKedua(
+                    teks = if (memprosesWajah) "Memproses…" else "Ambil Kamera",
+                    modifier = Modifier.weight(1f),
+                    aktif = !sibukWajah && vm.fotoWajah.size < 20,
+                    onClick = { bukaKameraWajah() }
+                )
+                TombolKedua(
+                    teks = if (sibukWajah && !memprosesWajah) "Mengunggah…" else "Dari Galeri",
+                    modifier = Modifier.weight(1f),
+                    aktif = !sibukWajah && vm.fotoWajah.size < 20,
+                    onClick = { pilihFotoWajah.launch("image/*") }
+                )
+            }
         }
 
         Kartu {
@@ -348,10 +395,38 @@ fun ProfilScreen(
         DialogEditProfil(vm, pengguna) { editProfil = false }
     }
 
-    if (ubahPassword) {
-        DialogGantiPassword(vm) { ubahPassword = false }
+    	if (ubahPassword) {
+    		DialogGantiPassword(vm) { ubahPassword = false }
+    	}
+
+    	if (kameraWajahTerbuka) {
+    		Dialog(
+    			onDismissRequest = { if (!memprosesWajah) kameraWajahTerbuka = false },
+    			properties = DialogProperties(
+    				usePlatformDefaultWidth = false,
+    				decorFitsSystemWindows = false
+    			)
+    		) {
+    			KameraFotoWajahScreen(
+    				onBatal = { kameraWajahTerbuka = false },
+    				onHasil = { berkas ->
+    					kameraWajahTerbuka = false
+    					skop.launch {
+    						memprosesWajah = true
+    						try {
+    							when (val hasil = FotoWajah.prosesBerkas(konteks, berkas)) {
+    								is HasilFotoWajah.Berhasil -> vm.unggahFotoWajah(listOf(hasil.berkas))
+    								is HasilFotoWajah.Gagal -> vm.pesanGalat(hasil.pesan)
+    							}
+    						} finally {
+    							memprosesWajah = false
+    						}
+    					}
+    				}
+    			)
+    		}
+    	}
     }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

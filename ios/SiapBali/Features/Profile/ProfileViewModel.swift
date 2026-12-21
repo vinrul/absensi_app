@@ -194,10 +194,61 @@ final class ProfileViewModel: ObservableObject {
         }
         memprosesWajah = true
         defer { memprosesWajah = false }
+
+        let hasil = await Task.detached(priority: .userInitiated) {
+            var siap: [Data] = []
+            var dilewati = 0
+            var pesanGagal: String?
+            for mentah in daftar {
+                guard let gambar = UIImage(data: mentah) else {
+                    dilewati += 1
+                    if pesanGagal == nil {
+                        pesanGagal = FotoWajahError.bukanGambar.errorDescription
+                    }
+                    continue
+                }
+                do {
+                    siap.append(try FotoWajahProcessor.proses(gambar))
+                } catch {
+                    dilewati += 1
+                    if pesanGagal == nil {
+                        pesanGagal = (error as? LocalizedError)?.errorDescription
+                            ?? error.localizedDescription
+                    }
+                }
+            }
+            return (siap, dilewati, pesanGagal)
+        }.value
+
+        if hasil.0.isEmpty {
+            galat = hasil.2 ?? FotoWajahError.wajahTidakTerdeteksi.errorDescription
+            return
+        }
+        await kirimFotoWajah(hasil.0, dilewati: hasil.1)
+    }
+
+    /// Unggah foto wajah yang sudah dipotong (hasil kamera).
+    func unggahFotoWajahSiap(_ daftar: [Data]) async {
+        guard !daftar.isEmpty else { return }
+        galat = nil
+        info = nil
+        if daftar.count > 10 {
+            galat = "Maksimal 10 foto per unggahan."
+            return
+        }
+        if fotoWajah.count + daftar.count > 20 {
+            galat = "Maksimal 20 foto wajah per personel."
+            return
+        }
+        await kirimFotoWajah(daftar, dilewati: 0)
+    }
+
+    private func kirimFotoWajah(_ daftar: [Data], dilewati: Int) async {
+        memprosesWajah = true
+        defer { memprosesWajah = false }
         do {
             var berkas: [BerkasFotoWajah] = []
-            for (indeks, mentah) in daftar.enumerated() {
-                let jpeg = try FotoProfil.proses(mentah)
+            for (indeks, jpeg) in daftar.enumerated() {
                 berkas.append(
                     BerkasFotoWajah(
                         data: jpeg,
@@ -208,7 +259,11 @@ final class ProfileViewModel: ObservableObject {
             }
             _ = try await auth.unggahFotoWajah(berkas)
             await muatFotoWajah()
-            info = "\(daftar.count) foto wajah berhasil diunggah."
+            if dilewati > 0 {
+                info = "\(daftar.count) foto wajah berhasil diunggah. \(dilewati) foto dilewati karena wajah tidak terdeteksi."
+            } else {
+                info = "\(daftar.count) foto wajah berhasil diunggah."
+            }
         } catch {
             galat = pesan(error)
         }

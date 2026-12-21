@@ -418,12 +418,19 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
         }
     }
 
-    fun unggahFotoWajah(berkas: List<BerkasFotoWajah>) {
-        if (berkas.isEmpty()) return
+    fun unggahFotoWajah(berkas: List<BerkasFotoWajah>, dilewati: Int = 0) {
+        if (berkas.isEmpty()) {
+            if (dilewati > 0) pesanGalat("Wajah tidak terdeteksi pada foto yang dipilih")
+            return
+        }
         jalankan {
             repo.unggahFotoWajah(berkas)
             muatFotoWajahLangsung()
-            pesan = "${berkas.size} foto wajah diunggah"
+            pesan = if (dilewati > 0) {
+                "${berkas.size} foto wajah diunggah, $dilewati dilewati karena wajah tidak terdeteksi"
+            } else {
+                "${berkas.size} foto wajah diunggah"
+            }
         }
     }
 

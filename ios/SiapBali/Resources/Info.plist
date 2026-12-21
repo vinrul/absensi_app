@@ -31,11 +31,11 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Kamera dipakai untuk memindai QR titik dinas dan mengambil selfie absensi.</string>
+	<string>Kamera dipakai untuk memindai QR titik dinas, mengambil selfie absensi, dan mengambil foto wajah referensi face match.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Lokasi dipakai untuk memvalidasi radius titik dinas saat absensi.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Galeri dipakai untuk memilih foto profil personel.</string>
+	<string>Galeri dipakai untuk memilih foto profil dan foto wajah referensi face match personel.</string>
 	<key>API_SCHEME</key>
 	<string>$(API_SCHEME)</string>
 	<key>API_HOST</key>

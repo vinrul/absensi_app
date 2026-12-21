@@ -13,9 +13,11 @@
 	} from '#lib/api/client';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import KameraFotoWajah from '#lib/components/KameraFotoWajah.svelte';
 	import Pesan from '#lib/components/Pesan.svelte';
 	import Sheet from '#lib/components/Sheet.svelte';
 	import { kosongkanAntrean } from '#lib/offline';
+	import { potongWajahDariFile } from '#lib/wajah';
 	import {
 		hapusSesiLokal,
 		logout,
@@ -41,6 +43,7 @@
 	let memprosesWajah = $state(false);
 	let infoWajah = $state<string | null>(null);
 	let galatWajah = $state<string | null>(null);
+	let kameraWajahTerbuka = $state(false);
 
 	let bukaEdit = $state(false);
 	let bukaPassword = $state(false);
@@ -98,47 +101,78 @@
 		}
 	}
 
+	async function unggahBerkasWajahTerpotong(berkas: File[]) {
+		memprosesWajah = true;
+		galatWajah = null;
+		infoWajah = null;
+		try {
+			await unggahFotoWajah(berkas);
+			await muatFotoWajah();
+			infoWajah = `${berkas.length} foto wajah berhasil diunggah.`;
+		} catch (err) {
+			galatWajah = err instanceof ApiError ? err.message : 'Gagal mengunggah foto wajah.';
+		} finally {
+			memprosesWajah = false;
+		}
+	}
+
 	async function pilihFotoWajah(event: Event) {
 		const input = event.currentTarget as HTMLInputElement;
 		const files = Array.from(input.files ?? []);
+		input.value = '';
 		if (files.length === 0) return;
 		galatWajah = null;
 		infoWajah = null;
 		const sisa = MAKS_FOTO_WAJAH - fotoWajah.length;
 		if (sisa <= 0) {
 			galatWajah = `Maksimal ${MAKS_FOTO_WAJAH} foto wajah per personel.`;
-			input.value = '';
 			return;
 		}
 		const batas = Math.min(MAKS_UNGGAH_WAJAH, sisa);
 		if (files.length > batas) {
 			galatWajah = `Pilih maksimal ${batas} foto per unggahan (sisa kuota ${sisa} dari ${MAKS_FOTO_WAJAH}).`;
-			input.value = '';
 			return;
 		}
-		for (const file of files) {
-			if (!['image/jpeg', 'image/png'].includes(file.type)) {
-				galatWajah = 'Foto wajah harus berformat JPG atau PNG.';
-				input.value = '';
-				return;
-			}
-			if (file.size > 5 * 1024 * 1024) {
-				galatWajah = 'Ukuran tiap foto wajah maksimal 5 MB.';
-				input.value = '';
-				return;
-			}
-		}
 		memprosesWajah = true;
+		const berhasil: File[] = [];
+		let dilewati = 0;
+		let pesanGagal: string | null = null;
 		try {
-			await unggahFotoWajah(files);
+			for (const file of files) {
+				try {
+					berhasil.push(await potongWajahDariFile(file));
+				} catch (err) {
+					dilewati += 1;
+					if (!pesanGagal) {
+						pesanGagal = err instanceof Error ? err.message : 'Wajah tidak terdeteksi.';
+					}
+				}
+			}
+			if (berhasil.length === 0) {
+				galatWajah = pesanGagal ?? 'Wajah tidak terdeteksi pada foto yang dipilih.';
+				return;
+			}
+			await unggahFotoWajah(berhasil);
 			await muatFotoWajah();
-			infoWajah = `${files.length} foto wajah berhasil diunggah.`;
+			infoWajah =
+				`${berhasil.length} foto wajah berhasil diunggah.` +
+				(dilewati > 0
+					? ` ${dilewati} foto dilewati: ${pesanGagal ?? 'wajah tidak terdeteksi.'}`
+					: '');
 		} catch (err) {
 			galatWajah = err instanceof ApiError ? err.message : 'Gagal mengunggah foto wajah.';
 		} finally {
 			memprosesWajah = false;
-			input.value = '';
 		}
+	}
+
+	async function terimaDariKamera(file: File) {
+		kameraWajahTerbuka = false;
+		if (fotoWajah.length >= MAKS_FOTO_WAJAH) {
+			galatWajah = `Maksimal ${MAKS_FOTO_WAJAH} foto wajah per personel.`;
+			return;
+		}
+		await unggahBerkasWajahTerpotong([file]);
 	}
 
 	async function hapusSatuFotoWajah(id: string) {
@@ -330,8 +364,9 @@
 			<div>
 				<p class="judul-bagian">Foto Wajah (Face Match)</p>
 				<p class="mt-1 text-[11px] leading-relaxed text-ink-500">
-					Unggah foto wajah yang jelas dan menghadap depan untuk pencocokan wajah di
-					aplikasi iOS. JPG/PNG maks. 5 MB per foto, maks. 10 per unggahan dan total 20.
+					Ambil foto langsung dari kamera atau pilih dari galeri. Wajah dideteksi dan foto
+					dipotong otomatis ke area wajah sebelum diunggah (JPG/PNG, maks. 10 per unggahan
+					dan total 20).
 				</p>
 			</div>
 			<span class="chip shrink-0 bg-brand-50 text-brand-700">{fotoWajah.length}/{MAKS_FOTO_WAJAH}</span>
@@ -387,23 +422,34 @@
 			</div>
 		{/if}
 
-		<label
-			class="btn btn-kedua mt-3 w-full cursor-pointer {memprosesWajah ||
-			fotoWajah.length >= MAKS_FOTO_WAJAH
-				? 'pointer-events-none opacity-50'
-				: ''}"
-		>
-			<Icon name="camera" size={16} />
-			{memprosesWajah ? 'Mengunggah…' : 'Unggah Foto Wajah'}
-			<input
-				type="file"
-				accept="image/jpeg,image/png"
-				multiple
-				class="sr-only"
+		<div class="mt-3 grid grid-cols-2 gap-2">
+			<button
+				type="button"
+				class="btn btn-kedua w-full"
 				disabled={memprosesWajah || fotoWajah.length >= MAKS_FOTO_WAJAH}
-				onchange={pilihFotoWajah}
-			/>
-		</label>
+				onclick={() => (kameraWajahTerbuka = true)}
+			>
+				<Icon name="camera" size={16} />
+				{memprosesWajah ? 'Memproses…' : 'Ambil dari Kamera'}
+			</button>
+			<label
+				class="btn btn-kedua w-full cursor-pointer {memprosesWajah ||
+				fotoWajah.length >= MAKS_FOTO_WAJAH
+					? 'pointer-events-none opacity-50'
+					: ''}"
+			>
+				<Icon name="image" size={16} />
+				{memprosesWajah ? 'Memproses…' : 'Pilih dari Galeri'}
+				<input
+					type="file"
+					accept="image/jpeg,image/png"
+					multiple
+					class="sr-only"
+					disabled={memprosesWajah || fotoWajah.length >= MAKS_FOTO_WAJAH}
+					onchange={pilihFotoWajah}
+				/>
+			</label>
+		</div>
 	</section>
 
 	<section class="kartu p-4">
@@ -432,6 +478,13 @@
 		Sesi ini terhubung ke server absensi Polda Bali. Jangan bagikan password kepada siapa pun.
 	</p>
 </div>
+
+{#if kameraWajahTerbuka}
+	<KameraFotoWajah
+		onhasil={terimaDariKamera}
+		ontutup={() => (kameraWajahTerbuka = false)}
+	/>
+{/if}
 
 {#if bukaEdit}
 	<Sheet judul="Edit Profil" onTutup={() => (bukaEdit = false)}>

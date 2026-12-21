@@ -225,7 +225,12 @@ memperoleh akses pengelolaan titik apel.
 - Personel juga dapat mengelola **foto wajahnya sendiri** untuk kebutuhan face match melalui
   **Profil → Foto Wajah** di web personel, Android, dan iOS, memakai endpoint self-service
   `GET/POST /foto-wajah` dan `DELETE /foto-wajah/{foto_id}` dengan batas yang sama (JPG/PNG,
-  maks. 5 MB/foto, 10 berkas/unggahan, total 20/personel). Berkas `foto_url` disajikan lewat
+  maks. 5 MB/foto, 10 berkas/unggahan, total 20/personel). UI menyediakan dua pilihan:
+  **Kamera** (pratinjau kamera depan dengan deteksi wajah langsung; tombol foto aktif setelah
+  wajah terdeteksi) dan **Galeri** (pilih satu atau beberapa foto). Keduanya mendeteksi wajah
+  di perangkat (MediaPipe Face Landmarker/Face Detector di web personel & Android, Vision di
+  iOS), menolak foto tanpa wajah, lalu memotong persegi di sekitar wajah (1,6x sisi wajah
+  terbesar, hasil JPEG maks. 640 px) sebelum diunggah. Berkas `foto_url` disajikan lewat
   `/api/v1/files/{key}` dengan cek pemilik atau pengelola dalam cakupan satker. Foto ini
   **belum dipakai** untuk absensi; disiapkan untuk face classification/pencocokan wajah tahap
   berikutnya.
