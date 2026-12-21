@@ -5,6 +5,7 @@ struct AbsensiAntrean: Codable, Identifiable, Sendable, Equatable {
     let clientUuid: String
     let jenis: String
     let statusKehadiran: String
+    let piketJenis: String?
     let capturedAt: String
     let latitude: Double?
     let longitude: Double?
@@ -13,6 +14,10 @@ struct AbsensiAntrean: Codable, Identifiable, Sendable, Equatable {
     let fotoBase64: String?
     let kodeTitik: String?
     let kodeApel: String?
+    let checkoutLuar: Bool?
+    let livenessPassed: Bool?
+    let livenessChallenge: String?
+    let livenessSkor: Double?
     let dibuatPada: Int64
 
     var id: String { clientUuid }
@@ -21,6 +26,7 @@ struct AbsensiAntrean: Codable, Identifiable, Sendable, Equatable {
         clientUuid: String,
         jenis: String,
         statusKehadiran: String,
+        piketJenis: String? = nil,
         capturedAt: String,
         latitude: Double?,
         longitude: Double?,
@@ -29,11 +35,16 @@ struct AbsensiAntrean: Codable, Identifiable, Sendable, Equatable {
         fotoBase64: String?,
         kodeTitik: String?,
         kodeApel: String?,
+        checkoutLuar: Bool? = nil,
+        livenessPassed: Bool? = nil,
+        livenessChallenge: String? = nil,
+        livenessSkor: Double? = nil,
         dibuatPada: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
     ) {
         self.clientUuid = clientUuid
         self.jenis = jenis
         self.statusKehadiran = statusKehadiran
+        self.piketJenis = piketJenis
         self.capturedAt = capturedAt
         self.latitude = latitude
         self.longitude = longitude
@@ -42,6 +53,10 @@ struct AbsensiAntrean: Codable, Identifiable, Sendable, Equatable {
         self.fotoBase64 = fotoBase64
         self.kodeTitik = kodeTitik
         self.kodeApel = kodeApel
+        self.checkoutLuar = checkoutLuar
+        self.livenessPassed = livenessPassed
+        self.livenessChallenge = livenessChallenge
+        self.livenessSkor = livenessSkor
         self.dibuatPada = dibuatPada
     }
 
@@ -50,6 +65,7 @@ struct AbsensiAntrean: Codable, Identifiable, Sendable, Equatable {
             clientUuid: request.clientUuid,
             jenis: request.jenis,
             statusKehadiran: request.statusKehadiran,
+            piketJenis: request.piketJenis,
             capturedAt: request.capturedAt,
             latitude: request.latitude,
             longitude: request.longitude,
@@ -57,7 +73,11 @@ struct AbsensiAntrean: Codable, Identifiable, Sendable, Equatable {
             isMockSuspect: request.isMockSuspect,
             fotoBase64: request.fotoBase64,
             kodeTitik: request.kodeTitik,
-            kodeApel: request.kodeApel
+            kodeApel: request.kodeApel,
+            checkoutLuar: request.checkoutLuar,
+            livenessPassed: request.livenessPassed,
+            livenessChallenge: request.livenessChallenge,
+            livenessSkor: request.livenessSkor
         )
     }
 
@@ -75,7 +95,12 @@ struct AbsensiAntrean: Codable, Identifiable, Sendable, Equatable {
             deviceId: deviceId,
             fotoBase64: fotoBase64,
             kodeTitik: kodeTitik,
-            kodeApel: kodeApel
+            kodeApel: kodeApel,
+            checkoutLuar: checkoutLuar,
+            piketJenis: piketJenis,
+            livenessPassed: livenessPassed,
+            livenessChallenge: livenessChallenge,
+            livenessSkor: livenessSkor
         )
     }
 }

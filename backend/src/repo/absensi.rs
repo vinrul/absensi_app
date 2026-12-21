@@ -2,7 +2,7 @@ use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::domain::enums::{AbsensiJenis, StatusKehadiran};
+use crate::domain::enums::{AbsensiJenis, PiketJenis, StatusKehadiran};
 use crate::error::{AppError, AppResult};
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -17,6 +17,7 @@ pub struct AbsensiRow {
     pub tanggal: NaiveDate,
     pub jenis: AbsensiJenis,
     pub status_kehadiran: StatusKehadiran,
+    pub piket_jenis: Option<PiketJenis>,
     pub captured_at: DateTime<Utc>,
     pub jam: NaiveTime,
     pub latitude: Option<f64>,
@@ -24,10 +25,14 @@ pub struct AbsensiRow {
     pub akurasi_m: Option<f64>,
     pub jarak_m: Option<f64>,
     pub dalam_radius: bool,
+    pub tugas_luar: bool,
     pub is_mock_suspect: bool,
     pub is_offline: bool,
     pub foto_path: Option<String>,
     pub perlu_verifikasi: bool,
+    pub liveness_passed: Option<bool>,
+    pub liveness_challenge: Option<String>,
+    pub liveness_skor: Option<f64>,
     pub verified_at: Option<DateTime<Utc>>,
     pub catatan_verifikator: Option<String>,
 }
@@ -44,12 +49,16 @@ pub struct AbsensiListItem {
     pub tanggal: NaiveDate,
     pub jenis: AbsensiJenis,
     pub status_kehadiran: StatusKehadiran,
+    pub piket_jenis: Option<PiketJenis>,
     pub jam: NaiveTime,
     pub jarak_m: Option<f64>,
     pub dalam_radius: bool,
     pub is_offline: bool,
     pub is_mock_suspect: bool,
     pub perlu_verifikasi: bool,
+    pub liveness_passed: Option<bool>,
+    pub liveness_challenge: Option<String>,
+    pub liveness_skor: Option<f64>,
     pub verified_at: Option<DateTime<Utc>>,
     pub catatan_verifikator: Option<String>,
     pub foto_path: Option<String>,
@@ -66,6 +75,7 @@ pub struct NewAbsensi<'a> {
     pub tanggal: NaiveDate,
     pub jenis: AbsensiJenis,
     pub status_kehadiran: StatusKehadiran,
+    pub piket_jenis: Option<PiketJenis>,
     pub captured_at: DateTime<Utc>,
     pub jam: NaiveTime,
     pub latitude: Option<f64>,
@@ -73,32 +83,20 @@ pub struct NewAbsensi<'a> {
     pub akurasi_m: Option<f64>,
     pub jarak_m: Option<f64>,
     pub dalam_radius: bool,
+    pub tugas_luar: bool,
     pub is_mock_suspect: bool,
     pub is_offline: bool,
     pub foto_path: Option<&'a str>,
     pub device_id: Option<&'a str>,
     pub perlu_verifikasi: bool,
+    pub liveness_passed: Option<bool>,
+    pub liveness_challenge: Option<&'a str>,
+    pub liveness_skor: Option<f64>,
 }
 
 /// Idempotent terhadap `client_uuid` (antrean offline boleh mengirim ulang).
 pub async fn insert(pool: &PgPool, data: &NewAbsensi<'_>) -> AppResult<u16> {
-    const SQL: &str = r#"
-        INSERT INTO absensi (
-            id, grup_id, jadwal_ph_id, client_uuid, personel_id, satker_id, tanggal, jenis,
-            status_kehadiran, captured_at, jam, latitude, longitude, akurasi_m, jarak_m,
-            dalam_radius, is_mock_suspect, is_offline, foto_path, device_id, perlu_verifikasi,
-            titik_apel_id
-        )
-        VALUES (
-            $1, $2, $3, $4, $5, $6, $7, $8, $9,
-            $10, $11, $12::float8::numeric, $13::float8::numeric,
-            $14::float8::numeric, $15::float8::numeric, $16,
-            $17, $18, $19, $20, $21, $22
-        )
-        ON CONFLICT (client_uuid) DO NOTHING
-    "#;
-
-    let result = sqlx::query(SQL)
+    let result = sqlx::query(ABSENSI_INSERT_SQL)
         .bind(data.id)
         .bind(data.grup_id)
         .bind(data.jadwal_ph_id)
@@ -108,6 +106,7 @@ pub async fn insert(pool: &PgPool, data: &NewAbsensi<'_>) -> AppResult<u16> {
         .bind(data.tanggal)
         .bind(data.jenis)
         .bind(data.status_kehadiran)
+        .bind(data.piket_jenis)
         .bind(data.captured_at)
         .bind(data.jam)
         .bind(data.latitude)
@@ -121,11 +120,33 @@ pub async fn insert(pool: &PgPool, data: &NewAbsensi<'_>) -> AppResult<u16> {
         .bind(data.device_id)
         .bind(data.perlu_verifikasi)
         .bind(data.titik_apel_id)
+        .bind(data.liveness_passed)
+        .bind(data.liveness_challenge)
+        .bind(data.liveness_skor)
+        .bind(data.tugas_luar)
         .execute(pool)
         .await?;
 
     Ok(result.rows_affected() as u16)
 }
+
+const ABSENSI_INSERT_SQL: &str = r#"
+    INSERT INTO absensi (
+        id, grup_id, jadwal_ph_id, client_uuid, personel_id, satker_id, tanggal, jenis,
+        status_kehadiran, piket_jenis, captured_at, jam, latitude, longitude, akurasi_m,
+        jarak_m, dalam_radius, is_mock_suspect, is_offline, foto_path, device_id,
+        perlu_verifikasi, titik_apel_id, liveness_passed, liveness_challenge, liveness_skor,
+        tugas_luar
+    )
+    VALUES (
+        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+        $11, $12, $13::float8::numeric, $14::float8::numeric,
+        $15::float8::numeric, $16::float8::numeric, $17,
+        $18, $19, $20, $21, $22, $23, $24, $25, $26::float8::numeric,
+        $27
+    )
+    ON CONFLICT (client_uuid) DO NOTHING
+"#;
 
 pub async fn find_by_client_uuid(
     pool: &PgPool,
@@ -133,13 +154,15 @@ pub async fn find_by_client_uuid(
 ) -> AppResult<Option<AbsensiRow>> {
     const SQL: &str = r#"
         SELECT id, grup_id, jadwal_ph_id, titik_apel_id, client_uuid, personel_id, satker_id, tanggal, jenis,
-               status_kehadiran, captured_at, jam,
+               status_kehadiran, piket_jenis, captured_at, jam,
                latitude::float8  AS latitude,
                longitude::float8 AS longitude,
                akurasi_m::float8 AS akurasi_m,
                jarak_m::float8   AS jarak_m,
-               dalam_radius, is_mock_suspect, is_offline, foto_path,
-               perlu_verifikasi, verified_at, catatan_verifikator
+               dalam_radius, tugas_luar, is_mock_suspect, is_offline, foto_path,
+               perlu_verifikasi, liveness_passed, liveness_challenge,
+               liveness_skor::float8 AS liveness_skor,
+               verified_at, catatan_verifikator
           FROM absensi
          WHERE client_uuid = $1
     "#;
@@ -152,13 +175,15 @@ pub async fn find_by_client_uuid(
 pub async fn find(pool: &PgPool, id: Uuid) -> AppResult<Option<AbsensiRow>> {
     const SQL: &str = r#"
         SELECT a.id, a.grup_id, a.jadwal_ph_id, a.titik_apel_id, a.client_uuid, a.personel_id, a.satker_id, a.tanggal,
-               a.jenis, a.status_kehadiran, a.captured_at, a.jam,
+               a.jenis, a.status_kehadiran, a.piket_jenis, a.captured_at, a.jam,
                a.latitude::float8  AS latitude,
                a.longitude::float8 AS longitude,
                a.akurasi_m::float8 AS akurasi_m,
                a.jarak_m::float8   AS jarak_m,
-               a.dalam_radius, a.is_mock_suspect, a.is_offline, a.foto_path,
-               a.perlu_verifikasi, a.verified_at, a.catatan_verifikator
+               a.dalam_radius, a.tugas_luar, a.is_mock_suspect, a.is_offline, a.foto_path,
+               a.perlu_verifikasi, a.liveness_passed, a.liveness_challenge,
+               a.liveness_skor::float8 AS liveness_skor,
+               a.verified_at, a.catatan_verifikator
           FROM absensi a
          WHERE a.id = $1
     "#;
@@ -192,6 +217,7 @@ pub struct AbsensiTerbukaRow {
     pub grup_id: Uuid,
     pub tanggal: NaiveDate,
     pub status_kehadiran: StatusKehadiran,
+    pub piket_jenis: Option<PiketJenis>,
     pub captured_at: DateTime<Utc>,
     pub jam: NaiveTime,
 }
@@ -203,12 +229,13 @@ pub async fn catatan_terbuka(
 ) -> AppResult<Option<AbsensiTerbukaRow>> {
     const SQL: &str = r#"
         SELECT m.id, coalesce(m.grup_id, m.id) AS grup_id, m.tanggal,
-               m.status_kehadiran, m.captured_at, m.jam
+               m.status_kehadiran, m.piket_jenis, m.captured_at, m.jam
           FROM absensi m
          WHERE m.personel_id = $1
            AND m.tanggal >= $2
            AND m.jenis = 'masuk'
            AND m.status_kehadiran IN ('dinas_kantor', 'dinas_luar', 'piket', 'operasi')
+           AND NOT (m.status_kehadiran = 'piket' AND m.piket_jenis = 'bebas')
            AND NOT EXISTS (
                SELECT 1 FROM absensi p
                 WHERE p.personel_id = m.personel_id
@@ -259,6 +286,27 @@ pub async fn status_hari_ini(
     .await?)
 }
 
+pub async fn ada_piket_bebas_hari_ini(
+    pool: &PgPool,
+    personel_id: Uuid,
+    tanggal: NaiveDate,
+) -> AppResult<bool> {
+    Ok(sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (
+             SELECT 1 FROM absensi
+              WHERE personel_id = $1
+                AND tanggal = $2
+                AND jenis = 'masuk'
+                AND status_kehadiran = 'piket'
+                AND piket_jenis = 'bebas'
+         )",
+    )
+    .bind(personel_id)
+    .bind(tanggal)
+    .fetch_one(pool)
+    .await?)
+}
+
 pub async fn list_personel(
     pool: &PgPool,
     personel_id: Uuid,
@@ -267,13 +315,15 @@ pub async fn list_personel(
 ) -> AppResult<Vec<AbsensiRow>> {
     const SQL: &str = r#"
         SELECT a.id, a.grup_id, a.jadwal_ph_id, a.titik_apel_id, a.client_uuid, a.personel_id, a.satker_id, a.tanggal,
-               a.jenis, a.status_kehadiran, a.captured_at, a.jam,
+               a.jenis, a.status_kehadiran, a.piket_jenis, a.captured_at, a.jam,
                a.latitude::float8  AS latitude,
                a.longitude::float8 AS longitude,
                a.akurasi_m::float8 AS akurasi_m,
                a.jarak_m::float8   AS jarak_m,
-               a.dalam_radius, a.is_mock_suspect, a.is_offline, a.foto_path,
-               a.perlu_verifikasi, a.verified_at, a.catatan_verifikator
+               a.dalam_radius, a.tugas_luar, a.is_mock_suspect, a.is_offline, a.foto_path,
+               a.perlu_verifikasi, a.liveness_passed, a.liveness_challenge,
+               a.liveness_skor::float8 AS liveness_skor,
+               a.verified_at, a.catatan_verifikator
           FROM absensi a
          WHERE a.personel_id = $1 AND a.tanggal BETWEEN $2 AND $3
          ORDER BY a.tanggal DESC, a.jenis
@@ -291,10 +341,12 @@ pub async fn list_personel(
 const LIST_SELECT: &str = r#"
     SELECT a.id, a.personel_id, a.satker_id, p.nama AS personel_nama,
            p.nrp AS personel_nrp, p.pangkat AS personel_pangkat, p.unit,
-           a.tanggal, a.jenis, a.status_kehadiran, a.jam,
+           a.tanggal, a.jenis, a.status_kehadiran, a.piket_jenis, a.jam,
            a.jarak_m::float8 AS jarak_m, a.dalam_radius, a.is_offline,
            a.is_mock_suspect, a.perlu_verifikasi, a.verified_at,
-           a.catatan_verifikator, a.foto_path
+           a.catatan_verifikator, a.foto_path,
+           a.liveness_passed, a.liveness_challenge,
+           a.liveness_skor::float8 AS liveness_skor
       FROM absensi a
       JOIN personel p ON p.id = a.personel_id
      WHERE a.satker_id = ANY($1::uuid[])
@@ -375,12 +427,20 @@ pub struct AbsensiHarianRow {
     pub pulang_longitude: Option<f64>,
     pub status_masuk: Option<StatusKehadiran>,
     pub status_pulang: Option<StatusKehadiran>,
+    pub piket_jenis: Option<PiketJenis>,
+    /// Terisi `dinas_kantor` bila hari itu beralih Dinas Kantor -> Dinas Luar
+    /// (data lama dua siklus; alur baru memakai `tugas_luar`).
+    pub alih_dari: Option<StatusKehadiran>,
+    /// Check-out Dinas Kantor di luar kantor (tugas luar) dalam satu siklus.
+    pub tugas_luar: bool,
     pub is_offline: bool,
     pub is_mock_suspect: bool,
     pub luar_radius: bool,
     pub perlu_verifikasi: bool,
     /// ID absensi (masuk/pulang) yang masih perlu diverifikasi.
     pub perlu_verifikasi_ids: Vec<Uuid>,
+    /// Hasil liveness terakhir yang tercatat pada hari itu (NULL = tidak ada).
+    pub liveness_passed: Option<bool>,
     /// Ada jadwal strong point pada tanggal ini (bukan penanda check-in).
     pub ph_hadir: bool,
     pub via_apel: bool,
@@ -425,11 +485,19 @@ const HARIAN_SELECT: &str = r#"
                 THEN max(a.jam) FILTER (
                     WHERE a.jenis = 'masuk' AND a.status_kehadiran = 'ph'
                 )
+                WHEN coalesce(al.ada_dk, false) AND coalesce(al.ada_dl, false)
+                THEN max(a.jam) FILTER (
+                    WHERE a.jenis = 'masuk' AND a.status_kehadiran = 'dinas_kantor'
+                )
                 ELSE max(a.jam) FILTER (WHERE a.jenis = 'masuk')
            END AS masuk_jam,
            CASE WHEN bool_or(phd.tanggal IS NOT NULL)
                 THEN max(a.jam) FILTER (
                     WHERE a.jenis = 'pulang' AND a.status_kehadiran = 'ph'
+                )
+                WHEN coalesce(al.ada_dk, false) AND coalesce(al.ada_dl, false)
+                THEN max(a.jam) FILTER (
+                    WHERE a.jenis = 'pulang' AND a.status_kehadiran = 'dinas_luar'
                 )
                 ELSE max(a.jam) FILTER (WHERE a.jenis = 'pulang')
            END AS pulang_jam,
@@ -437,11 +505,19 @@ const HARIAN_SELECT: &str = r#"
                 THEN max(a.latitude::float8) FILTER (
                     WHERE a.jenis = 'masuk' AND a.status_kehadiran = 'ph'
                 )
+                WHEN coalesce(al.ada_dk, false) AND coalesce(al.ada_dl, false)
+                THEN max(a.latitude::float8) FILTER (
+                    WHERE a.jenis = 'masuk' AND a.status_kehadiran = 'dinas_kantor'
+                )
                 ELSE max(a.latitude::float8) FILTER (WHERE a.jenis = 'masuk')
            END AS masuk_latitude,
            CASE WHEN bool_or(phd.tanggal IS NOT NULL)
                 THEN max(a.longitude::float8) FILTER (
                     WHERE a.jenis = 'masuk' AND a.status_kehadiran = 'ph'
+                )
+                WHEN coalesce(al.ada_dk, false) AND coalesce(al.ada_dl, false)
+                THEN max(a.longitude::float8) FILTER (
+                    WHERE a.jenis = 'masuk' AND a.status_kehadiran = 'dinas_kantor'
                 )
                 ELSE max(a.longitude::float8) FILTER (WHERE a.jenis = 'masuk')
            END AS masuk_longitude,
@@ -449,18 +525,37 @@ const HARIAN_SELECT: &str = r#"
                 THEN max(a.latitude::float8) FILTER (
                     WHERE a.jenis = 'pulang' AND a.status_kehadiran = 'ph'
                 )
+                WHEN coalesce(al.ada_dk, false) AND coalesce(al.ada_dl, false)
+                THEN max(a.latitude::float8) FILTER (
+                    WHERE a.jenis = 'pulang' AND a.status_kehadiran = 'dinas_luar'
+                )
                 ELSE max(a.latitude::float8) FILTER (WHERE a.jenis = 'pulang')
            END AS pulang_latitude,
            CASE WHEN bool_or(phd.tanggal IS NOT NULL)
                 THEN max(a.longitude::float8) FILTER (
                     WHERE a.jenis = 'pulang' AND a.status_kehadiran = 'ph'
                 )
+                WHEN coalesce(al.ada_dk, false) AND coalesce(al.ada_dl, false)
+                THEN max(a.longitude::float8) FILTER (
+                    WHERE a.jenis = 'pulang' AND a.status_kehadiran = 'dinas_luar'
+                )
                 ELSE max(a.longitude::float8) FILTER (WHERE a.jenis = 'pulang')
            END AS pulang_longitude,
-           (array_agg(a.status_kehadiran) FILTER (WHERE a.jenis = 'masuk'))[1]
+           (array_agg(a.status_kehadiran ORDER BY a.captured_at DESC) FILTER (WHERE a.jenis = 'masuk'))[1]
                AS status_masuk,
-           (array_agg(a.status_kehadiran) FILTER (WHERE a.jenis = 'pulang'))[1]
-               AS status_pulang,
+           CASE WHEN coalesce(al.ada_dk, false) AND coalesce(al.ada_dl, false)
+                THEN (array_agg(a.status_kehadiran ORDER BY a.captured_at DESC) FILTER (
+                         WHERE a.jenis = 'pulang' AND a.status_kehadiran = 'dinas_luar'
+                     ))[1]
+                ELSE (array_agg(a.status_kehadiran ORDER BY a.captured_at DESC) FILTER (WHERE a.jenis = 'pulang'))[1]
+           END AS status_pulang,
+           (array_agg(a.piket_jenis ORDER BY a.captured_at DESC) FILTER (WHERE a.jenis = 'masuk'))[1]
+               AS piket_jenis,
+           CASE WHEN coalesce(al.ada_dk, false) AND coalesce(al.ada_dl, false)
+                THEN 'dinas_kantor'::status_kehadiran
+                ELSE NULL
+           END AS alih_dari,
+           bool_or(a.tugas_luar) AS tugas_luar,
            bool_or(a.is_offline) AS is_offline,
            bool_or(a.is_mock_suspect) AS is_mock_suspect,
            bool_or(NOT a.dalam_radius) AS luar_radius,
@@ -469,6 +564,8 @@ const HARIAN_SELECT: &str = r#"
                array_agg(a.id) FILTER (WHERE a.perlu_verifikasi),
                '{}'::uuid[]
            ) AS perlu_verifikasi_ids,
+           (array_agg(a.liveness_passed ORDER BY a.captured_at DESC)
+               FILTER (WHERE a.liveness_passed IS NOT NULL))[1] AS liveness_passed,
            bool_or(phd.tanggal IS NOT NULL) AS ph_hadir,
            bool_or(a.titik_apel_id IS NOT NULL) AS via_apel,
            max(ta.nama) FILTER (
@@ -495,6 +592,7 @@ const HARIAN_SELECT: &str = r#"
                CASE
                    WHEN a.jenis = 'pulang'
                         AND a.status_kehadiran = 'dinas_kantor'
+                        AND NOT (coalesce(al.ada_dk, false) AND coalesce(al.ada_dl, false))
                         AND a.jam < s.jam_pulang
                        THEN floor(extract(epoch FROM (s.jam_pulang - a.jam)) / 60)::bigint
                    WHEN a.jenis = 'pulang'
@@ -502,21 +600,50 @@ const HARIAN_SELECT: &str = r#"
                         AND jph.jam_selesai IS NOT NULL
                         AND a.jam < jph.jam_selesai
                        THEN floor(extract(epoch FROM (jph.jam_selesai - a.jam)) / 60)::bigint
+                   WHEN a.jenis = 'pulang'
+                        AND a.status_kehadiran = 'piket'
+                        AND pm.id IS NOT NULL
+                        AND pm.piket_jenis IN ('delapan_jam', 'dua_belas_jam', 'dua_puluh_empat_jam')
+                       THEN greatest(0, floor(extract(epoch FROM (
+                                pm.captured_at
+                                + CASE pm.piket_jenis
+                                      WHEN 'delapan_jam' THEN interval '8 hours'
+                                      WHEN 'dua_belas_jam' THEN interval '12 hours'
+                                      ELSE interval '24 hours'
+                                  END
+                                - a.captured_at
+                            )) / 60)::bigint)
                    ELSE 0
                END
            ), 0) AS menit_pulang_cepat,
-           (array_agg(a.foto_path) FILTER (WHERE a.jenis = 'masuk' AND a.foto_path IS NOT NULL))[1]
-               AS foto_masuk_path,
-           (array_agg(a.foto_path) FILTER (WHERE a.jenis = 'pulang' AND a.foto_path IS NOT NULL))[1]
-               AS foto_pulang_path,
-           (array_agg(a.foto_path) FILTER (
+           (array_agg(a.foto_path ORDER BY a.captured_at DESC) FILTER (
+               WHERE a.jenis = 'masuk' AND a.foto_path IS NOT NULL
+           ))[1] AS foto_masuk_path,
+           (array_agg(a.foto_path ORDER BY a.captured_at DESC) FILTER (
+               WHERE a.jenis = 'pulang' AND a.foto_path IS NOT NULL
+           ))[1] AS foto_pulang_path,
+           (array_agg(a.foto_path ORDER BY a.captured_at DESC) FILTER (
                WHERE a.perlu_verifikasi AND a.foto_path IS NOT NULL
            ))[1] AS foto_path
       FROM absensi a
       JOIN personel p ON p.id = a.personel_id
       JOIN satker s ON s.id = a.satker_id
       LEFT JOIN jadwal_ph jph ON jph.id = a.jadwal_ph_id
+      LEFT JOIN absensi pm
+             ON a.jenis = 'pulang'
+            AND pm.grup_id = a.grup_id
+            AND pm.jenis = 'masuk'
       LEFT JOIN titik_apel ta ON ta.id = a.titik_apel_id
+      LEFT JOIN (
+          SELECT personel_id, tanggal,
+                 bool_or(status_kehadiran = 'dinas_kantor') AS ada_dk,
+                 bool_or(status_kehadiran = 'dinas_luar') AS ada_dl
+            FROM absensi
+           WHERE jenis = 'masuk'
+             AND ($3::date IS NULL OR tanggal >= $3)
+             AND ($4::date IS NULL OR tanggal <= $4)
+           GROUP BY personel_id, tanggal
+      ) al ON al.personel_id = a.personel_id AND al.tanggal = a.tanggal
       LEFT JOIN (
           SELECT DISTINCT aph.personel_id, jph.tanggal
             FROM absensi_ph aph
@@ -529,7 +656,8 @@ const HARIAN_SELECT: &str = r#"
        AND ($3::date IS NULL OR a.tanggal >= $3)
        AND ($4::date IS NULL OR a.tanggal <= $4)
      GROUP BY a.personel_id, a.tanggal, a.satker_id,
-              p.nama, p.nrp, p.pangkat, p.unit, s.jam_masuk
+              p.nama, p.nrp, p.pangkat, p.unit, s.jam_masuk,
+              al.ada_dk, al.ada_dl
     HAVING ($5::bool IS NULL OR $5 = false OR bool_or(a.perlu_verifikasi))
      ORDER BY a.tanggal DESC, p.nama
      LIMIT $6 OFFSET $7
@@ -597,6 +725,13 @@ pub async fn lepas_dinas_matriks(
            AND ($2::uuid IS NULL OR p.personel_id = $2)
            AND (p.captured_at AT TIME ZONE 'Asia/Makassar')::date
                BETWEEN greatest($3::date, m.tanggal + 1) AND $4
+           AND NOT EXISTS (
+               SELECT 1 FROM absensi ld
+                WHERE ld.personel_id = p.personel_id
+                  AND ld.jenis = 'masuk'
+                  AND ld.status_kehadiran = 'lepas_dinas'
+                  AND ld.tanggal = (p.captured_at AT TIME ZONE 'Asia/Makassar')::date
+           )
          GROUP BY 1, 2
          ORDER BY 2, 1
     "#;
@@ -642,7 +777,11 @@ pub struct RekapRow {
 const REKAP_SQL: &str = r#"
     SELECT p.id AS personel_id, p.nama, p.nrp, p.pangkat, p.jabatan, p.unit, p.satker_id,
            count(a.id) FILTER (
-               WHERE a.status_kehadiran IN ('dinas_kantor', 'dinas_luar', 'piket', 'operasi', 'ph')
+               WHERE a.status_kehadiran IN (
+                   'dinas_kantor', 'dinas_luar', 'piket', 'operasi', 'ph',
+                   'pendidikan', 'lepas_dinas'
+               )
+                 AND NOT (a.status_kehadiran = 'dinas_kantor' AND coalesce(al.ada_dl, false))
            ) AS hadir,
            count(a.id) FILTER (
                WHERE a.status_kehadiran = 'dinas_kantor' AND a.titik_apel_id IS NOT NULL
@@ -665,11 +804,23 @@ const REKAP_SQL: &str = r#"
            ), 0)::bigint AS menit_telat,
            coalesce(sum(
                CASE WHEN pl.jenis = 'pulang' AND pl.status_kehadiran = 'dinas_kantor'
+                         AND NOT coalesce(al.ada_dl, false)
                          AND pl.jam < s.jam_pulang
                     THEN floor(extract(epoch FROM (s.jam_pulang - pl.jam)) / 60)::bigint
                     WHEN pl.jenis = 'pulang' AND pl.status_kehadiran = 'ph'
                          AND jp.id IS NOT NULL AND pl.jam < jp.jam_selesai
                     THEN floor(extract(epoch FROM (jp.jam_selesai - pl.jam)) / 60)::bigint
+                    WHEN pl.jenis = 'pulang' AND pl.status_kehadiran = 'piket'
+                         AND a.piket_jenis IN ('delapan_jam', 'dua_belas_jam', 'dua_puluh_empat_jam')
+                    THEN greatest(0, floor(extract(epoch FROM (
+                             a.captured_at
+                             + CASE a.piket_jenis
+                                   WHEN 'delapan_jam' THEN interval '8 hours'
+                                   WHEN 'dua_belas_jam' THEN interval '12 hours'
+                                   ELSE interval '24 hours'
+                               END
+                             - pl.captured_at
+                         )) / 60)::bigint)
                     ELSE 0 END
            ), 0)::bigint AS menit_pulang_cepat,
            count(a.id) FILTER (WHERE a.status_kehadiran = 'cuti') AS cuti,
@@ -692,6 +843,14 @@ const REKAP_SQL: &str = r#"
             AND pl.tanggal = a.tanggal
             AND coalesce(pl.grup_id, pl.id) = coalesce(a.grup_id, a.id)
       LEFT JOIN jadwal_ph jp ON jp.id = pl.jadwal_ph_id
+      LEFT JOIN (
+          SELECT personel_id, tanggal,
+                 bool_or(status_kehadiran = 'dinas_luar') AS ada_dl
+            FROM absensi
+           WHERE jenis = 'masuk'
+             AND tanggal BETWEEN $2 AND $3
+           GROUP BY personel_id, tanggal
+      ) al ON al.personel_id = p.id AND al.tanggal = a.tanggal
       LEFT JOIN (
           SELECT DISTINCT aph.personel_id, jph.tanggal
             FROM absensi_ph aph

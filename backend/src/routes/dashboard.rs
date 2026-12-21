@@ -120,7 +120,7 @@ pub async fn ringkasan_kehadiran(
     const STATUS: &str = r#"
         SELECT
             count(DISTINCT personel_id) FILTER (
-                WHERE status_kehadiran IN ('dinas_kantor', 'dinas_luar', 'piket', 'ph')
+                WHERE status_kehadiran IN ('dinas_kantor', 'dinas_luar', 'piket', 'ph', 'pendidikan', 'lepas_dinas')
             )::bigint AS hadir,
             count(DISTINCT personel_id)::bigint AS sudah_absen,
             count(DISTINCT personel_id) FILTER (WHERE status_kehadiran = 'cuti')::bigint AS cuti,
@@ -237,7 +237,7 @@ async fn hitung_ringkasan(
          WHERE satker_id = ANY($1::uuid[])
            AND tanggal = $2
            AND jenis = 'masuk'
-           AND status_kehadiran IN ('dinas_kantor', 'dinas_luar', 'piket')
+           AND status_kehadiran IN ('dinas_kantor', 'dinas_luar', 'piket', 'ph', 'operasi', 'pendidikan', 'lepas_dinas')
     "#;
     const TOTAL_RENCANA: &str = r#"
         SELECT count(*) FROM rencana_kerja

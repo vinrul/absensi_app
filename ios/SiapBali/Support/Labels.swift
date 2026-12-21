@@ -2,14 +2,21 @@ import SwiftUI
 
 /// Label dan warna status yang dipakai lintas layar.
 enum LabelAbsensi {
-    static func status(_ kode: String?) -> String {
+    static func status(_ kode: String?, piketJenis: String? = nil) -> String {
         switch kode {
         case "dinas_kantor":
             return "Dinas Kantor"
         case "dinas_luar":
             return "Dinas Luar"
         case "piket":
+            if let piketJenis, let label = labelPiket(piketJenis) {
+                return label
+            }
             return "Piket / Shift"
+        case "pendidikan":
+            return "Pendidikan"
+        case "lepas_dinas":
+            return "Lepas Dinas"
         case "operasi":
             return "Operasi / Pam"
         case "cuti":
@@ -29,6 +36,21 @@ enum LabelAbsensi {
         }
     }
 
+    static func labelPiket(_ kode: String?) -> String? {
+        switch kode {
+        case "delapan_jam":
+            return "Piket 8 Jam"
+        case "dua_belas_jam":
+            return "Piket 12 Jam"
+        case "dua_puluh_empat_jam":
+            return "Piket 24 Jam"
+        case "bebas":
+            return "Piket Bebas"
+        default:
+            return nil
+        }
+    }
+
     static func warnaStatus(_ kode: String?) -> Color {
         switch kode {
         case "dinas_kantor":
@@ -37,6 +59,10 @@ enum LabelAbsensi {
             return Warna.info
         case "piket":
             return Warna.peringatan
+        case "pendidikan":
+            return Warna.info
+        case "lepas_dinas":
+            return Warna.sukses
         case "operasi":
             return Warna.brandDalam
         case "cuti", "izin":
@@ -69,7 +95,7 @@ enum LabelAbsensi {
         case "selesai":
             return "Absensi hari ini sudah lengkap"
         case "checkout":
-            return "Siap check-out \(status(konteks.statusTerkunci))"
+            return "Siap check-out \(status(konteks.statusTerkunci, piketJenis: konteks.piketJenisTerkunci))"
         default:
             if konteks.strongTerbuka {
                 return "Ada sesi strong point yang perlu diselesaikan"

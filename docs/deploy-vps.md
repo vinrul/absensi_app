@@ -541,13 +541,18 @@ seed `--reset` pada database produksi.
 
 ## 12. Aplikasi Android
 
-- Alamat server ditentukan otomatis: build **debug** memakai `http://10.0.2.2:8080/api/v1/`
-  (emulator) dan build **rilis** memakai `https://absensi.jagradewata.id/api/v1/`
-  (lihat `ALAMAT_BAWAAN` di `Api.kt`). Input alamat server di layar login sudah dihapus.
+- Dua lingkungan build (flavor): `produksi` memakai `https://absensi.jagradewata.id/api/v1/`
+  dengan applicationId `id.jagradewata.siapbali`, sedangkan `staging` memakai
+  `https://absensi-staging.vinrul.my.id/api/v1/` dengan applicationId
+  `id.jagradewata.siapbali.staging` dan nama **SIAP Bali Staging** (dapat terpasang
+  berdampingan). Build debug produksi memakai `http://10.0.2.2:8080/api/v1/` (emulator; bisa
+  ditimpa `-PalamatDebug`), debug staging memakai server staging. Lihat `ALAMAT_SERVER` di
+  `app/build.gradle.kts` dan `ALAMAT_BAWAAN` di `Api.kt`. Input alamat server di layar login
+  sudah dihapus.
 - Konfigurasi jaringan sudah dipisah: `src/main/res/xml/network_security_config.xml` menetapkan
   `cleartextTrafficPermitted="false"` untuk rilis, sedangkan `src/debug/res/xml/` mengizinkan
-  HTTP untuk emulator. Buat APK/AAB dengan `android\build-release.bat` (signing dari
-  `android/keystore.properties`).
+  HTTP untuk emulator. Buat APK/AAB produksi dengan `android\build-release.bat` (signing dari
+  `android/keystore.properties`) dan APK staging dengan `android\build-staging.bat`.
 - Android terhubung ke Cloudflare, bukan langsung ke origin; mTLS origin tidak mengganggu
   aplikasi selama DNS diproksikan Cloudflare.
 

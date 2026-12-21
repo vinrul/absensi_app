@@ -8,15 +8,16 @@ if not exist "keystore.properties" (
     exit /b 1
 )
 
-echo == Build APK release (signed) dan AAB ==
-call gradlew.bat clean :app:assembleRelease :app:bundleRelease
+echo == Build APK release PRODUKSI (signed) dan AAB ==
+echo    Server: https://absensi.jagradewata.id
+call gradlew.bat clean :app:assembleProduksiRelease :app:bundleProduksiRelease
 if errorlevel 1 (
     echo.
-    echo [GAGAL] Build release. Periksa pesan Gradle di atas.
+    echo [GAGAL] Build release produksi. Periksa pesan Gradle di atas.
     exit /b 1
 )
 
 echo.
 echo Selesai. Berkas hasil build:
-echo   APK : app\build\outputs\apk\release\app-release.apk
-echo   AAB : app\build\outputs\bundle\release\app-release.aab
+echo   APK : app\build\outputs\apk\produksi\release\app-produksi-release.apk
+echo   AAB : app\build\outputs\bundle\produksiRelease\app-produksi-release.aab

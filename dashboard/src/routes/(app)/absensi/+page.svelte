@@ -30,7 +30,14 @@
 	);
 
 	function nada(status: Absensi['status_kehadiran']) {
-		if (status === 'dinas_kantor' || status === 'piket' || status === 'dinas_luar') return 'green';
+		if (
+			status === 'dinas_kantor' ||
+			status === 'piket' ||
+			status === 'dinas_luar' ||
+			status === 'pendidikan' ||
+			status === 'lepas_dinas'
+		)
+			return 'green';
 		if (status === 'tanpa_keterangan') return 'red';
 		if (status === 'libur_nasional') return 'slate';
 		return 'amber';
@@ -186,11 +193,16 @@
 								{new Date(row.tanggal + 'T00:00:00').toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })}
 							</td>
 							<td class="td capitalize text-slate-600">{row.jenis}</td>
-							<td class="td"><Badge tone={nada(row.status_kehadiran)}>{LABEL_STATUS_KEHADIRAN[row.status_kehadiran]}</Badge></td>
+							<td class="td">
+								<div class="flex flex-wrap gap-1">
+									<Badge tone={nada(row.status_kehadiran)}>{LABEL_STATUS_KEHADIRAN[row.status_kehadiran]}</Badge>
+									{#if row.tugas_luar}<Badge tone="amber">Tugas luar</Badge>{/if}
+								</div>
+							</td>
 							<td class="td font-medium text-slate-800">{row.jam}</td>
 							<td class="td text-center text-slate-600">
 								{row.jarak_m != null ? `${row.jarak_m.toFixed(0)} m` : '-'}
-								{#if row.dalam_radius === false && row.status_kehadiran === 'dinas_kantor'}
+								{#if row.dalam_radius === false && row.status_kehadiran === 'dinas_kantor' && !row.tugas_luar}
 									<span class="ml-1 text-[10px] text-rose-600">luar radius</span>
 								{/if}
 							</td>

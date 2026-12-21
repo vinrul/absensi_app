@@ -101,6 +101,7 @@
 					label: 'Akun Admin',
 					roles: adminAkunRole
 				},
+				{ href: '/jam-buka', label: 'Jam Buka Absensi', roles: ['admin_sistem'] },
 				{ href: '/audit', label: 'Audit Log', roles: ['admin_sistem', 'admin_polda'] }
 			]
 		}

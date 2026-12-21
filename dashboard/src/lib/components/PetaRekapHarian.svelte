@@ -51,6 +51,8 @@
 		ph: '#7c3aed',
 		piket: '#d97706',
 		operasi: '#dc2626',
+		pendidikan: '#0d9488',
+		lepas_dinas: '#64748b',
 		cuti: '#a16207',
 		izin: '#b45309',
 		sakit: '#be123c',
@@ -64,6 +66,8 @@
 		ph: 'PH',
 		piket: 'Piket',
 		operasi: 'Ops',
+		pendidikan: 'Pend',
+		lepas_dinas: 'LD',
 		cuti: 'Cuti',
 		izin: 'Izin',
 		sakit: 'Sakit',
@@ -77,6 +81,8 @@
 		ph: 'Strong Point / PH',
 		piket: 'Piket/Shift',
 		operasi: 'Operasi/Pam',
+		pendidikan: 'Pendidikan',
+		lepas_dinas: 'Lepas Dinas',
 		cuti: 'Cuti',
 		izin: 'Izin',
 		sakit: 'Sakit',
@@ -146,7 +152,13 @@
 			`<strong>${esc(orang.nama)}</strong>`,
 			`${esc(orang.pangkat)} · ${esc(orang.nrp)}`,
 			esc(orang.unit || orang.satker_nama),
-			`Status: <b>${esc(status ? LABEL_PANJANG[status] : '-')}</b>`,
+			`Status: <b>${esc(
+				hari.alih_dari === 'dinas_kantor' && status === 'dinas_luar'
+					? 'DK → DL'
+					: status
+						? LABEL_PANJANG[status]
+						: '-'
+			)}</b>`,
 			`Check-in: <b>${esc(hari.masuk_jam ?? '-')}</b>`
 		];
 		if (hari.tc) {

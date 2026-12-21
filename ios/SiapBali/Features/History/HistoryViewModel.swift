@@ -68,17 +68,18 @@ enum RiwayatBuilder {
                 .filter { !adaStrong || $0.statusKehadiran != "ph" }
 
             let kelompokStatus = Dictionary(grouping: harian) {
-                "\($0.statusKehadiran)|\($0.viaApel)"
+                "\($0.statusKehadiran)|\($0.piketJenis ?? "")|\($0.viaApel)"
             }
             let status = kelompokStatus.values.map { baris -> StatusRiwayat in
                 let terurut = baris.sorted { $0.jam < $1.jam }
                 let kode = terurut.first?.statusKehadiran ?? ""
+                let piketJenis = terurut.first?.piketJenis
                 let viaApel = terurut.contains { $0.viaApel }
                 return StatusRiwayat(
                     kode: kode,
                     label: viaApel
                         ? "Dinas Kantor (Apel)"
-                        : LabelAbsensi.status(kode),
+                        : LabelAbsensi.status(kode, piketJenis: piketJenis),
                     viaApel: viaApel,
                     masuk: jamUnik(terurut, jenis: "masuk"),
                     pulang: jamUnik(terurut, jenis: "pulang")

@@ -149,6 +149,8 @@ pg_enum!(
         Ph => "ph",
         Piket => "piket",
         Operasi => "operasi",
+        Pendidikan => "pendidikan",
+        LepasDinas => "lepas_dinas",
         LiburNasional => "libur_nasional",
         Cuti => "cuti",
         Izin => "izin",
@@ -162,7 +164,13 @@ impl StatusKehadiran {
     pub fn dihitung_hadir(&self) -> bool {
         matches!(
             self,
-            Self::DinasKantor | Self::DinasLuar | Self::Ph | Self::Piket | Self::Operasi
+            Self::DinasKantor
+                | Self::DinasLuar
+                | Self::Ph
+                | Self::Piket
+                | Self::Operasi
+                | Self::Pendidikan
+                | Self::LepasDinas
         )
     }
 
@@ -191,14 +199,57 @@ impl StatusKehadiran {
     pub fn sekali_sehari(&self) -> bool {
         matches!(
             self,
-            Self::DinasLuar | Self::Cuti | Self::Izin | Self::Sakit
+            Self::DinasLuar
+                | Self::Cuti
+                | Self::Izin
+                | Self::Sakit
+                | Self::Pendidikan
+                | Self::LepasDinas
         )
     }
 
     /// Status presensi yang wajib menyertakan foto selfie. Cuti, izin, sakit,
-    /// dan status administratif lain tidak memerlukan selfie.
+    /// dan status administratif lain tidak memerlukan selfie. Pendidikan dan
+    /// lepas dinas cukup check-in namun tetap wajib selfie.
     pub fn wajib_foto_selfie(&self) -> bool {
-        self.butuh_checkout()
+        self.butuh_checkout() || matches!(self, Self::Pendidikan | Self::LepasDinas)
+    }
+}
+
+pg_enum!(
+    PiketJenis,
+    "piket_jenis",
+    [
+        DelapanJam => "delapan_jam",
+        DuaBelasJam => "dua_belas_jam",
+        DuaPuluhEmpatJam => "dua_puluh_empat_jam",
+        Bebas => "bebas",
+    ]
+);
+
+impl PiketJenis {
+    /// Durasi piket yang harus dipenuhi (menit); `Bebas` tidak punya durasi.
+    pub fn menit_rencana(self) -> Option<i64> {
+        match self {
+            Self::DelapanJam => Some(8 * 60),
+            Self::DuaBelasJam => Some(12 * 60),
+            Self::DuaPuluhEmpatJam => Some(24 * 60),
+            Self::Bebas => None,
+        }
+    }
+
+    /// Batas check-out = durasi + 1 jam toleransi.
+    pub fn menit_batas_checkout(self) -> Option<i64> {
+        self.menit_rencana().map(|menit| menit + 60)
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::DelapanJam => "Piket 8 Jam",
+            Self::DuaBelasJam => "Piket 12 Jam",
+            Self::DuaPuluhEmpatJam => "Piket 24 Jam",
+            Self::Bebas => "Piket Bebas",
+        }
     }
 }
 
@@ -374,6 +425,8 @@ mod tests {
             StatusKehadiran::Piket,
             StatusKehadiran::Operasi,
             StatusKehadiran::Ph,
+            StatusKehadiran::Pendidikan,
+            StatusKehadiran::LepasDinas,
         ] {
             assert!(status.wajib_foto_selfie(), "{status:?} harus wajib selfie");
         }
@@ -389,6 +442,29 @@ mod tests {
                 "{status:?} tidak boleh wajib selfie"
             );
         }
+    }
+
+    #[test]
+    fn piket_bebas_tanpa_checkout_dan_piket_berdurasi_punya_batas() {
+        assert_eq!(PiketJenis::Bebas.menit_rencana(), None);
+        assert_eq!(PiketJenis::Bebas.menit_batas_checkout(), None);
+        assert_eq!(PiketJenis::DelapanJam.menit_batas_checkout(), Some(9 * 60));
+        assert_eq!(
+            PiketJenis::DuaBelasJam.menit_batas_checkout(),
+            Some(13 * 60)
+        );
+        assert_eq!(
+            PiketJenis::DuaPuluhEmpatJam.menit_batas_checkout(),
+            Some(25 * 60)
+        );
+    }
+
+    #[test]
+    fn pendidikan_dan_lepas_dinas_sekali_sehari() {
+        assert!(StatusKehadiran::Pendidikan.sekali_sehari());
+        assert!(StatusKehadiran::LepasDinas.sekali_sehari());
+        assert!(!StatusKehadiran::Pendidikan.butuh_checkout());
+        assert!(!StatusKehadiran::LepasDinas.butuh_checkout());
     }
 
     #[test]

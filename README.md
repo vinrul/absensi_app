@@ -150,17 +150,23 @@ host/port terpisah. Contoh: salin ke `deploy/data/web-personel/` lalu jalankan
 
 ```powershell
 cd F:\absensi_polda_bali\android
-.\gradlew.bat :app:assembleDebug
-# APK: app\build\outputs\apk\debug\app-debug.apk
+.\gradlew.bat :app:assembleProduksiDebug
+# APK: app\build\outputs\apk\produksi\debug\app-produksi-debug.apk
 
 # opsional: uji di emulator
-adb install -r app\build\outputs\apk\debug\app-debug.apk
+adb install -r app\build\outputs\apk\produksi\debug\app-produksi-debug.apk
 ```
 
-Alamat server ditentukan otomatis dari tipe build: **debug** memakai `http://10.0.2.2:8080/api/v1/`
-(emulator) dan **release** memakai `https://absensi.jagradewata.id/api/v1/`. Input alamat server
-di layar login sudah dihapus; untuk menguji build debug di perangkat fisik, ubah sementara
-`ALAMAT_BAWAAN` di `Api.kt` ke IP server pengembang.
+Build Android memiliki dua **flavor**:
+
+| Flavor | Server release | Application ID | Nama aplikasi |
+|---|---|---|---|
+| `produksi` | `https://absensi.jagradewata.id/api/v1/` | `id.jagradewata.siapbali` | SIAP Bali |
+| `staging` | `https://absensi-staging.vinrul.my.id/api/v1/` | `id.jagradewata.siapbali.staging` | SIAP Bali Staging |
+
+Build debug `produksi` memakai `http://10.0.2.2:8080/api/v1/` (emulator; dapat ditimpa dengan
+`-PalamatDebug=http://<ip-pc>:8080/api/v1/`), sedangkan build debug `staging` memakai server
+staging. Input alamat server di layar login sudah dihapus.
 
 #### Build release (APK + AAB)
 
@@ -180,23 +186,31 @@ keyAlias=siopa
 keyPassword=...
 ```
 
-Build keduanya sekaligus:
+Build release produksi (APK + AAB):
 
 ```powershell
 .\build-release.bat
-# APK  : app\build\outputs\apk\release\app-release.apk
-# AAB  : app\build\outputs\bundle\release\app-release.aab
+# APK  : app\build\outputs\apk\produksi\release\app-produksi-release.apk
+# AAB  : app\build\outputs\bundle\produksiRelease\app-produksi-release.aab
 ```
 
-APK release memakai `applicationId` `id.jagradewata.siapbali` (tanpa `.debug`), sehingga
-dapat terpasang berdampingan dengan build debug. Untuk produksi, server memakai HTTPS dan
+Build release staging untuk testing (APK, applicationId `id.jagradewata.siapbali.staging`):
+
+```powershell
+.\build-staging.bat
+# APK  : app\build\outputs\apk\staging\release\app-staging-release.apk
+```
+
+APK release produksi memakai `applicationId` `id.jagradewata.siapbali` (tanpa `.debug`),
+sedangkan staging memakai `id.jagradewata.siapbali.staging` sehingga keduanya dapat terpasang
+berdampingan. Untuk produksi dan staging, server memakai HTTPS dan
 `src/main/res/xml/network_security_config.xml` menetapkan `cleartextTrafficPermitted="false"`.
 Build debug memakai override `src/debug/res/xml/network_security_config.xml` yang masih
 mengizinkan HTTP untuk emulator (`http://10.0.2.2:8080`).
 
 #### Publikasi Google Play
 
-AAB release siap unggah ada di `app/build/outputs/bundle/release/app-release.aab`. Panduan
+AAB release siap unggah ada di `app/build/outputs/bundle/produksiRelease/app-produksi-release.aab`. Panduan
 lengkap (store listing, data safety, content rating, akun peninjau, checklist) ada di
 `docs/play-store.md`. Ikon, feature graphic, dan screenshot ada di `store/play/`. Kebijakan
 privasi dan halaman hapus data ada di `dashboard/static/` dan harus di-deploy ke VPS sebelum
@@ -232,10 +246,10 @@ Setelah emulator siap, build dan pasang APK dari root proyek:
 
 ```powershell
 cd F:\absensi_polda_bali\android
-.\gradlew.bat :app:assembleDebug
+.\gradlew.bat :app:assembleProduksiDebug
 
 # APK debug memakai applicationId id.jagradewata.siapbali.debug
-adb install -r app\build\outputs\apk\debug\app-debug.apk
+adb install -r app\build\outputs\apk\produksi\debug\app-produksi-debug.apk
 
 # Buka aplikasi tanpa menyentuh layar
 adb shell am start -n id.jagradewata.siapbali.debug/id.polri.poldabali.kinerja.MainActivity
@@ -410,8 +424,9 @@ Catatan penting:
   satu baris.
 - **Profil & pengaturan Android**: foto profil (JPG/PNG), edit nama/pangkat (combobox 22 tingkat
   Polri termasuk Brigpol + 17 pangkat ASN/PNS + 4 golongan PPPK: III, V, VII, IX)/jabatan/telepon/email,
-  ganti password, dan antrean offline. Alamat server ditentukan otomatis dari tipe build (debug `10.0.2.2`, rilis
-  `absensi.jagradewata.id`); input alamat server di layar login sudah dihapus. Form personel
+  ganti password, dan antrean offline. Alamat server ditentukan otomatis dari flavor/tipe build (produksi:
+  debug `10.0.2.2`, release `absensi.jagradewata.id`; staging: `absensi-staging.vinrul.my.id`); input
+  alamat server di layar login sudah dihapus. Form personel
   dashboard memakai **Combobox ber-pencarian** untuk pangkat, satker, dan atasan langsung;
   filter satker/personel pada Rekap Absensi dan Strong Point juga memakai combobox ber-pencarian.
 - **Profil Saya di dashboard**: halaman `/profil` untuk admin & pimpinan dengan unggah foto profil

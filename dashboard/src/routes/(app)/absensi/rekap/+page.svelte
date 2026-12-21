@@ -255,12 +255,22 @@
 	        return status;
 	    }
 
+	    function labelStatusGabungan(
+	        status: StatusKehadiran | null,
+	        alihDari?: StatusKehadiran | null
+	    ) {
+	        if (alihDari === 'dinas_kantor' && status === 'dinas_luar') return 'DK → DL';
+	        return status ? LABEL_STATUS_KEHADIRAN[status] : '—';
+	    }
+
 	    const LABEL_MATRIKS: Record<StatusKehadiran, string> = {
 	        dinas_kantor: 'DK',
 	        dinas_luar: 'DL',
 	        ph: 'PH',
 	        piket: 'Piket',
 	        operasi: 'Ops',
+	        pendidikan: 'Pend',
+	        lepas_dinas: 'LD',
 	        libur_nasional: 'Libur',
 	        cuti: 'Cuti',
 	        izin: 'Izin',
@@ -268,7 +278,8 @@
 	        tanpa_keterangan: 'TK'
 	    };
 
-	    function labelMatriks(status: StatusKehadiran | null) {
+	    function labelMatriks(status: StatusKehadiran | null, alihDari?: StatusKehadiran | null) {
+	        if (alihDari === 'dinas_kantor' && status === 'dinas_luar') return 'DK→DL';
 	        return status ? LABEL_MATRIKS[status] : '-';
 	    }
 
@@ -323,7 +334,8 @@
 	        const bagian = [orang.nama, tanggalSingkat(tanggal)];
 	        if (hari.tidak_absen) bagian.push('Tidak absen');
 	        if (hari.lepas_dinas) bagian.push('lepas dinas');
-	        if (status) bagian.push(LABEL_STATUS_KEHADIRAN[status]);
+	        if (status) bagian.push(labelStatusGabungan(status, hari.alih_dari));
+	        if (hari.tugas_luar) bagian.push('tugas luar (check-out di luar kantor)');
 	        if (hari.via_apel) {
 	            bagian.push(
 	                hari.titik_apel_nama ? `via apel: ${hari.titik_apel_nama}` : 'via apel'
@@ -331,6 +343,8 @@
 	        }
 	        if (hari.jadwal_strong && status !== 'ph') bagian.push('ada jadwal strong point');
 	        if (hari.tc) bagian.push('check-in tanpa check-out');
+	        if (hari.liveness_passed === true) bagian.push('liveness lulus (kedip + tengok)');
+	        if (hari.liveness_passed === false) bagian.push('liveness gagal');
 	        if (hari.masuk_jam === null && hari.pulang_jam) bagian.push('check-out tanpa check-in');
 	        if (hari.sesi_strong.length > 0) {
 	            for (const sesi of hari.sesi_strong) {
@@ -373,6 +387,12 @@
 	            label: 'Piket/Shift',
 	            keterangan: 'Piket atau shift',
 	            tone: 'green'
+	        },
+	        {
+	            status: 'pendidikan',
+	            label: 'Pendidikan',
+	            keterangan: 'Personel sedang mengikuti pendidikan',
+	            tone: 'blue'
 	        },
 	        {
 	            status: 'operasi',
@@ -1463,8 +1483,9 @@
 													<Badge tone="red">Tidak Absen</Badge>
 												{:else if status}
 													<div class="flex flex-wrap gap-1">
-														<Badge tone={nadaStatus(status)}>{LABEL_STATUS_KEHADIRAN[status]}</Badge>
+														<Badge tone={nadaStatus(status)}>{labelStatusGabungan(status, hari?.alih_dari)}</Badge>
 														{#if hari?.via_apel}<Badge tone="blue">Apel</Badge>{/if}
+														{#if hari?.tugas_luar}<Badge tone="amber">Tugas Luar</Badge>{/if}
 													</div>
 												{:else}
 													<span class="text-xs text-slate-400">—</span>
@@ -1488,7 +1509,8 @@
 													{#if hari?.jadwal_strong}<Badge tone="blue">PH</Badge>{/if}
 													{#if hari?.tc}<Badge tone="red">TC</Badge>{/if}
 													{#if hari?.lepas_dinas}<Badge tone="green">LD</Badge>{/if}
-													{#if hari?.luar_radius}<Badge tone="red">Luar</Badge>{/if}
+													{#if hari?.tugas_luar}<Badge tone="amber">Tugas Luar</Badge>{/if}
+													{#if hari?.luar_radius && !hari?.tugas_luar}<Badge tone="red">Luar</Badge>{/if}
 													{#if hari?.is_mock_suspect}<Badge tone="red">Mock</Badge>{/if}
 													{#if hari?.is_offline}<Badge tone="amber">Offline</Badge>{/if}
 													{#if !hari}<span class="text-xs text-slate-400">Tidak ada catatan</span>{/if}
@@ -1528,6 +1550,7 @@
 				<div class="flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-slate-500">
 					<span><b class="text-slate-700">DK</b> Dinas Kantor</span>
 					<span><b class="text-indigo-700">AP</b> via apel</span>
+					<span><b class="text-amber-700">TL</b> tugas luar</span>
 					<span><b class="text-slate-700">DL</b> Dinas Luar</span>
 					<span><b class="text-slate-700">PH</b> Strong Point</span>
 					<span><b class="text-slate-700">Ops</b> Operasi/Pam</span>
@@ -1606,7 +1629,7 @@
 																status
 															)}"
 														>
-															{labelMatriks(status)}
+															{labelMatriks(status, hari.alih_dari)}
 														</span>
 													{/if}
 													{#if hari.via_apel}
@@ -1641,6 +1664,14 @@
 															title="Lepas dinas setelah piket lintas hari"
 														>
 															LD
+														</span>
+													{/if}
+													{#if hari.tugas_luar}
+														<span
+															class="inline-flex rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 ring-1 ring-inset ring-amber-200"
+															title="Check-out Dinas Kantor di luar kantor (tugas luar)"
+														>
+															TL
 														</span>
 													{/if}
 													{#if hari.masuk_jam === null && hari.pulang_jam}
@@ -1897,7 +1928,7 @@
 								</td>
 								<td class="td">
 									{#if status}
-										<Badge tone={nadaStatus(status)}>{LABEL_STATUS_KEHADIRAN[status]}</Badge>
+										<Badge tone={nadaStatus(status)}>{labelStatusGabungan(status, row.alih_dari)}</Badge>
 									{:else}
 										<span class="text-xs text-slate-400">—</span>
 									{/if}
@@ -2020,7 +2051,8 @@
 									<td class="td">
 										{#if status}
 											<div class="flex flex-wrap gap-1">
-												<Badge tone={nadaStatus(status)}>{LABEL_STATUS_KEHADIRAN[status]}</Badge>
+												<Badge tone={nadaStatus(status)}>{labelStatusGabungan(status, row.alih_dari)}</Badge>
+												{#if row.tugas_luar}<Badge tone="amber">Tugas Luar</Badge>{/if}
 												{#if row.via_apel}<Badge tone="blue">Apel</Badge>{/if}
 											</div>
 											{#if row.via_apel && row.titik_apel_nama}
@@ -2039,7 +2071,9 @@
 										{telatHarian(row)}
 									</td>
 									<td class="td text-center">
-										{#if row.luar_radius}
+										{#if row.tugas_luar}
+											<Badge tone="amber">Tugas luar</Badge>
+										{:else if row.luar_radius}
 											<Badge tone="red">Luar</Badge>
 										{:else}
 											<span class="text-xs text-slate-500">Dalam</span>
@@ -2169,11 +2203,16 @@
 					{pilihVerifikasi.masuk_jam ?? '—'} · Pulang: {pilihVerifikasi.pulang_jam ?? '—'}
 				</p>
 				<p class="mt-1 text-xs text-slate-600">
-					Status: {status ? LABEL_STATUS_KEHADIRAN[status] : '—'}
+					Status: {status ? labelStatusGabungan(status, pilihVerifikasi.alih_dari) : '—'}
 					{#if pilihVerifikasi.menit_telat > 0}
 						· Telat {pilihVerifikasi.menit_telat} menit
 					{/if}
 					· Radius: {pilihVerifikasi.luar_radius ? 'di luar' : 'di dalam'}
+					· Liveness: {pilihVerifikasi.liveness_passed === true
+						? 'lulus'
+						: pilihVerifikasi.liveness_passed === false
+							? 'gagal/fallback'
+							: '-'}
 				</p>
 				{#if pilihVerifikasi.perlu_verifikasi_ids.length > 1}
 					<p class="mt-1 text-xs text-amber-700">
@@ -2355,18 +2394,24 @@
 				</div>
 				<div class="mt-2 flex flex-wrap gap-1">
 					{#if status}
-						<Badge tone={nadaStatus(status)}>{LABEL_STATUS_KEHADIRAN[status]}</Badge>
+						<Badge tone={nadaStatus(status)}>{labelStatusGabungan(status, hari.alih_dari)}</Badge>
 					{/if}
 					{#if hari.tidak_absen}<Badge tone="slate">Tidak absen</Badge>{/if}
 					{#if hari.lepas_dinas}<Badge tone="green">Lepas dinas</Badge>{/if}
 					{#if hari.tc}<Badge tone="red">TC · tanpa check-out</Badge>{/if}
+					{#if hari.liveness_passed === true}
+						<Badge tone="green">Liveness lulus</Badge>
+					{:else if hari.liveness_passed === false}
+						<Badge tone="red">Liveness gagal</Badge>
+					{/if}
 					{#if hari.masuk_jam === null && hari.pulang_jam}
 						<Badge tone="red">TM · tanpa check-in</Badge>
 					{/if}
 					{#if hari.jadwal_strong && status !== 'ph'}
 						<Badge tone="blue">Jadwal Strong Point</Badge>
 					{/if}
-					{#if hari.luar_radius}<Badge tone="red">Di luar radius</Badge>{/if}
+					{#if hari.tugas_luar}<Badge tone="amber">Tugas Luar (check-out di luar kantor)</Badge>{/if}
+					{#if hari.luar_radius && !hari.tugas_luar}<Badge tone="red">Di luar radius</Badge>{/if}
 					{#if hari.is_mock_suspect}<Badge tone="red">Mock GPS</Badge>{/if}
 					{#if hari.is_offline}<Badge tone="amber">Offline</Badge>{/if}
 					{#if hari.perlu_verifikasi}<Badge tone="amber">Perlu verifikasi</Badge>{/if}
@@ -2544,7 +2589,7 @@
 								</p>
 								<div class="mt-1 flex flex-wrap gap-1">
 									{#if status}
-										<Badge tone={nadaStatus(status)}>{LABEL_STATUS_KEHADIRAN[status]}</Badge>
+										<Badge tone={nadaStatus(status)}>{labelStatusGabungan(status, hari?.alih_dari)}</Badge>
 									{/if}
 									{#if hari?.tidak_absen}<Badge tone="slate">TA</Badge>{/if}
 									{#if hari?.lepas_dinas}<Badge tone="green">Lepas Dinas</Badge>{/if}

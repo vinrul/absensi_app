@@ -148,6 +148,7 @@ class Repositori(
                 clientUuid = request.clientUuid,
                 jenis = request.jenis,
                 statusKehadiran = request.statusKehadiran,
+                piketJenis = request.piketJenis,
                 capturedAt = request.capturedAt,
                 latitude = request.latitude,
                 longitude = request.longitude,
@@ -155,7 +156,11 @@ class Repositori(
                 isMockSuspect = request.isMockSuspect,
                 kodeTitik = request.kodeTitik,
                 kodeApel = request.kodeApel,
-                fotoBase64 = request.fotoBase64
+                checkoutLuar = request.checkoutLuar,
+                fotoBase64 = request.fotoBase64,
+                livenessPassed = request.livenessPassed,
+                livenessChallenge = request.livenessChallenge,
+                livenessSkor = request.livenessSkor
             )
         )
     }
@@ -173,6 +178,7 @@ class Repositori(
                 clientUuid = item.clientUuid,
                 jenis = item.jenis,
                 statusKehadiran = item.statusKehadiran,
+                piketJenis = item.piketJenis,
                 capturedAt = item.capturedAt,
                 latitude = item.latitude,
                 longitude = item.longitude,
@@ -182,7 +188,11 @@ class Repositori(
                 deviceId = perangkat,
                 fotoBase64 = item.fotoBase64,
                 kodeTitik = item.kodeTitik,
-                kodeApel = item.kodeApel
+                kodeApel = item.kodeApel,
+                checkoutLuar = item.checkoutLuar,
+                livenessPassed = item.livenessPassed,
+                livenessChallenge = item.livenessChallenge,
+                livenessSkor = item.livenessSkor
             )
 
             try {

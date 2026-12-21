@@ -46,11 +46,11 @@ Akun dibagi menjadi dua jenis:
 |---|---|---|
 | **Personel** | Data sendiri | Absen, strong point (check-in/out per sesi), riwayat; modul kinerja dorman |
 | **Atasan Langsung** | Satker + bawahan | Semua di atas untuk dirinya + verifikasi absensi/PH, mengelola titik dinas; modul kinerja dorman |
-| **Admin Sistem** | Semua | Seluruh master, akun admin, audit log; periode/penilaian dorman |
-| **Admin Polda** | Polda + seluruh turunannya | Kelola satker/personel, titik strong point, jadwal & penempatan, audit log |
-| **Admin Satker Polda** | Satu satker di level Polda | Kelola master data, jadwal, penempatan, dan titik strong point **dalam cakupannya**; rekap absensi & strong point; **tanpa dashboard/peta/tracking** |
-| **Admin Polres** | Polres + satker di bawahnya | Kelola master data, jadwal, penempatan, dan titik strong point **dalam cakupannya**; rekap absensi & strong point; **tanpa dashboard/peta/tracking** |
-| **Admin Satker Polres** | Satu satker di level Polres | Kelola master data, jadwal, penempatan, dan titik strong point **dalam cakupannya**; rekap absensi & strong point; **tanpa dashboard/peta/tracking** |
+| **Admin Sistem** | Semua | Seluruh master, akun admin, audit log, serta **jam buka absensi & strong point** (khusus superuser); periode/penilaian dorman |
+| **Admin Polda** | Polda + seluruh turunannya | Kelola satker/personel (termasuk menandai **sedang pendidikan**), titik strong point, jadwal & penempatan, audit log |
+| **Admin Satker Polda** | Satu satker di level Polda | Kelola master data (termasuk menandai personel **sedang pendidikan**), jadwal, penempatan, dan titik strong point **dalam cakupannya**; rekap absensi & strong point; **tanpa dashboard/peta/tracking** |
+| **Admin Polres** | Polres + satker di bawahnya | Kelola master data (termasuk menandai personel **sedang pendidikan**), jadwal, penempatan, dan titik strong point **dalam cakupannya**; rekap absensi & strong point; **tanpa dashboard/peta/tracking** |
+| **Admin Satker Polres** | Satu satker di level Polres | Kelola master data (termasuk menandai personel **sedang pendidikan**), jadwal, penempatan, dan titik strong point **dalam cakupannya**; rekap absensi & strong point; **tanpa dashboard/peta/tracking** |
 | **Pimpinan Polda** | Polda + seluruh turunannya | Dashboard kehadiran, rekap, laporan |
 | **Pimpinan Satker Polda** | Satu satker di level Polda | Dashboard & laporan satkernya |
 | **Pimpinan Polres** | Polres + satker di bawahnya | Dashboard & laporan lingkungan Polres |
@@ -131,8 +131,8 @@ memperoleh akses pengelolaan titik apel.
   tidak menampilkan avatar maupun placeholder.
 
 ### FR-02 Absensi harian
-- Status: dinas kantor, dinas luar, PH (Perintah Hadir), piket/shift, libur nasional, cuti, izin,
-  sakit, tanpa keterangan.
+- Status: dinas kantor, dinas luar, PH (Perintah Hadir), piket/shift (8/12/24 jam, bebas),
+  pendidikan, lepas dinas, libur nasional, cuti, izin, sakit, tanpa keterangan.
 - Aplikasi Android menampilkan alur bertahap: tombol **Absensi** → validasi lokasi (peta OSM,
   titik dinas terdekat, radius, jarak, akurasi) → pilihan status → selfie wajib → kirim atau
   simpan offline.
@@ -154,6 +154,34 @@ memperoleh akses pengelolaan titik apel.
 - **Piket/Operasi lintas hari:** check-out pada hari berikutnya (mis. shift 25 Nov 20:00 s.d.
   26 Nov 08:00) menandai tanggal check-out sebagai **lepas dinas**. Hari itu dihitung hadir;
   bila check-out tidak dilakukan, hari berikutnya dihitung tidak absen (TA).
+- **Pendidikan:** hanya dapat dipilih personel yang ditandai admin sedang pendidikan (checkbox
+  **Sedang pendidikan** di Data Personel; `PATCH /personel/{id}` dengan `sedang_pendidikan`).
+  Cukup check-in + selfie, tanpa GPS/radius, sekali sehari, dihitung hadir dan bukan TA.
+- **Piket berdurasi (8/12/24 jam):** personel memilih Piket/Shift lalu memilih durasi lewat
+  wizard piket; server menyimpan `piket_jenis`. Check-in wajib radius seperti piket biasa.
+  Check-out diterima sampai durasi + 1 jam (9/13/25 jam); lewat batas itu catatan ditutup
+  sehingga scan berikutnya menjadi check-in baru. Check-out lebih cepat tetap diterima dan
+  dicatat sebagai pulang cepat. Check-out lintas hari menandai tanggal check-out sebagai
+  lepas dinas dan personel tetap boleh check-in status lain di hari tersebut.
+- **Piket Bebas:** cukup check-in (tanpa kewajiban radius dan tanpa check-out), maksimal sekali
+  per hari. Personel yang sudah piket bebas pagi hari tetap boleh check-in status lain atau
+  piket berdurasi pada malam harinya.
+- **Lepas Dinas:** dapat dipilih personel lewat wizard piket (mis. jatah libur setelah piket
+  berhari-hari); cukup check-in + selfie, tanpa GPS/radius, sekali sehari, dihitung hadir
+  sehingga laporan tidak menandainya tidak absen (TA).
+- **Check-out Dinas Kantor di luar kantor (tugas luar):** saat masih ada check-in Dinas Kantor
+  terbuka, personel yang mendapat tugas keluar kantor dan tidak bisa kembali dapat memilih
+  **Check-out di Luar Kantor?** di layar lokasi/scan (cukup oleh personel, tanpa persetujuan
+  atasan). Server mencatat satu check-out Dinas Kantor di luar kantor: status tetap
+  **Dinas Kantor**, `tugas_luar=true`, jam pulang terisi, tanpa radius/QR tetapi tetap
+  wajib GPS + selfie dan harus sebelum tengah malam; tidak membuat sesi Dinas Luar baru atau
+  check-out kedua. Laporan matriks/PDF menampilkan jam pulang dan badge **TL** (tugas luar),
+  dashboard menampilkan badge **Tugas Luar**. Data lama yang beralih Dinas Kantor → Dinas Luar
+  (**DK → DL**, `alih_dari`) tetap ditampilkan di laporan.
+- **Jam buka absensi dapat diatur superuser:** Dinas Kantor dibuka `menit_buka_absensi`
+  sebelum jam masuk satker (default 30 menit). Nilai diubah terpisah dari jam buka strong point
+  lewat dashboard **Pengaturan → Jam Buka Absensi** (`/jam-buka`, `GET/PUT
+  /pengaturan/jam-buka`, khusus role `admin_sistem`).
 - **Kartu QR titik dinas & titik apel (Dinas Kantor):** halaman **Titik Dinas** dan **Titik Apel**
   dapat mencetak kartu QR per titik atau massal. QR dinas berisi `SIAPBALI:TITIK:<kode>`;
   QR apel berisi `SIAPBALI:APEL:<kode>` (kode 12 karakter stabil dari UUID), dicetak 4 kartu
@@ -168,14 +196,25 @@ memperoleh akses pengelolaan titik apel.
   `BarcodeDetector` bila tersedia (Chrome/Edge) dengan fallback `jsqr`, plus input kode manual
   12 karakter.
 - Satu absen masuk dan satu absen pulang per personel per hari.
-- **Selfie wajib untuk status presensi** (dinas kantor, dinas luar, piket/shift, operasi/pam, PH).
-  Android mendeteksi wajah dengan MediaPipe di perangkat, memotong area wajah, lalu memperkecil
-  foto (maks. 640 px, JPEG) sebelum mengirim base64. Web personel memakai kamera browser
-  (`capture="user"`, fallback file) dan memperkecil foto maks. 1280 px sebelum base64. Server
-  menolak HTTP 422 bila foto tidak dilampirkan. Cuti/izin/sakit tidak memerlukan selfie.
-- Deteksi wajah hanya membuktikan ada wajah pada foto, bukan bahwa wajah itu milik pemilik akun.
-  Verifikasi identitas (pencocokan dengan selfie acuan) direncanakan sebagai tahap berikutnya;
-  lihat `docs/selfie.md`.
+- **Selfie wajib untuk status presensi** (dinas kantor, dinas luar, piket/shift, operasi/pam, PH,
+  pendidikan, lepas dinas). Sebelum tombol selfie aktif, pengguna menyelesaikan **active
+  liveness tahap 1** dengan tantangan seragam `kedip_tengok`: kedipkan mata (tutup lalu buka),
+  tengok kepala ke satu sisi, lalu tengok ke sisi sebaliknya. Android memakai MediaPipe Face
+  Landmarker (`face_landmarker.task`) di perangkat lalu Face Detector untuk memotong area
+  wajah dan memperkecil foto (maks. 640 px, JPEG) sebelum mengirim base64. iOS memakai Vision
+  face landmarks; web personel memakai kamera browser (`capture="user"`, fallback unggah
+  file) dengan MediaPipe Tasks Vision (WASM + model di `static/mediapipe/`) dan memperkecil
+  foto maks. 1280 px sebelum base64. Klien mengirim `liveness_passed`, `liveness_challenge`,
+  dan `liveness_skor`; `liveness_passed=false` (termasuk fallback unggah foto) membuat server
+  menandai absensi `perlu_verifikasi=true`, sedangkan klien lama tanpa metadata tetap
+  diterima. Server menolak HTTP 422 bila foto tidak dilampirkan atau skor liveness di luar
+  0..1. Cuti/izin/sakit tidak memerlukan selfie.
+- Deteksi wajah dan liveness gerak tahap 1 hanya membuktikan ada wajah yang bergerak sesuai
+  tantangan pada frame kamera, bukan bahwa wajah itu milik pemilik akun atau bebas dari
+  replay. Verifikasi identitas (pencocokan dengan selfie acuan) dan anti-spoofing lapisan
+  kedua direncanakan sebagai tahap berikutnya; lihat `docs/selfie.md`.
+- Dashboard **Rekap Kehadiran** menampilkan status liveness (lulus/gagal) pada matriks harian
+  dan modal verifikasi. Strong Point belum memakai liveness.
 - Admin dalam cakupan personel dapat mengunggah **banyak foto wajah acuan** per personel melalui
   **Data Personel → Foto** (JPG/PNG, maks. 5 MB/foto, 10 berkas/unggahan, total 20/personel).
   Tabel personel menampilkan **satu foto perwakilan** (terbaru) atau label **Belum** pada kolom
@@ -268,8 +307,12 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
 - Sidebar dashboard memakai menu bergrup: **Dashboard**; **Master Data** (Satker & Jam Kerja,
   Titik Dinas, Titik Apel, Hari Libur, Data Personel); **Absensi** (Rekap Kehadiran, Rekap Harian,
   Detail Rekap, Verifikasi Offline); **Strong Point** (Jadwal, Rekap, Penempatan Anggota, Titik);
-  **Akun Admin**. Grup Kinerja/Laporan/Pengaturan serta menu Penilaian, Print Laporan,
-  Kesiapan Periode, dan Periode dihapus; route lama dialihkan ke `/dashboard`.
+  **Pengaturan** (Akun Admin, **Jam Buka Absensi** khusus superuser, Audit Log). Menu Penilaian,
+  Print Laporan, Kesiapan Periode, dan Periode dihapus; route lama dialihkan ke `/dashboard`.
+- Halaman **Jam Buka Absensi** (`/jam-buka`, hanya `admin_sistem`) memiliki dua pengaturan
+  terpisah: **Jam Buka Absensi** (`menit_buka_absensi`, menit sebelum jam masuk satker) dan
+  **Jam Buka Strong Point** (`menit_buka_strong_point`, menit sebelum sesi dimulai); rentang
+  0–240 menit, default 30 menit.
 - Dashboard baru: filter **tanggal** + satker, kartu total personel, hadir, belum absensi,
   telat, sesi strong point, serta cuti/izin/sakit; tabel strong point hari itu dan absensi
   masuk/pulang.
@@ -355,14 +398,16 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
   `disalin_dari_bulan`; bulan yang belum berjalan tidak di-fallback. `GET /ph/jadwal/status`
   memberi peringatan agar jadwal bulan depan disusun sebelum tanggal 1.
 - **Satu jadwal = satu sesi.** Kolom `strong_point_id` pada jadwal tetap ada untuk jadwal manual,
-  tetapi check-in tidak lagi terikat ke titik itu. Check-in dibuka `jam_mulai − 30 menit` dan
-  ditolak setelah `jam_selesai`; check-out sesi dapat dilakukan sampai pukul **23:59** hari yang
-  sama.
+  tetapi check-in tidak lagi terikat ke titik itu. Check-in dibuka `jam_mulai −
+  menit_buka_strong_point` (default 30 menit; diatur superuser lewat dashboard, terpisah dari
+  jam buka absensi kantor) dan ditolak setelah `jam_selesai`; check-out sesi dapat dilakukan
+  sampai pukul **23:59** hari yang sama.
 - **Absensi harian satu pintu**: status Dinas Kantor, Dinas Luar, PH/Strong Point, Piket/Shift,
   Operasi/Pam, Cuti, Izin, dan Sakit. Server menentukan check-in/check-out otomatis dari catatan
   terbuka (scan kedua = check-out tanpa memilih status). Piket/Operasi tanpa jadwal memakai
   toleransi check-out 24 jam + 1 jam; lewat itu siklus lama ditutup tanpa check-out dan scan baru
-  menjadi check-in. Dinas Kantor dibuka 30 menit sebelum jam masuk dan ditolak setelah jam pulang;
+  menjadi check-in. Dinas Kantor dibuka `menit_buka_absensi` (default 30 menit) sebelum jam masuk
+  dan ditolak setelah jam pulang;
   Piket wajib radius kantor, Operasi/Pam boleh di luar radius dengan lokasi tetap dicatat.
 - **Strong point menggantikan absensi kantor**: bila hari itu ada jadwal strong point, Dinas Kantor
   tidak dapat dipilih. Kehadiran strong point dicerminkan ke absensi harian (`ph`) sehingga
@@ -537,9 +582,9 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
 ### FR-19 Wizard izin Android
 - Wizard tampil sekali sebelum login setelah aplikasi dipasang/di-reset.
 - Menjelaskan izin lokasi (validasi radius), izin lokasi latar belakang untuk tracking
-  maksimal sekali per jam, kamera (selfie wajib untuk status presensi, diperiksa di
-  perangkat), notifikasi (pengingat PH), serta WorkManager/penyimpanan (antrean offline,
-  cache privat).
+  maksimal sekali per jam, kamera (selfie wajib untuk status presensi dengan tantangan
+  liveness kedip + tengok, diperiksa di perangkat), notifikasi (pengingat PH), serta
+  WorkManager/penyimpanan (antrean offline, cache privat).
 - Setiap izin dapat diberikan, ditolak, atau dilewati; status dapat diubah lewat Pengaturan Android.
 
 ### FR-20 Aplikasi web personel & atasan
@@ -553,7 +598,9 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
 - Wizard izin browser menjelaskan lokasi, kamera, notifikasi, dan antrean offline sekali
   setelah login pertama.
 - Absensi memakai GPS perangkat, peta OpenStreetMap, validasi radius ke titik dinas terdekat,
-  8 status kehadiran, selfie wajib untuk status presensi, serta antrean offline di penyimpanan browser.
+  8 status kehadiran, selfie wajib untuk status presensi dengan active liveness kedip + tengok
+  (MediaPipe Tasks Vision di browser, fallback unggah foto ditandai perlu verifikasi), serta
+  antrean offline di penyimpanan browser.
 - Strong Point menampilkan daftar sesi hari ini (pagi/sore) dan tombol per jadwal, riwayat 30 hari
   dengan telat/pulang cepat, peta lokasi tanpa titik dinas, koordinat, akurasi, reverse-geocode
   `geocode.vinrul.my.id`, dokumentasi hanya saat check-in, dan antrean offline.

@@ -16,6 +16,7 @@ final class AbsensiViewModel {
     enum Halaman: Equatable {
         case beranda
         case status
+        case piket
         case scan
         case lokasi
         case selfie
@@ -38,8 +39,14 @@ final class AbsensiViewModel {
         OpsiStatusAbsensi(
             kode: "piket",
             label: "Piket / Shift",
-            keterangan: "Wajib check-in dan check-out",
+            keterangan: "8/12/24 jam, bebas, atau lepas dinas",
             ikon: "clock.fill"
+        ),
+        OpsiStatusAbsensi(
+            kode: "pendidikan",
+            label: "Pendidikan",
+            keterangan: "Khusus personel pendidikan",
+            ikon: "graduationcap.fill"
         ),
         OpsiStatusAbsensi(
             kode: "operasi",
@@ -67,6 +74,40 @@ final class AbsensiViewModel {
         )
     ]
 
+    /// Pilihan sub-status setelah memilih Piket / Shift.
+    static let daftarPiket: [OpsiStatusAbsensi] = [
+        OpsiStatusAbsensi(
+            kode: "delapan_jam",
+            label: "Piket 8 Jam",
+            keterangan: "Check-out maksimal 9 jam",
+            ikon: "clock.fill"
+        ),
+        OpsiStatusAbsensi(
+            kode: "dua_belas_jam",
+            label: "Piket 12 Jam",
+            keterangan: "Check-out maksimal 13 jam",
+            ikon: "clock.fill"
+        ),
+        OpsiStatusAbsensi(
+            kode: "dua_puluh_empat_jam",
+            label: "Piket 24 Jam",
+            keterangan: "Check-out maksimal 25 jam",
+            ikon: "clock.fill"
+        ),
+        OpsiStatusAbsensi(
+            kode: "bebas",
+            label: "Piket Bebas",
+            keterangan: "Cukup check-in, tanpa radius",
+            ikon: "clock.badge.checkmark"
+        ),
+        OpsiStatusAbsensi(
+            kode: "lepas_dinas",
+            label: "Lepas Dinas",
+            keterangan: "Cukup check-in dan selfie",
+            ikon: "figure.walk"
+        )
+    ]
+
     private let absensi: any AbsensiProviding
     private let queue: AbsensiQueueService
     private let session: SessionStore
@@ -79,6 +120,8 @@ final class AbsensiViewModel {
     private(set) var konteks: KonteksAbsensi?
     private(set) var memuatKonteks = false
     private(set) var status: String?
+    private(set) var piketJenis: String?
+    private(set) var checkoutLuar = false
     private(set) var checkout = false
     private(set) var jenis = "masuk"
     private(set) var kodeQr: String?
@@ -94,6 +137,7 @@ final class AbsensiViewModel {
     private(set) var offlineLokasi = false
     private(set) var fotoBase64: String?
     private(set) var ukuranFotoKb: Int?
+    private(set) var liveness: HasilLiveness?
     private(set) var mengirim = false
     private(set) var pesanSukses: String?
 
@@ -139,7 +183,10 @@ final class AbsensiViewModel {
         titikApel = nil
         apelOffline = false
         mencariApel = false
+        piketJenis = nil
+        checkoutLuar = false
         fotoBase64 = nil
+        liveness = nil
         ukuranFotoKb = nil
         lat = nil
         lng = nil
@@ -167,6 +214,7 @@ final class AbsensiViewModel {
             checkout = true
             jenis = "pulang"
             status = statusTerkunci
+            piketJenis = statusTerkunci == "piket" ? konteks.piketJenisTerkunci : nil
             if statusTerkunci == "ph" {
                 halaman = .beranda
                 galat = "Check-out PH dilakukan melalui menu Strong Point."
@@ -188,23 +236,80 @@ final class AbsensiViewModel {
         checkout = false
         jenis = "masuk"
         status = nil
+        piketJenis = nil
         halaman = .status
     }
 
     func pilihStatus(_ kode: String) {
         guard opsiAktif(kode) else { return }
-        status = kode
+        bersihkanPilihan()
         checkout = false
         jenis = "masuk"
+        if kode == "piket" {
+            status = nil
+            halaman = .piket
+            return
+        }
+        status = kode
+        halaman = kode == "dinas_kantor"
+            ? .scan
+            : (["cuti", "izin", "sakit", "pendidikan", "lepas_dinas"].contains(kode)
+                ? .selfie
+                : .lokasi)
+    }
+
+    /// Pilih sub-status piket dari wizard (8/12/24 jam, bebas, atau lepas dinas).
+    func pilihPiket(_ kode: String) {
+        guard opsiAktif(kode == "lepas_dinas" ? "lepas_dinas" : "piket") else { return }
+        bersihkanPilihan()
+        checkout = false
+        jenis = "masuk"
+        if kode == "lepas_dinas" {
+            status = "lepas_dinas"
+            piketJenis = nil
+            halaman = .selfie
+        } else {
+            guard AbsensiViewModel.daftarPiket.contains(where: { $0.kode == kode }) else {
+                return
+            }
+            status = "piket"
+            piketJenis = kode
+            halaman = .lokasi
+        }
+    }
+
+    private func bersihkanPilihan() {
+        piketJenis = nil
+        checkoutLuar = false
         kodeQr = nil
         jenisQr = nil
         titikApel = nil
         apelOffline = false
         galatQr = nil
         galatLokasi = nil
-        halaman = kode == "dinas_kantor"
-            ? .scan
-            : (["cuti", "izin", "sakit"].contains(kode) ? .selfie : .lokasi)
+    }
+
+    /// Check-out Dinas Kantor di luar kantor (tugas luar), tetap satu siklus DK.
+    func checkoutDiLuarKantor() {
+        guard bisaCheckoutLuar else { return }
+        bersihkanPilihan()
+        checkout = true
+        jenis = "pulang"
+        status = "dinas_kantor"
+        piketJenis = nil
+        checkoutLuar = true
+        lat = nil
+        lng = nil
+        akurasi = nil
+        titikTerdekat = nil
+        offlineLokasi = false
+        hapusSelfie()
+        halaman = .lokasi
+    }
+
+    var bisaCheckoutLuar: Bool {
+        checkout && status == "dinas_kantor" && !checkoutLuar
+            && (konteks?.bisaCheckoutLuar == true || konteks?.bisaAlihDinasLuar == true)
     }
 
     func kembali() {
@@ -214,6 +319,8 @@ final class AbsensiViewModel {
         switch halaman {
         case .status:
             halaman = .beranda
+        case .piket:
+            halaman = .status
         case .scan:
             halaman = checkout ? .beranda : .status
         case .lokasi:
@@ -222,10 +329,16 @@ final class AbsensiViewModel {
             } else if checkout {
                 halaman = .beranda
             } else {
-                halaman = .status
+                halaman = status == "piket" ? .piket : .status
             }
         case .selfie:
-            halaman = butuhLokasi ? .lokasi : (checkout ? .beranda : .status)
+            if butuhLokasi {
+                halaman = .lokasi
+            } else if checkout {
+                halaman = .beranda
+            } else {
+                halaman = status == "lepas_dinas" ? .piket : .status
+            }
         case .beranda, .selesai:
             halaman = .beranda
         }
@@ -296,15 +409,17 @@ final class AbsensiViewModel {
         }
     }
 
-    func terimaSelfie(_ hasil: HasilSelfie) {
+    func terimaSelfie(_ hasil: HasilSelfie, liveness: HasilLiveness) {
         fotoBase64 = hasil.base64
         ukuranFotoKb = hasil.ukuranKb
+        self.liveness = liveness
         galatFoto = nil
     }
 
     func hapusSelfie() {
         fotoBase64 = nil
         ukuranFotoKb = nil
+        liveness = nil
         galatFoto = nil
     }
 
@@ -319,9 +434,13 @@ final class AbsensiViewModel {
 
         do {
             let respons = try await absensi.kirim(request)
-            pesanSukses = respons.aksi == "checkout"
-                ? "Terima kasih telah melaksanakan tugas hari ini."
-                : "Selamat bertugas"
+            if checkoutLuar {
+                pesanSukses = "Check-out di luar kantor tercatat. Terima kasih telah melaksanakan tugas hari ini."
+            } else if respons.aksi == "checkout" {
+                pesanSukses = "Terima kasih telah melaksanakan tugas hari ini."
+            } else {
+                pesanSukses = "Selamat bertugas"
+            }
             halaman = .selesai
         } catch let error as ApiError {
             if case .network = error {
@@ -353,6 +472,8 @@ final class AbsensiViewModel {
     func reset() {
         halaman = .beranda
         status = nil
+        piketJenis = nil
+        checkoutLuar = false
         checkout = false
         jenis = "masuk"
         kodeQr = nil
@@ -366,6 +487,7 @@ final class AbsensiViewModel {
         titikTerdekat = nil
         offlineLokasi = false
         fotoBase64 = nil
+        liveness = nil
         ukuranFotoKb = nil
         pesanSukses = nil
         galat = nil
@@ -377,16 +499,17 @@ final class AbsensiViewModel {
     // MARK: - Aturan status
 
     var perluScan: Bool {
-        status == "dinas_kantor"
+        status == "dinas_kantor" && !checkoutLuar
     }
 
     var butuhLokasi: Bool {
         guard let status else { return true }
-        return !["cuti", "izin", "sakit"].contains(status)
+        return !["cuti", "izin", "sakit", "pendidikan", "lepas_dinas"].contains(status)
     }
 
     var butuhRadius: Bool {
-        status == "dinas_kantor" || status == "piket"
+        (status == "dinas_kantor" && !checkoutLuar)
+            || (status == "piket" && piketJenis != "bebas")
     }
 
     var wajibSelfie: Bool {
@@ -396,7 +519,7 @@ final class AbsensiViewModel {
 
     func opsiAktif(_ kode: String) -> Bool {
         guard let konteks else {
-            return kode != "ph"
+            return kode != "ph" && kode != "pendidikan"
         }
         if konteks.aksi == "selesai" {
             return false
@@ -406,6 +529,8 @@ final class AbsensiViewModel {
             return !konteks.adaJadwalStrongPagi
                 && !konteks.strongTerbuka
                 && dalamJamKantor(konteks)
+        case "pendidikan":
+            return konteks.bolehPendidikan
         case "ph", "libur_nasional", "tanpa_keterangan":
             return false
         default:
@@ -434,6 +559,10 @@ final class AbsensiViewModel {
             return nil
         case "ph":
             return "Gunakan menu Strong Point"
+        case "pendidikan":
+            return konteks.bolehPendidikan
+                ? nil
+                : "Hanya untuk personel yang ditandai sedang pendidikan"
         case "libur_nasional", "tanpa_keterangan":
             return "Tidak dapat dipilih dari aplikasi"
         default:
@@ -628,14 +757,21 @@ final class AbsensiViewModel {
             isOffline: isOffline,
             deviceId: deviceId,
             fotoBase64: fotoBase64,
-            kodeTitik: jenisQr == "apel" ? nil : kodeQr,
-            kodeApel: jenisQr == "apel" ? kodeQr : nil
+            kodeTitik: (jenisQr == "apel" || checkoutLuar) ? nil : kodeQr,
+            kodeApel: (jenisQr == "apel" && !checkoutLuar) ? kodeQr : nil,
+            checkoutLuar: checkoutLuar ? true : nil,
+            piketJenis: status == "piket" ? piketJenis : nil,
+            livenessPassed: liveness?.lulus,
+            livenessChallenge: liveness?.tantangan,
+            livenessSkor: liveness?.skor
         )
     }
 
     private func simpanKeAntrean(_ request: AbsensiRequest) async {
         await queue.tambah(request)
-        pesanSukses = "Absensi disimpan di perangkat dan akan dikirim otomatis."
+        pesanSukses = checkoutLuar
+            ? "Check-out di luar kantor disimpan di perangkat dan akan dikirim otomatis."
+            : "Absensi disimpan di perangkat dan akan dikirim otomatis."
         halaman = .selesai
     }
 

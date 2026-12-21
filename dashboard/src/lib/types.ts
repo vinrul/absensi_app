@@ -37,6 +37,14 @@ export interface Satker {
 	foto_url: string | null;
 }
 
+export interface PengaturanJamBuka {
+	menit_buka_absensi: number;
+	menit_buka_strong_point: number;
+	diperbarui_oleh: string | null;
+	diperbarui_oleh_nama: string | null;
+	diperbarui_pada: string | null;
+}
+
 export interface AdminAkun {
 	id: string;
 	username: string;
@@ -106,11 +114,19 @@ export type StatusKehadiran =
 	| 'ph'
 	| 'piket'
 	| 'operasi'
+	| 'pendidikan'
+	| 'lepas_dinas'
 	| 'libur_nasional'
 	| 'cuti'
 	| 'izin'
 	| 'sakit'
 	| 'tanpa_keterangan';
+
+export type PiketJenis =
+	| 'delapan_jam'
+	| 'dua_belas_jam'
+	| 'dua_puluh_empat_jam'
+	| 'bebas';
 
 export interface Absensi {
 	id: string;
@@ -123,6 +139,10 @@ export interface Absensi {
 	tanggal: string;
 	jenis: 'masuk' | 'pulang';
 	status_kehadiran: StatusKehadiran;
+	piket_jenis?: PiketJenis | null;
+	liveness_passed?: boolean | null;
+	/** Check-out Dinas Kantor di luar kantor (tugas luar). */
+	tugas_luar?: boolean;
 	/** Check-in Dinas Kantor dilakukan melalui titik apel. */
 	via_apel?: boolean;
 	titik_apel_id?: string | null;
@@ -154,6 +174,10 @@ export interface AbsensiHarian {
 	pulang_longitude: number | null;
 	status_masuk: StatusKehadiran | null;
 	status_pulang: StatusKehadiran | null;
+	piket_jenis: PiketJenis | null;
+	alih_dari: StatusKehadiran | null;
+	tugas_luar: boolean;
+	liveness_passed: boolean | null;
 	is_offline: boolean;
 	is_mock_suspect: boolean;
 	luar_radius: boolean;
@@ -191,6 +215,10 @@ export interface AbsensiMatriksHari {
 	status: StatusKehadiran | null;
 	status_masuk: StatusKehadiran | null;
 	status_pulang: StatusKehadiran | null;
+	piket_jenis: PiketJenis | null;
+	alih_dari: StatusKehadiran | null;
+	tugas_luar: boolean;
+	liveness_passed: boolean | null;
 	masuk_jam: string | null;
 	pulang_jam: string | null;
 	menit_telat: number;
@@ -468,6 +496,7 @@ export interface Personel {
 	email: string | null;
 	phone: string | null;
 	is_active: boolean;
+	sedang_pendidikan: boolean;
 	roles: RoleScope[];
 	/** Satu foto wajah perwakilan bila personel sudah mengunggah foto. */
 	foto_wajah_url?: string | null;
@@ -497,11 +526,20 @@ export const LABEL_STATUS_KEHADIRAN: Record<StatusKehadiran, string> = {
 	ph: 'PH (Perintah Hadir)',
 	piket: 'Piket/Shift',
 	operasi: 'Operasi/Pam',
+	pendidikan: 'Pendidikan',
+	lepas_dinas: 'Lepas Dinas',
 	libur_nasional: 'Libur Nasional',
 	cuti: 'Cuti',
 	izin: 'Izin',
 	sakit: 'Sakit',
 	tanpa_keterangan: 'Tanpa Keterangan'
+};
+
+export const LABEL_PIKET_JENIS: Record<PiketJenis, string> = {
+	delapan_jam: 'Piket 8 Jam',
+	dua_belas_jam: 'Piket 12 Jam',
+	dua_puluh_empat_jam: 'Piket 24 Jam',
+	bebas: 'Piket Bebas'
 };
 
 export const LABEL_STATUS_RENCANA: Record<StatusRencana, string> = {

@@ -13,12 +13,13 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use uuid::Uuid;
 
 use crate::auth::extractor::AuthUser;
-use crate::domain::enums::{AbsensiJenis, StatusKehadiran};
+use crate::domain::enums::{AbsensiJenis, PiketJenis, StatusKehadiran};
 use crate::error::{AppError, AppResult};
 use crate::repo::absensi::{
     self, AbsensiHarianRow, AbsensiRow, ListFilter, ListHarianFilter, NewAbsensi,
 };
 use crate::repo::libur;
+use crate::repo::pengaturan;
 use crate::repo::personel;
 use crate::repo::ph;
 use crate::repo::satker;
@@ -58,6 +59,7 @@ pub struct AbsensiDto {
     pub tanggal: NaiveDate,
     pub jenis: AbsensiJenis,
     pub status_kehadiran: StatusKehadiran,
+    pub piket_jenis: Option<PiketJenis>,
     pub via_apel: bool,
     pub titik_apel_id: Option<Uuid>,
     pub jam: String,
@@ -67,9 +69,13 @@ pub struct AbsensiDto {
     pub akurasi_m: Option<f64>,
     pub jarak_m: Option<f64>,
     pub dalam_radius: bool,
+    pub tugas_luar: bool,
     pub is_offline: bool,
     pub is_mock_suspect: bool,
     pub perlu_verifikasi: bool,
+    pub liveness_passed: Option<bool>,
+    pub liveness_challenge: Option<String>,
+    pub liveness_skor: Option<f64>,
     pub verified_at: Option<DateTime<Utc>>,
     pub catatan_verifikator: Option<String>,
     pub foto_url: Option<String>,
@@ -84,6 +90,7 @@ impl From<AbsensiRow> for AbsensiDto {
             tanggal: row.tanggal,
             jenis: row.jenis,
             status_kehadiran: row.status_kehadiran,
+            piket_jenis: row.piket_jenis,
             via_apel: row.titik_apel_id.is_some(),
             titik_apel_id: row.titik_apel_id,
             jam: row.jam.format("%H:%M").to_string(),
@@ -93,9 +100,13 @@ impl From<AbsensiRow> for AbsensiDto {
             akurasi_m: row.akurasi_m,
             jarak_m: row.jarak_m,
             dalam_radius: row.dalam_radius,
+            tugas_luar: row.tugas_luar,
             is_offline: row.is_offline,
             is_mock_suspect: row.is_mock_suspect,
             perlu_verifikasi: row.perlu_verifikasi,
+            liveness_passed: row.liveness_passed,
+            liveness_challenge: row.liveness_challenge,
+            liveness_skor: row.liveness_skor,
             verified_at: row.verified_at,
             catatan_verifikator: row.catatan_verifikator,
             foto_url: row.foto_path.map(|key| format!("/api/v1/files/{key}")),
@@ -129,6 +140,14 @@ pub struct KonteksAbsensiDto {
     pub aksi: String,
     pub jenis: Option<AbsensiJenis>,
     pub status_terkunci: Option<StatusKehadiran>,
+    /// Sub-jenis piket terkunci saat check-out (8/12/24 jam); `bebas` tidak checkout.
+    pub piket_jenis_terkunci: Option<PiketJenis>,
+    /// Personel ditandai admin sedang pendidikan sehingga status `pendidikan` tersedia.
+    pub boleh_pendidikan: bool,
+    /// Masih ada check-in Dinas Kantor terbuka sehingga dapat check-out di luar kantor (tugas luar).
+    pub bisa_checkout_luar: bool,
+    /// Alias lama untuk klien yang belum diperbarui; nilainya sama dengan `bisa_checkout_luar`.
+    pub bisa_alih_dinas_luar: bool,
     pub catatan: Option<String>,
     pub buka_kantor: String,
     pub tutup_kantor: String,
@@ -172,6 +191,9 @@ pub struct AbsensiRequest {
     pub client_uuid: Uuid,
     pub jenis: AbsensiJenis,
     pub status_kehadiran: StatusKehadiran,
+    /// Wajib untuk check-in Piket berdurasi (8/12/24 jam); `bebas` = check-in saja.
+    /// Klien lama tanpa field ini dianggap Piket 24 jam.
+    pub piket_jenis: Option<PiketJenis>,
     pub captured_at: DateTime<Utc>,
     pub latitude: Option<f64>,
     pub longitude: Option<f64>,
@@ -184,6 +206,32 @@ pub struct AbsensiRequest {
     pub kode_titik: Option<String>,
     /// Kode QR titik apel; hanya untuk check-in Dinas Kantor.
     pub kode_apel: Option<String>,
+    /// Check-out Dinas Kantor di luar kantor (tugas luar): tetap satu siklus
+    /// Dinas Kantor, boleh di luar radius tanpa QR.
+    pub checkout_luar: Option<bool>,
+    /// Hasil active liveness di perangkat; `None` = klien lama/tidak tersedia.
+    /// `Some(false)` (gagal/fallback) menandai absensi `perlu_verifikasi`.
+    pub liveness_passed: Option<bool>,
+    /// Nama tantangan liveness, mis. `kedip_tengok` (maks. 40 karakter).
+    pub liveness_challenge: Option<String>,
+    /// Skor keyakinan liveness 0..1.
+    pub liveness_skor: Option<f64>,
+}
+
+fn validasi_liveness(challenge: Option<&str>, skor: Option<f64>) -> AppResult<()> {
+    if challenge.is_some_and(|nilai| nilai.chars().count() > 40) {
+        return Err(AppError::Unprocessable(
+            "Nama tantangan liveness maksimal 40 karakter".into(),
+        ));
+    }
+    if let Some(skor) = skor
+        && !(0.0..=1.0).contains(&skor)
+    {
+        return Err(AppError::Unprocessable(
+            "Skor liveness harus antara 0 dan 1".into(),
+        ));
+    }
+    Ok(())
 }
 
 fn koordinat_valid(lat: Option<f64>, lng: Option<f64>) -> Option<(f64, f64)> {
@@ -200,6 +248,49 @@ fn koordinat_valid(lat: Option<f64>, lng: Option<f64>) -> Option<(f64, f64)> {
 fn geser_menit_absensi(jam: NaiveTime, menit: i64) -> NaiveTime {
     let detik = (jam.num_seconds_from_midnight() as i64 + menit * 60).clamp(0, 86_399) as u32;
     NaiveTime::from_num_seconds_from_midnight_opt(detik, 0).unwrap_or(jam)
+}
+
+fn batas_checkout_piket(piket: Option<PiketJenis>) -> Option<i64> {
+    match piket.unwrap_or(PiketJenis::DuaPuluhEmpatJam) {
+        PiketJenis::Bebas => None,
+        lain => lain.menit_batas_checkout(),
+    }
+}
+
+/// Apakah catatan check-in masih dianggap terbuka sehingga permintaan
+/// berikutnya menjadi check-out. Piket berdurasi memakai batas durasi + 1 jam;
+/// Piket Bebas tidak pernah terbuka karena cukup check-in.
+fn catatan_masih_terbuka(
+    row: &absensi::AbsensiTerbukaRow,
+    acuan: DateTime<Utc>,
+    tanggal: NaiveDate,
+) -> bool {
+    let selisih = acuan.signed_duration_since(row.captured_at);
+    match row.status_kehadiran {
+        StatusKehadiran::Piket => match batas_checkout_piket(row.piket_jenis) {
+            Some(menit) => selisih >= Duration::zero() && selisih <= Duration::minutes(menit),
+            None => false,
+        },
+        StatusKehadiran::Operasi => {
+            selisih >= Duration::zero()
+                && (row.tanggal == tanggal
+                    || (row.tanggal == tanggal - Duration::days(1)
+                        && selisih <= Duration::hours(25)))
+        }
+        StatusKehadiran::DinasKantor | StatusKehadiran::DinasLuar => row.tanggal == tanggal,
+        _ => false,
+    }
+}
+
+fn label_status_lengkap(status: StatusKehadiran, piket: Option<PiketJenis>) -> String {
+    if status == StatusKehadiran::Piket {
+        piket
+            .unwrap_or(PiketJenis::DuaPuluhEmpatJam)
+            .label()
+            .to_string()
+    } else {
+        label_status_kehadiran(status).to_string()
+    }
 }
 
 /// Jadwal PH pagi memblokir Dinas Kantor/Apel. Jika `sesi` kosong, pakai jam
@@ -261,26 +352,46 @@ pub async fn create_absensi(
     let id = Uuid::now_v7();
     let batas_cari = hari_ini - Duration::days(2);
     let terbuka = absensi::catatan_terbuka(&state.pool, personel.id, batas_cari).await?;
-    let open = terbuka.filter(|row| {
-        if row.tanggal == hari_ini {
-            true
-        } else if matches!(
-            row.status_kehadiran,
-            StatusKehadiran::Piket | StatusKehadiran::Operasi
-        ) {
-            row.tanggal == hari_ini - Duration::days(1)
-                && acuan.signed_duration_since(row.captured_at) <= Duration::hours(25)
-        } else {
-            false
-        }
-    });
+    let open = terbuka.filter(|row| catatan_masih_terbuka(row, acuan, tanggal));
+    // Check-out Dinas Kantor di luar kantor (tugas luar) tetap satu siklus DK.
+    // Klien lama yang mengirim status dinas_luar saat DK masih terbuka
+    // diperlakukan sebagai check-out luar agar tidak membuat sesi DL baru.
+    let open_dk = open
+        .as_ref()
+        .is_some_and(|row| row.status_kehadiran == StatusKehadiran::DinasKantor);
+    let checkout_luar = req.checkout_luar.unwrap_or(false)
+        || (open_dk && req.status_kehadiran == StatusKehadiran::DinasLuar);
+    if checkout_luar && !(open.is_some() && open_dk) {
+        return Err(AppError::Unprocessable(
+            "Check-out di luar kantor hanya untuk check-out Dinas Kantor.".into(),
+        ));
+    }
     let is_checkout = open.is_some();
     let status = open
         .as_ref()
         .map(|row| row.status_kehadiran)
         .unwrap_or(req.status_kehadiran);
+    let piket_jenis = if is_checkout {
+        open.as_ref().and_then(|row| {
+            if row.status_kehadiran == StatusKehadiran::Piket {
+                Some(row.piket_jenis.unwrap_or(PiketJenis::DuaPuluhEmpatJam))
+            } else {
+                None
+            }
+        })
+    } else if status == StatusKehadiran::Piket {
+        Some(req.piket_jenis.unwrap_or(PiketJenis::DuaPuluhEmpatJam))
+    } else {
+        None
+    };
 
     // Selfie wajib untuk status presensi agar titip absen lebih sulit.
+    let liveness_challenge = req
+        .liveness_challenge
+        .as_deref()
+        .map(str::trim)
+        .filter(|nilai| !nilai.is_empty());
+    validasi_liveness(liveness_challenge, req.liveness_skor)?;
     let ada_foto = req
         .foto_base64
         .as_deref()
@@ -296,8 +407,16 @@ pub async fn create_absensi(
     } else {
         AbsensiJenis::Masuk
     };
-    let tanggal_absensi = open.as_ref().map(|row| row.tanggal).unwrap_or(tanggal);
-    let grup_id = open.as_ref().map(|row| row.grup_id).unwrap_or(id);
+    let tanggal_absensi = if is_checkout {
+        open.as_ref().map(|row| row.tanggal).unwrap_or(tanggal)
+    } else {
+        tanggal
+    };
+    let grup_id = if is_checkout {
+        open.as_ref().map(|row| row.grup_id).unwrap_or(id)
+    } else {
+        id
+    };
 
     if !is_checkout {
         if status == StatusKehadiran::Ph {
@@ -313,6 +432,12 @@ pub async fn create_absensi(
                 "Status tersebut tidak dapat dipilih dari aplikasi.".into(),
             ));
         }
+        if status == StatusKehadiran::Pendidikan && !personel.sedang_pendidikan {
+            return Err(AppError::Unprocessable(
+                "Status Pendidikan hanya untuk personel yang ditandai admin sedang pendidikan."
+                    .into(),
+            ));
+        }
         let jadwal_hari = ph::jadwal_saya(&state.pool, personel.id, hari_ini, hari_ini).await?;
         if status == StatusKehadiran::DinasKantor && punya_ph_pagi(&jadwal_hari) {
             return Err(AppError::Unprocessable(
@@ -326,7 +451,8 @@ pub async fn create_absensi(
             ));
         }
         if status == StatusKehadiran::DinasKantor {
-            let buka = geser_menit_absensi(satker.jam_masuk, -30);
+            let aturan = pengaturan::ambil(&state.pool).await?;
+            let buka = geser_menit_absensi(satker.jam_masuk, -i64::from(aturan.menit_buka_absensi));
             if jam < buka {
                 return Err(AppError::Unprocessable(format!(
                     "Absensi kantor dibuka pukul {}.",
@@ -357,6 +483,14 @@ pub async fn create_absensi(
         {
             return Err(AppError::Conflict(
                 "Absensi kantor hari ini sudah lengkap.".into(),
+            ));
+        }
+        if status == StatusKehadiran::Piket
+            && piket_jenis == Some(PiketJenis::Bebas)
+            && absensi::ada_piket_bebas_hari_ini(&state.pool, personel.id, hari_ini).await?
+        {
+            return Err(AppError::Conflict(
+                "Piket bebas hari ini sudah tercatat.".into(),
             ));
         }
     } else if let Some(open) = &open
@@ -440,7 +574,13 @@ pub async fn create_absensi(
         titik
     };
 
-    let butuh_gps = status.dihitung_hadir();
+    let piket_bebas = status == StatusKehadiran::Piket && piket_jenis == Some(PiketJenis::Bebas);
+    let butuh_radius = status.butuh_radius() && !piket_bebas && !checkout_luar;
+    let tanpa_lokasi = matches!(
+        status,
+        StatusKehadiran::Pendidikan | StatusKehadiran::LepasDinas
+    );
+    let butuh_gps = status.dihitung_hadir() && !tanpa_lokasi;
     let koordinat = koordinat_valid(req.latitude, req.longitude);
 
     if butuh_gps && koordinat.is_none() {
@@ -449,7 +589,7 @@ pub async fn create_absensi(
         ));
     }
 
-    if status.butuh_radius() && titik_radius.is_empty() {
+    if butuh_radius && titik_radius.is_empty() {
         return Err(AppError::Unprocessable(
             "Satker belum memiliki titik dinas aktif, hubungi admin".into(),
         ));
@@ -461,7 +601,7 @@ pub async fn create_absensi(
         None => geofence::evaluasi(&[], 0.0, 0.0, 0.0),
     };
 
-    if status.butuh_radius() && !hasil.dalam_radius {
+    if butuh_radius && !hasil.dalam_radius {
         let jarak = hasil.jarak_m.unwrap_or(0.0);
         let radius = hasil.radius_m.unwrap_or(20);
         return Err(AppError::Unprocessable(format!(
@@ -473,6 +613,7 @@ pub async fn create_absensi(
     // diterima; kode yang dikirim harus cocok dengan titik dinas terdekat.
     if status == StatusKehadiran::DinasKantor
         && apel.is_none()
+        && !checkout_luar
         && !req.is_offline.unwrap_or(false)
         && let Some(kode) = req
             .kode_titik
@@ -536,36 +677,39 @@ pub async fn create_absensi(
     let perlu_verifikasi = req.is_offline.unwrap_or(false)
         || is_mock
         || akurasi > 100.0
-        || (status.butuh_radius() && !hasil.dalam_radius);
+        || (butuh_radius && !hasil.dalam_radius)
+        || req.liveness_passed == Some(false);
 
-    let inserted = absensi::insert(
-        &state.pool,
-        &NewAbsensi {
-            id,
-            grup_id,
-            jadwal_ph_id: None,
-            client_uuid: req.client_uuid,
-            personel_id: personel.id,
-            satker_id: personel.satker_id,
-            tanggal: tanggal_absensi,
-            jenis,
-            status_kehadiran: status,
-            captured_at: acuan,
-            jam,
-            latitude: koordinat.map(|(lat, _)| lat),
-            longitude: koordinat.map(|(_, lng)| lng),
-            akurasi_m: req.akurasi_m,
-            jarak_m: hasil.jarak_m,
-            dalam_radius: hasil.dalam_radius,
-            is_mock_suspect: is_mock,
-            is_offline: req.is_offline.unwrap_or(false),
-            foto_path: foto_path.as_deref(),
-            device_id: req.device_id.as_deref(),
-            perlu_verifikasi,
-            titik_apel_id: apel.as_ref().map(|point| point.id),
-        },
-    )
-    .await?;
+    let baru = NewAbsensi {
+        id,
+        grup_id,
+        jadwal_ph_id: None,
+        titik_apel_id: apel.as_ref().map(|point| point.id),
+        client_uuid: req.client_uuid,
+        personel_id: personel.id,
+        satker_id: personel.satker_id,
+        tanggal: tanggal_absensi,
+        jenis,
+        status_kehadiran: status,
+        piket_jenis,
+        captured_at: acuan,
+        jam,
+        latitude: koordinat.map(|(lat, _)| lat),
+        longitude: koordinat.map(|(_, lng)| lng),
+        akurasi_m: req.akurasi_m,
+        jarak_m: hasil.jarak_m,
+        dalam_radius: hasil.dalam_radius,
+        tugas_luar: checkout_luar,
+        is_mock_suspect: is_mock,
+        is_offline: req.is_offline.unwrap_or(false),
+        foto_path: foto_path.as_deref(),
+        device_id: req.device_id.as_deref(),
+        perlu_verifikasi,
+        liveness_passed: req.liveness_passed,
+        liveness_challenge,
+        liveness_skor: req.liveness_skor,
+    };
+    let inserted = absensi::insert(&state.pool, &baru).await?;
 
     let row = if inserted == 0 {
         absensi::find_by_client_uuid(&state.pool, req.client_uuid)
@@ -604,16 +748,23 @@ pub async fn hari_ini(
     user: AuthUser,
 ) -> AppResult<Json<AbsensiHariIniResponse>> {
     let tanggal = waktu::hari_ini_wita();
-    let rows = absensi::list_personel(&state.pool, user.id(), tanggal, tanggal).await?;
-
-    let mut masuk = None;
-    let mut pulang = None;
-    for row in rows {
-        match row.jenis {
-            AbsensiJenis::Masuk => masuk = Some(row.into()),
-            AbsensiJenis::Pulang => pulang = Some(row.into()),
-        }
-    }
+    let mut rows = absensi::list_personel(&state.pool, user.id(), tanggal, tanggal).await?;
+    rows.sort_by_key(|row| row.captured_at);
+    // Ambil check-in terakhir dan pasangan check-out pada grup yang sama
+    // agar tidak menampilkan pasangan segmen lama.
+    let masuk_row = rows
+        .iter()
+        .rev()
+        .find(|row| row.jenis == AbsensiJenis::Masuk)
+        .cloned();
+    let pulang_row = masuk_row.as_ref().and_then(|masuk| {
+        rows.iter()
+            .rev()
+            .find(|row| row.jenis == AbsensiJenis::Pulang && row.grup_id == masuk.grup_id)
+            .cloned()
+    });
+    let masuk = masuk_row.map(AbsensiDto::from);
+    let pulang = pulang_row.map(AbsensiDto::from);
 
     Ok(Json(AbsensiHariIniResponse {
         tanggal,
@@ -640,19 +791,18 @@ pub async fn konteks_absensi(
 
     let batas_cari = hari_ini - Duration::days(2);
     let terbuka = absensi::catatan_terbuka(&state.pool, personel.id, batas_cari).await?;
-    let open = terbuka.filter(|row| {
-        if row.tanggal == hari_ini {
-            true
-        } else if matches!(
-            row.status_kehadiran,
-            StatusKehadiran::Piket | StatusKehadiran::Operasi
-        ) {
-            row.tanggal == hari_ini - Duration::days(1)
-                && acuan.signed_duration_since(row.captured_at) <= Duration::hours(25)
+    let open = terbuka.filter(|row| catatan_masih_terbuka(row, acuan, tanggal));
+    let piket_terkunci = open.as_ref().and_then(|row| {
+        if row.status_kehadiran == StatusKehadiran::Piket {
+            Some(row.piket_jenis.unwrap_or(PiketJenis::DuaPuluhEmpatJam))
         } else {
-            false
+            None
         }
     });
+    let bisa_checkout_luar = open
+        .as_ref()
+        .is_some_and(|row| row.status_kehadiran == StatusKehadiran::DinasKantor);
+    let bisa_alih_dinas_luar = bisa_checkout_luar;
 
     let status_hari = absensi::status_hari_ini(&state.pool, personel.id, hari_ini).await?;
     let (mut aksi, mut jenis, mut status_terkunci, mut catatan) = if let Some(open) = &open {
@@ -662,7 +812,7 @@ pub async fn konteks_absensi(
             Some(open.status_kehadiran),
             Some(format!(
                 "Check-out {} yang dimulai pukul {}.",
-                label_status_kehadiran(open.status_kehadiran),
+                label_status_lengkap(open.status_kehadiran, open.piket_jenis),
                 open.jam.format("%H:%M")
             )),
         )
@@ -696,13 +846,14 @@ pub async fn konteks_absensi(
         data.sort_by(|a, b| a.nama.cmp(&b.nama));
         data
     };
+    let aturan = pengaturan::ambil(&state.pool).await?;
     let mut jadwal_strong = Vec::with_capacity(jadwal.len());
     for item in &jadwal {
         let sudah_masuk =
             ph::exists_absensi_ph(&state.pool, item.id, personel.id, AbsensiJenis::Masuk).await?;
         let sudah_pulang =
             ph::exists_absensi_ph(&state.pool, item.id, personel.id, AbsensiJenis::Pulang).await?;
-        let buka = geser_menit_absensi(item.jam_mulai, -30);
+        let buka = geser_menit_absensi(item.jam_mulai, -i64::from(aturan.menit_buka_strong_point));
         let bisa_masuk = !sudah_masuk && jam >= buka && jam <= item.jam_selesai;
         let bisa_pulang = sudah_masuk && !sudah_pulang;
         jadwal_strong.push(KonteksStrongDto {
@@ -745,8 +896,12 @@ pub async fn konteks_absensi(
         aksi,
         jenis,
         status_terkunci,
+        piket_jenis_terkunci: piket_terkunci,
+        boleh_pendidikan: personel.sedang_pendidikan,
+        bisa_checkout_luar,
+        bisa_alih_dinas_luar,
         catatan,
-        buka_kantor: geser_menit_absensi(satker.jam_masuk, -30)
+        buka_kantor: geser_menit_absensi(satker.jam_masuk, -i64::from(aturan.menit_buka_absensi))
             .format("%H:%M")
             .to_string(),
         tutup_kantor: satker.jam_pulang.format("%H:%M").to_string(),
@@ -804,12 +959,16 @@ pub struct AbsensiListDto {
     pub tanggal: NaiveDate,
     pub jenis: AbsensiJenis,
     pub status_kehadiran: StatusKehadiran,
+    pub piket_jenis: Option<PiketJenis>,
     pub jam: String,
     pub jarak_m: Option<f64>,
     pub dalam_radius: bool,
     pub is_offline: bool,
     pub is_mock_suspect: bool,
     pub perlu_verifikasi: bool,
+    pub liveness_passed: Option<bool>,
+    pub liveness_challenge: Option<String>,
+    pub liveness_skor: Option<f64>,
     pub verified_at: Option<DateTime<Utc>>,
     pub catatan_verifikator: Option<String>,
     pub foto_url: Option<String>,
@@ -866,12 +1025,16 @@ pub async fn list_absensi(
             tanggal: row.tanggal,
             jenis: row.jenis,
             status_kehadiran: row.status_kehadiran,
+            piket_jenis: row.piket_jenis,
             jam: row.jam.format("%H:%M").to_string(),
             jarak_m: row.jarak_m,
             dalam_radius: row.dalam_radius,
             is_offline: row.is_offline,
             is_mock_suspect: row.is_mock_suspect,
             perlu_verifikasi: row.perlu_verifikasi,
+            liveness_passed: row.liveness_passed,
+            liveness_challenge: row.liveness_challenge,
+            liveness_skor: row.liveness_skor,
             verified_at: row.verified_at,
             catatan_verifikator: row.catatan_verifikator,
             foto_url: row.foto_path.map(|key| format!("/api/v1/files/{key}")),
@@ -910,11 +1073,18 @@ pub struct AbsensiHarianDto {
     pub pulang_longitude: Option<f64>,
     pub status_masuk: Option<StatusKehadiran>,
     pub status_pulang: Option<StatusKehadiran>,
+    pub piket_jenis: Option<PiketJenis>,
+    /// `dinas_kantor` bila hari itu beralih ke Dinas Luar di tengah hari (DK → DL) [data lama].
+    pub alih_dari: Option<StatusKehadiran>,
+    /// Check-out Dinas Kantor di luar kantor (tugas luar) dalam satu siklus.
+    pub tugas_luar: bool,
     pub is_offline: bool,
     pub is_mock_suspect: bool,
     pub luar_radius: bool,
     pub perlu_verifikasi: bool,
     pub perlu_verifikasi_ids: Vec<Uuid>,
+    /// Hasil liveness terakhir yang tercatat pada hari itu (NULL = tidak ada).
+    pub liveness_passed: Option<bool>,
     pub ph_hadir: bool,
     pub via_apel: bool,
     pub titik_apel_nama: Option<String>,
@@ -945,11 +1115,15 @@ impl From<AbsensiHarianRow> for AbsensiHarianDto {
             pulang_longitude: row.pulang_longitude,
             status_masuk: row.status_masuk,
             status_pulang: row.status_pulang,
+            piket_jenis: row.piket_jenis,
+            alih_dari: row.alih_dari,
+            tugas_luar: row.tugas_luar,
             is_offline: row.is_offline,
             is_mock_suspect: row.is_mock_suspect,
             luar_radius: row.luar_radius,
             perlu_verifikasi: row.perlu_verifikasi,
             perlu_verifikasi_ids: row.perlu_verifikasi_ids,
+            liveness_passed: row.liveness_passed,
             ph_hadir: row.ph_hadir,
             via_apel: row.via_apel,
             titik_apel_nama: row.titik_apel_nama,
@@ -1040,6 +1214,11 @@ pub struct MatriksHariDto {
     pub status: Option<StatusKehadiran>,
     pub status_masuk: Option<StatusKehadiran>,
     pub status_pulang: Option<StatusKehadiran>,
+    pub piket_jenis: Option<PiketJenis>,
+    /// `dinas_kantor` bila hari itu beralih ke Dinas Luar di tengah hari (DK → DL).
+    pub alih_dari: Option<StatusKehadiran>,
+    /// Check-out Dinas Kantor di luar kantor (tugas luar) dalam satu siklus.
+    pub tugas_luar: bool,
     pub masuk_jam: Option<String>,
     pub pulang_jam: Option<String>,
     pub menit_telat: i64,
@@ -1063,6 +1242,8 @@ pub struct MatriksHariDto {
     pub is_offline: bool,
     pub is_mock_suspect: bool,
     pub perlu_verifikasi: bool,
+    /// Hasil liveness terakhir yang tercatat pada hari itu (NULL = tidak ada).
+    pub liveness_passed: Option<bool>,
     pub foto_masuk_url: Option<String>,
     pub foto_pulang_url: Option<String>,
     /// Hari kerja efektif tanpa catatan absensi sama sekali.
@@ -1079,6 +1260,9 @@ impl MatriksHariDto {
             status: None,
             status_masuk: None,
             status_pulang: None,
+            piket_jenis: None,
+            alih_dari: None,
+            tugas_luar: false,
             masuk_jam: None,
             pulang_jam: None,
             menit_telat: 0,
@@ -1097,6 +1281,7 @@ impl MatriksHariDto {
             is_offline: false,
             is_mock_suspect: false,
             perlu_verifikasi: false,
+            liveness_passed: None,
             foto_masuk_url: None,
             foto_pulang_url: None,
             tidak_absen: true,
@@ -1246,15 +1431,19 @@ async fn muat_data_matriks(
 
     let mut hari_per_personel: HashMap<Uuid, BTreeMap<NaiveDate, MatriksHariDto>> = HashMap::new();
     for row in absensi_rows {
+        let status = if row.via_apel && row.alih_dari.is_none() {
+            Some(StatusKehadiran::DinasKantor)
+        } else {
+            row.status_masuk.or(row.status_pulang)
+        };
         let hari = MatriksHariDto {
             // Apel adalah Dinas Kantor; jangan biarkan status PH menimpanya.
-            status: if row.via_apel {
-                Some(StatusKehadiran::DinasKantor)
-            } else {
-                row.status_masuk.or(row.status_pulang)
-            },
+            status,
             status_masuk: row.status_masuk,
             status_pulang: row.status_pulang,
+            piket_jenis: row.piket_jenis,
+            alih_dari: row.alih_dari,
+            tugas_luar: row.tugas_luar,
             masuk_jam: row.masuk_jam.map(|jam| jam.format("%H:%M").to_string()),
             pulang_jam: row.pulang_jam.map(|jam| jam.format("%H:%M").to_string()),
             menit_telat: row.menit_telat,
@@ -1273,6 +1462,7 @@ async fn muat_data_matriks(
             is_offline: row.is_offline,
             is_mock_suspect: row.is_mock_suspect,
             perlu_verifikasi: row.perlu_verifikasi,
+            liveness_passed: row.liveness_passed,
             foto_masuk_url: row
                 .foto_masuk_path
                 .map(|key| format!("/api/v1/files/{key}")),
@@ -1281,7 +1471,7 @@ async fn muat_data_matriks(
                 .map(|key| format!("/api/v1/files/{key}")),
             tidak_absen: false,
             tc: false,
-            lepas_dinas: false,
+            lepas_dinas: status == Some(StatusKehadiran::LepasDinas),
         };
         hari_per_personel
             .entry(row.personel_id)
@@ -1405,6 +1595,8 @@ async fn muat_data_matriks(
                 hari.tidak_absen = *tanggal <= hari_ini;
             }
             let status = hari.status.or(hari.status_masuk).or(hari.status_pulang);
+            let piket_bebas = status == Some(StatusKehadiran::Piket)
+                && hari.piket_jenis == Some(PiketJenis::Bebas);
             let wajib_checkout = matches!(
                 status,
                 Some(
@@ -1414,11 +1606,22 @@ async fn muat_data_matriks(
                         | StatusKehadiran::Piket
                         | StatusKehadiran::Operasi
                 )
-            );
+            ) && !piket_bebas;
             let tc_generic =
                 if wajib_checkout && hari.masuk_jam.is_some() && hari.pulang_jam.is_none() {
                     match status {
-                        Some(StatusKehadiran::Piket | StatusKehadiran::Operasi) => {
+                        Some(StatusKehadiran::Piket) => {
+                            let batas_menit =
+                                batas_checkout_piket(hari.piket_jenis).unwrap_or(25 * 60);
+                            let masuk = hari
+                                .masuk_jam
+                                .as_deref()
+                                .and_then(|jam| NaiveTime::parse_from_str(jam, "%H:%M").ok());
+                            masuk.is_some_and(|jam| {
+                                sekarang > tanggal.and_time(jam) + Duration::minutes(batas_menit)
+                            })
+                        }
+                        Some(StatusKehadiran::Operasi) => {
                             let masuk = hari
                                 .masuk_jam
                                 .as_deref()
@@ -1441,6 +1644,12 @@ async fn muat_data_matriks(
 
 fn status_matriks_pdf(hari: &MatriksHariDto) -> Option<(&'static str, &'static str)> {
     let status = hari.status.or(hari.status_masuk).or(hari.status_pulang);
+    // Hari yang beralih Dinas Kantor -> Dinas Luar di tengah hari.
+    if hari.alih_dari == Some(StatusKehadiran::DinasKantor)
+        && status == Some(StatusKehadiran::DinasLuar)
+    {
+        return Some(("DK→DL", "s-luar"));
+    }
     match status {
         Some(StatusKehadiran::DinasKantor) => {
             if hari.via_apel {
@@ -1451,8 +1660,18 @@ fn status_matriks_pdf(hari: &MatriksHariDto) -> Option<(&'static str, &'static s
         }
         Some(StatusKehadiran::DinasLuar) => Some(("DL", "s-luar")),
         Some(StatusKehadiran::Ph) => Some(("PH", "s-hadir")),
-        Some(StatusKehadiran::Piket) => Some(("Piket", "s-hadir")),
+        Some(StatusKehadiran::Piket) => Some((
+            match hari.piket_jenis.unwrap_or(PiketJenis::DuaPuluhEmpatJam) {
+                PiketJenis::DelapanJam => "Piket 8j",
+                PiketJenis::DuaBelasJam => "Piket 12j",
+                PiketJenis::DuaPuluhEmpatJam => "Piket 24j",
+                PiketJenis::Bebas => "Piket Bebas",
+            },
+            "s-hadir",
+        )),
         Some(StatusKehadiran::Operasi) => Some(("Ops", "s-hadir")),
+        Some(StatusKehadiran::Pendidikan) => Some(("Pend", "s-hadir")),
+        Some(StatusKehadiran::LepasDinas) => Some(("LD", "s-hadir")),
         Some(StatusKehadiran::Cuti) => Some(("Cuti", "s-izin")),
         Some(StatusKehadiran::Izin) => Some(("Izin", "s-izin")),
         Some(StatusKehadiran::Sakit) => Some(("Sakit", "s-izin")),
@@ -1501,7 +1720,7 @@ fn jam_matriks_pdf(hari: &MatriksHariDto) -> String {
     }
 }
 
-const LEGENDA_MATRIKS_PDF: &str = r#"<div class="legenda"><b>DK</b> Dinas Kantor · <b>DK-Apel</b> Dinas Kantor via Apel · <b>DL</b> Dinas Luar · <b>PH</b> Strong Point · <b>LD</b> Lepas dinas · <b>Piket</b> Piket/Shift · <b>Ops</b> Operasi/Pam · <b>Cuti</b> · <b>Izin</b> · <b>Sakit</b> · <b>TK</b> Tanpa Keterangan · <b>TA</b> tidak absen · <b>TC</b> check-in tanpa check-out · <b>TM</b> check-out tanpa check-in · <b>T</b> telat · <b>PC</b> pulang cepat</div>"#;
+const LEGENDA_MATRIKS_PDF: &str = r#"<div class="legenda"><b>DK</b> Dinas Kantor · <b>DK-Apel</b> Dinas Kantor via Apel · <b>TL</b> tugas luar (check-out di luar kantor) · <b>DK→DL</b> Dinas Kantor lalu Dinas Luar (data lama) · <b>DL</b> Dinas Luar · <b>PH</b> Strong Point · <b>LD</b> Lepas dinas · <b>Piket 8j/12j/24j</b> Piket berdurasi · <b>Piket Bebas</b> · <b>Ops</b> Operasi/Pam · <b>Pend</b> Pendidikan · <b>Cuti</b> · <b>Izin</b> · <b>Sakit</b> · <b>TK</b> Tanpa Keterangan · <b>TA</b> tidak absen · <b>TC</b> check-in tanpa check-out · <b>TM</b> check-out tanpa check-in · <b>T</b> telat · <b>PC</b> pulang cepat</div>"#;
 
 const CSS_MATRIKS_PDF: &str = r#"
 @page { size: A4 landscape; margin: 8mm 8mm 10mm; }
@@ -1612,13 +1831,18 @@ fn html_matriks(
                         if let Some((label, kelas)) = status {
                             isi.push_str(&format!("<span class=\"status {kelas}\">{label}</span>"));
                         }
+                        if hari.tugas_luar {
+                            isi.push_str("<span class=\"status s-luar\">TL</span>");
+                        }
                         if hari.jadwal_strong && !matches!(status, Some(("PH", _))) {
                             isi.push_str("<span class=\"status s-jadwal\">PH</span>");
                         }
                         if hari.tc {
                             isi.push_str("<span class=\"status s-tc\">TC</span>");
                         }
-                        if hari.lepas_dinas {
+                        let status_ld_eksplisit =
+                            matches!(hari.status, Some(StatusKehadiran::LepasDinas));
+                        if hari.lepas_dinas && !status_ld_eksplisit {
                             isi.push_str(
                                 "<span class=\"status s-hadir\">LD</span><span class=\"jam\">lepas dinas</span>",
                             );
@@ -2012,6 +2236,8 @@ fn label_status_kehadiran(status: StatusKehadiran) -> &'static str {
         StatusKehadiran::Ph => "PH",
         StatusKehadiran::Piket => "Piket/Shift",
         StatusKehadiran::Operasi => "Operasi/Pam",
+        StatusKehadiran::Pendidikan => "Pendidikan",
+        StatusKehadiran::LepasDinas => "Lepas Dinas",
         StatusKehadiran::LiburNasional => "Libur Nasional",
         StatusKehadiran::Cuti => "Cuti",
         StatusKehadiran::Izin => "Izin",
@@ -2022,6 +2248,10 @@ fn label_status_kehadiran(status: StatusKehadiran) -> &'static str {
 
 fn label_status_harian(row: &AbsensiHarianRow) -> &'static str {
     match (row.status_masuk, row.status_pulang) {
+        (Some(StatusKehadiran::Piket), _) | (_, Some(StatusKehadiran::Piket)) => row
+            .piket_jenis
+            .unwrap_or(PiketJenis::DuaPuluhEmpatJam)
+            .label(),
         (Some(status), _) => label_status_kehadiran(status),
         (None, Some(status)) => label_status_kehadiran(status),
         _ => "-",
@@ -2705,6 +2935,15 @@ mod tests {
     }
 
     #[test]
+    fn validasi_liveness_menolak_skor_di_luar_rentang() {
+        assert!(validasi_liveness(None, None).is_ok());
+        assert!(validasi_liveness(Some("kedip_tengok"), Some(1.0)).is_ok());
+        assert!(validasi_liveness(Some(&"x".repeat(41)), None).is_err());
+        assert!(validasi_liveness(None, Some(1.5)).is_err());
+        assert!(validasi_liveness(None, Some(-0.1)).is_err());
+    }
+
+    #[test]
     fn status_pdf_dk_apel_tidak_ditimpa_ph() {
         let mut apel = hari_dengan(Some("07:30"), Some("15:00"), StatusKehadiran::DinasKantor);
         apel.via_apel = true;
@@ -2721,6 +2960,31 @@ mod tests {
 
         let ph = hari_dengan(Some("16:00"), None, StatusKehadiran::Ph);
         assert_eq!(status_matriks_pdf(&ph), Some(("PH", "s-hadir")));
+    }
+
+    #[test]
+    fn status_pdf_dk_ke_dl() {
+        let mut alih = hari_dengan(Some("07:29"), Some("15:40"), StatusKehadiran::DinasLuar);
+        alih.alih_dari = Some(StatusKehadiran::DinasKantor);
+        assert_eq!(status_matriks_pdf(&alih), Some(("DK→DL", "s-luar")));
+
+        let mut belum_pulang = hari_dengan(Some("07:29"), None, StatusKehadiran::DinasLuar);
+        belum_pulang.alih_dari = Some(StatusKehadiran::DinasKantor);
+        belum_pulang.tc = true;
+        assert_eq!(status_matriks_pdf(&belum_pulang), Some(("DK→DL", "s-luar")));
+    }
+
+    #[test]
+    fn status_pdf_dk_tugas_luar_tetap_dk() {
+        let mut tugas_luar =
+            hari_dengan(Some("07:28"), Some("16:29"), StatusKehadiran::DinasKantor);
+        tugas_luar.tugas_luar = true;
+        assert_eq!(status_matriks_pdf(&tugas_luar), Some(("DK", "s-hadir")));
+
+        let mut apel = hari_dengan(Some("07:28"), Some("16:29"), StatusKehadiran::DinasKantor);
+        apel.via_apel = true;
+        apel.tugas_luar = true;
+        assert_eq!(status_matriks_pdf(&apel), Some(("DK-Apel", "s-hadir")));
     }
 
     #[test]

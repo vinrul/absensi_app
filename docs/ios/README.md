@@ -151,18 +151,26 @@ Kondisi mesin saat ini (13 Desember 2026):
 
 ### 4.3 Backend pengujian
 
-**Default: backend VPS** (kondisi paling dekat dengan produksi):
+**Default build Debug/Staging: server staging** (`https://absensi-staging.vinrul.my.id/api/v1/`).
+Build **Release produksi** (scheme `SiapBali`, `ios/build-release.sh`) memakai
+`https://absensi.jagradewata.id/api/v1/`. Scheme `SiapBaliStaging` dipakai untuk archive/uji
+staging; scheme `SiapBaliVps` memakai configuration `Release` sehingga UI test VPS tetap
+mengarah ke produksi.
 
-- Base URL: `https://absensi.jagradewata.id/api/v1/`
-- Akun uji: NRP/username `99999991` (login iOS memakai `client: "ios"`). Password
-  diminta ke admin satker dan **tidak disimpan di repo**. Akun ini memiliki
-  `must_change_password=true`; aplikasi akan membuka layar Ganti Password sebelum
-  Beranda. Jangan mengganti password akun peninjau Play Store tanpa izin.
+- Akun uji produksi (untuk scheme `SiapBaliVps`/Release): NRP/username `99999991`
+  (login iOS memakai `client: "ios"`). Password diminta ke admin satker dan **tidak
+disimpan di repo**. Akun ini memiliki `must_change_password=true`; aplikasi akan membuka
+layar Ganti Password sebelum Beranda. Jangan mengganti password akun peninjau Play Store
+tanpa izin.
 - Akun demo App Review: NRP `99999992`; password disimpan terpisah dan diisi langsung
-  di App Store Connect.
+di App Store Connect.
+- Untuk staging gunakan akun yang dibuat admin di server staging.
 - Tidak perlu pengecualian ATS karena HTTPS.
-- Backend VPS harus sudah memuat kode dengan kanal `ios`. Gejala bila belum:
-  `422 unknown variant 'ios'`; deploy dulu commit kanal iOS.
+- Backend VPS (produksi maupun staging) harus sudah memuat kode dengan kanal `ios`. Gejala
+  bila belum: `422 unknown variant 'ios'`; deploy dulu commit kanal iOS.
+- Build staging: `bash ios/build-staging.sh` — bundle ID `id.jagradewata.siapbali.staging`,
+nama **SIAP Bali Staging**, server staging. Build produksi: `bash ios/build-release.sh` —
+bundle ID `id.jagradewata.siapbali`, nama **SIAP Bali**, server produksi.
 
 Backend lokal (opsional, hanya bila perlu mengubah server):
 
@@ -316,17 +324,28 @@ dan `Features/Offline/OfflineQueueView.swift`.
 
 Implementasi memakai `ios/Config/*.xcconfig`:
 
-- `Shared.xcconfig` mendefinisikan `API_SCHEME=https`, `API_HOST=absensi.jagradewata.id`,
-  dan `API_PATH=/api/v1`.
-- `Info.plist` memetakan ketiganya menjadi `API_SCHEME`, `API_HOST`, `API_PATH`.
-- `APIConfiguration` menyusun `baseURL` menjadi
-  `https://absensi.jagradewata.id/api/v1/`.
-- Debug dan Release saat ini memakai alamat produksi yang sama.
+- `Shared.xcconfig`: `API_SCHEME=https`, `API_HOST=absensi.jagradewata.id` (produksi),
+  `API_PATH=/api/v1`, dan `APP_DISPLAY_NAME=SIAP Bali`.
+- `Release.xcconfig`: mewarisi `Shared.xcconfig` (server produksi).
+- `Staging.xcconfig`: mewarisi Shared lalu menimpa `API_HOST=absensi-staging.vinrul.my.id`
+  dan `APP_DISPLAY_NAME=SIAP Bali Staging`.
+- `Debug.xcconfig`: mewarisi `Staging.xcconfig`, sehingga build debug/testing memakai server
+  staging (bukan produksi).
+- `Info.plist` memetakan `API_SCHEME`/`API_HOST`/`API_PATH` serta memakai
+  `$(APP_DISPLAY_NAME)` untuk nama tampilan.
+- `APIConfiguration` menyusun `baseURL` menjadi `https://<host>/api/v1/` sesuai konfigurasi.
+- `project.yml` mendefinisikan build configuration `Debug`, `Release`, dan `Staging` (tipe
+  release). Konfigurasi `Staging` memakai bundle ID `id.jagradewata.siapbali.staging` dan
+  scheme `SiapBaliStaging`; scheme `SiapBali` (archive `Release`) untuk produksi.
+
+Script build di macOS: `ios/build-release.sh` (produksi) dan `ios/build-staging.sh` (staging).
+Keduanya menjalankan `xcodegen generate`, archive, memverifikasi `API_HOST`, bundle ID, dan
+nama di Info.plist arsip, lalu mengekspor IPA.
 
 Jangan menulis URL penuh `https://...` langsung di `.xcconfig`: karakter `//`
-dibaca sebagai komentar oleh Xcode. Untuk backend lokal, ubah `API_SCHEME` menjadi
-`http` dan `API_HOST` menjadi `localhost:8080` hanya di `Debug.xcconfig`, lalu
-tambahkan pengecualian ATS khusus Debug.
+dibaca sebagai komentar oleh Xcode. Untuk backend lokal, timpa `API_SCHEME` menjadi
+`http` dan `API_HOST` menjadi `localhost:8080` di `Debug.xcconfig` (di bawah baris include),
+lalu tambahkan pengecualian ATS khusus Debug.
 
 - Jangan pernah menaruh token di `UserDefaults`.
 - ATS: jangan aktifkan `NSAllowsArbitraryLoads` di release.
@@ -826,7 +845,8 @@ unset SIAP_VPS_PASSWORD
 ```
 
 Jika `SIAP_VPS_PASSWORD` tidak diisi, test di-skip. Sesuaikan nama simulator
-dengan yang tersedia (`xcrun simctl list devices`).
+dengan yang tersedia (`xcrun simctl list devices`). Scheme `SiapBaliVps` memakai
+configuration `Release` (server produksi); build Debug/staging biasa memakai server staging.
 
 ## 12. Git & workflow
 
@@ -911,6 +931,19 @@ Runbook lengkap ada di [`app-store.md`](app-store.md). Ringkas:
 
 Build `1.0.0 (1)` sudah di-archive dan di-export sebagai IPA App Store. Upload
 menunggu app record dibuat di App Store Connect.
+
+Skrip build tersedia di folder `ios/` (jalankan di macOS):
+
+```bash
+bash ios/build-release.sh   # produksi -> https://absensi.jagradewata.id, IPA di DerivedData/Export/
+bash ios/build-staging.sh   # staging  -> https://absensi-staging.vinrul.my.id, IPA di DerivedData/Export-staging/
+```
+
+Kedua skrip menjalankan `xcodegen generate`, archive sesuai scheme (`SiapBali` /
+`SiapBaliStaging`), memeriksa `API_HOST`, bundle ID, dan nama aplikasi di Info.plist arsip,
+lalu mengekspor IPA memakai `ExportOptions.plist`. Build staging memakai bundle ID
+`id.jagradewata.siapbali.staging` dan nama **SIAP Bali Staging**; untuk upload TestFlight
+staging perlu App ID dan app record terpisah di App Store Connect.
 
 ### 13.4 Unlisted App Distribution
 

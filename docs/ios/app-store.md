@@ -11,10 +11,12 @@ Dokumen ini adalah runbook rilis iOS. Status terakhir: **13 Desember 2026, 17.37
 | Team | Nur Widyastomo |
 | **Team ID** | `NNLKN2Q54M` |
 | Bundle ID | `id.jagradewata.siapbali` |
+| Bundle ID staging | `id.jagradewata.siapbali.staging` (nama **SIAP Bali Staging**) |
 | Version / Build | `1.0.0` / `1` |
 | Deployment target | iOS 17.0 |
 | Perangkat | iPhone, portrait |
-| Server | `https://absensi.jagradewata.id/api/v1/` |
+| Server produksi | `https://absensi.jagradewata.id/api/v1/` |
+| Server staging | `https://absensi-staging.vinrul.my.id/api/v1/` |
 | Ikon | 1024×1024, tanpa alpha |
 | Kanal login | `client=ios` |
 | Device ID | `ios-<UUID>` stabil di Keychain |
@@ -27,6 +29,16 @@ DEVELOPMENT_TEAM: NNLKN2Q54M
 ```
 
 ## 2. Archive dan export
+
+Skrip otomatis (menjalankan `xcodegen generate`, archive, verifikasi Info.plist, export IPA):
+
+```bash
+cd ios
+bash build-release.sh   # produksi: scheme SiapBali/Release, IPA -> DerivedData/Export/
+bash build-staging.sh   # staging : scheme SiapBaliStaging/Staging, IPA -> DerivedData/Export-staging/
+```
+
+Perintah manual produksi (setara dengan skrip):
 
 ```bash
 cd ios

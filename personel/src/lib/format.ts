@@ -102,6 +102,10 @@ export function warnaStatus(status: StatusKehadiran): string {
 			return 'bg-violet-100 text-violet-700';
 		case 'operasi':
 			return 'bg-sky-100 text-sky-700';
+		case 'pendidikan':
+			return 'bg-teal-100 text-teal-700';
+		case 'lepas_dinas':
+			return 'bg-slate-200 text-slate-700';
 		case 'cuti':
 		case 'izin':
 			return 'bg-amber-100 text-amber-800';

@@ -56,17 +56,28 @@ export type StatusKehadiran =
 	| 'ph'
 	| 'piket'
 	| 'operasi'
+	| 'pendidikan'
+	| 'lepas_dinas'
 	| 'libur_nasional'
 	| 'cuti'
 	| 'izin'
 	| 'sakit'
 	| 'tanpa_keterangan';
 
+export type PiketJenis =
+	| 'delapan_jam'
+	| 'dua_belas_jam'
+	| 'dua_puluh_empat_jam'
+	| 'bebas';
+
 export interface Absensi {
 	id: string;
 	tanggal: string;
 	jenis: JenisAbsen;
 	status_kehadiran: StatusKehadiran;
+	piket_jenis?: PiketJenis | null;
+	/** Check-out Dinas Kantor di luar kantor (tugas luar). */
+	tugas_luar?: boolean;
 	jam: string;
 	jarak_m: number | null;
 	dalam_radius: boolean;
@@ -89,6 +100,10 @@ export interface KonteksAbsensi {
 	aksi: 'checkin' | 'checkout' | 'selesai';
 	jenis: JenisAbsen | null;
 	status_terkunci: StatusKehadiran | null;
+	piket_jenis_terkunci: PiketJenis | null;
+	boleh_pendidikan: boolean;
+	bisa_checkout_luar: boolean;
+	bisa_alih_dinas_luar: boolean;
 	catatan: string | null;
 	buka_kantor: string;
 	tutup_kantor: string;
@@ -141,6 +156,7 @@ export interface AbsensiRequest {
 	client_uuid: string;
 	jenis: JenisAbsen;
 	status_kehadiran: StatusKehadiran;
+	piket_jenis?: PiketJenis | null;
 	captured_at: string;
 	latitude: number | null;
 	longitude: number | null;
@@ -151,6 +167,10 @@ export interface AbsensiRequest {
 	foto_base64: string | null;
 	kode_titik?: string | null;
 	kode_apel?: string | null;
+	checkout_luar?: boolean | null;
+	liveness_passed?: boolean | null;
+	liveness_challenge?: string | null;
+	liveness_skor?: number | null;
 }
 
 export interface AbsensiAntrean extends AbsensiRequest {
@@ -450,11 +470,20 @@ export const LABEL_STATUS_KEHADIRAN: Record<StatusKehadiran, string> = {
 	ph: 'PH (Perintah Hadir)',
 	piket: 'Piket / Shift',
 	operasi: 'Operasi / Pam',
+	pendidikan: 'Pendidikan',
+	lepas_dinas: 'Lepas Dinas',
 	libur_nasional: 'Libur Nasional',
 	cuti: 'Cuti',
 	izin: 'Izin',
 	sakit: 'Sakit',
 	tanpa_keterangan: 'Tanpa Keterangan'
+};
+
+export const LABEL_PIKET_JENIS: Record<PiketJenis, string> = {
+	delapan_jam: 'Piket 8 Jam',
+	dua_belas_jam: 'Piket 12 Jam',
+	dua_puluh_empat_jam: 'Piket 24 Jam',
+	bebas: 'Piket Bebas'
 };
 
 export const LABEL_STATUS_RENCANA: Record<StatusRencana, string> = {

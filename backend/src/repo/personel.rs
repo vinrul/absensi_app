@@ -24,6 +24,7 @@ pub struct PersonelRow {
     pub password_hash: String,
     pub must_change_password: bool,
     pub is_active: bool,
+    pub sedang_pendidikan: bool,
     pub satker_level: SatkerLevel,
     pub satker_nama: String,
 }
@@ -44,6 +45,7 @@ pub struct PersonelListItem {
     pub email: Option<String>,
     pub phone: Option<String>,
     pub is_active: bool,
+    pub sedang_pendidikan: bool,
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
@@ -72,7 +74,8 @@ pub struct PersonelRoleScopeRow {
 const FIND_BY_ID: &str = r#"
     SELECT p.id, p.nrp, p.username, p.jenis_akun, p.nama, p.pangkat, p.jabatan, p.unit,
            p.satker_id, p.atasan_id, p.email, p.phone, p.foto_path, p.password_hash,
-           p.must_change_password, p.is_active, s.level AS satker_level, s.nama AS satker_nama
+           p.must_change_password, p.is_active, p.sedang_pendidikan,
+           s.level AS satker_level, s.nama AS satker_nama
       FROM personel p
       JOIN satker s ON s.id = p.satker_id
      WHERE p.id = $1 AND p.deleted_at IS NULL
@@ -81,7 +84,8 @@ const FIND_BY_ID: &str = r#"
 const FIND_BY_LOGIN: &str = r#"
     SELECT p.id, p.nrp, p.username, p.jenis_akun, p.nama, p.pangkat, p.jabatan, p.unit,
            p.satker_id, p.atasan_id, p.email, p.phone, p.foto_path, p.password_hash,
-           p.must_change_password, p.is_active, s.level AS satker_level, s.nama AS satker_nama
+           p.must_change_password, p.is_active, p.sedang_pendidikan,
+           s.level AS satker_level, s.nama AS satker_nama
       FROM personel p
       JOIN satker s ON s.id = p.satker_id
      WHERE (lower(p.username) = lower($1) OR p.nrp = $1)
@@ -99,7 +103,8 @@ pub async fn find_by_nrp(pool: &PgPool, nrp: &str) -> AppResult<Option<PersonelR
     const SQL: &str = r#"
         SELECT p.id, p.nrp, p.username, p.jenis_akun, p.nama, p.pangkat, p.jabatan, p.unit,
                p.satker_id, p.atasan_id, p.email, p.phone, p.foto_path, p.password_hash,
-               p.must_change_password, p.is_active, s.level AS satker_level, s.nama AS satker_nama
+               p.must_change_password, p.is_active, p.sedang_pendidikan,
+               s.level AS satker_level, s.nama AS satker_nama
           FROM personel p
           JOIN satker s ON s.id = p.satker_id
          WHERE p.nrp = $1 AND p.deleted_at IS NULL
@@ -339,7 +344,7 @@ pub async fn list(
     const SELECT: &str = r#"
         SELECT p.id, p.nrp, p.nama, p.pangkat, p.jabatan, p.unit, p.satker_id,
                s.nama AS satker_nama, s.level AS satker_level, p.atasan_id,
-               a.nama AS atasan_nama, p.email, p.phone, p.is_active
+               a.nama AS atasan_nama, p.email, p.phone, p.is_active, p.sedang_pendidikan
           FROM personel p
           JOIN satker s ON s.id = p.satker_id
           LEFT JOIN personel a ON a.id = p.atasan_id
@@ -580,6 +585,7 @@ pub async fn update(
     email: Option<&str>,
     phone: Option<&str>,
     is_active: Option<bool>,
+    sedang_pendidikan: Option<bool>,
 ) -> AppResult<()> {
     const SQL: &str = r#"
         UPDATE personel
@@ -591,7 +597,8 @@ pub async fn update(
                atasan_id = CASE WHEN $11 THEN NULL ELSE COALESCE($7, atasan_id) END,
                email = COALESCE($8, email),
                phone = COALESCE($9, phone),
-               is_active = COALESCE($10, is_active)
+               is_active = COALESCE($10, is_active),
+               sedang_pendidikan = COALESCE($12, sedang_pendidikan)
          WHERE id = $1 AND deleted_at IS NULL
     "#;
 
@@ -607,6 +614,7 @@ pub async fn update(
         .bind(phone)
         .bind(is_active)
         .bind(hapus_atasan)
+        .bind(sedang_pendidikan)
         .execute(pool)
         .await?;
 

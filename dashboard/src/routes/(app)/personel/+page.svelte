@@ -20,6 +20,7 @@
 		phone: string;
 		password: string;
 		is_active: boolean;
+		sedang_pendidikan: boolean;
 	};
 
 	const ROLE_LABEL: Record<Role, string> = {
@@ -213,7 +214,8 @@
 			atasan_id: '',
 			phone: '',
 			password: '',
-			is_active: true
+			is_active: true,
+			sedang_pendidikan: false
 		};
 	}
 
@@ -455,7 +457,8 @@
 			atasan_id: row.atasan_id ?? '',
 			phone: row.phone ?? '',
 			password: '',
-			is_active: row.is_active
+			is_active: row.is_active,
+			sedang_pendidikan: row.sedang_pendidikan ?? false
 		};
 		selectedRoles = row.roles.map((r) => r.role);
 		formTerbuka = true;
@@ -488,7 +491,8 @@
 				atasan_id: form.atasan_id || null,
 				hapus_atasan: Boolean(form.id) && !form.atasan_id,
 				phone: form.phone || null,
-				is_active: form.is_active
+				is_active: form.is_active,
+				sedang_pendidikan: form.sedang_pendidikan
 			};
 			if (form.id) {
 				await api(`/personel/${form.id}`, { method: 'PATCH', body });
@@ -844,7 +848,12 @@
 							<td class="td text-slate-600">{row.satker_nama}</td>
 							<td class="td text-slate-600">{row.atasan_nama ?? '-'}</td>
 							<td class="td max-w-56 text-xs text-slate-600">{roleBadge(row)}</td>
-							<td class="td"><Badge tone={row.is_active ? 'green' : 'slate'}>{row.is_active ? 'Aktif' : 'Nonaktif'}</Badge></td>
+							<td class="td">
+								<div class="flex flex-wrap gap-1">
+									<Badge tone={row.is_active ? 'green' : 'slate'}>{row.is_active ? 'Aktif' : 'Nonaktif'}</Badge>
+									{#if row.sedang_pendidikan}<Badge tone="blue">Pendidikan</Badge>{/if}
+								</div>
+							</td>
 							<td class="td no-print">
 								{#if admin}
 									<div class="flex flex-wrap gap-1">
@@ -946,9 +955,14 @@
 		</div>
 	</div>
 	<div class="mt-4 flex items-center justify-between gap-2">
-		<label class="flex items-center gap-2 text-xs text-slate-600">
-			<input type="checkbox" bind:checked={form.is_active} /> Akun aktif
-		</label>
+		<div class="flex flex-wrap items-center gap-4 text-xs text-slate-600">
+			<label class="flex items-center gap-2">
+				<input type="checkbox" bind:checked={form.is_active} /> Akun aktif
+			</label>
+			<label class="flex items-center gap-2" title="Membuka status absensi Pendidikan di aplikasi personel">
+				<input type="checkbox" bind:checked={form.sedang_pendidikan} /> Sedang pendidikan
+			</label>
+		</div>
 		<div class="flex gap-2">
 			<button class="btn btn-ghost" onclick={() => (formTerbuka = false)}>Batal</button>
 			<button class="btn btn-primary" disabled={!satkerTerpilih} onclick={simpan}>Simpan</button>

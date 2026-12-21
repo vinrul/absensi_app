@@ -266,7 +266,7 @@ private struct HomeContent: View {
                     if let masuk = hariIni.masuk {
                         BarisInfo(
                             label: "Masuk",
-                            nilai: "\(masuk.jam) · \(LabelAbsensi.status(masuk.statusKehadiran))"
+                            nilai: "\(masuk.jam) · \(LabelAbsensi.status(masuk.statusKehadiran, piketJenis: masuk.piketJenis))"
                         )
                     } else {
                         Text("Belum ada check-in.")
@@ -277,7 +277,7 @@ private struct HomeContent: View {
                     if let pulang = hariIni.pulang {
                         BarisInfo(
                             label: "Pulang",
-                            nilai: "\(pulang.jam) · \(LabelAbsensi.status(pulang.statusKehadiran))"
+                            nilai: "\(pulang.jam) · \(LabelAbsensi.status(pulang.statusKehadiran, piketJenis: pulang.piketJenis))"
                         )
                     }
 

@@ -37,6 +37,7 @@ pub fn build(state: AppState) -> Router {
         .nest("/files", routes::files::routes())
         .nest("/periode", routes::periode::routes())
         .nest("/libur", routes::libur::routes())
+        .nest("/pengaturan", routes::pengaturan::routes())
         .nest("/penilaian", routes::penilaian::routes())
         .nest("/dashboard", routes::dashboard::routes())
         .nest("/laporan", routes::laporan::routes())

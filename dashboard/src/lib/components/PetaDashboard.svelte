@@ -51,6 +51,8 @@
 		ph: '#7c3aed',
 		piket: '#d97706',
 		operasi: '#dc2626',
+		pendidikan: '#0d9488',
+		lepas_dinas: '#64748b',
 		cuti: '#a16207',
 		izin: '#b45309',
 		sakit: '#be123c',
@@ -110,6 +112,12 @@
 		return row.status_masuk ?? row.status_pulang;
 	}
 
+	function labelStatusAbsensi(row: AbsensiHarian): string {
+		const status = statusAbsensi(row);
+		if (row.alih_dari === 'dinas_kantor' && status === 'dinas_luar') return 'DK → DL';
+		return status ? LABEL_STATUS_KEHADIRAN[status] : '-';
+	}
+
 	function warnaStatus(status: StatusKehadiran | null) {
 		return status ? WARNA[status] : '#64748b';
 	}
@@ -126,7 +134,7 @@
 			`<strong>${esc(row.personel_nama)}</strong>`,
 			`${esc(row.personel_pangkat)} · ${esc(row.personel_nrp)}`,
 			esc(row.unit ?? '-'),
-			`Status: <b>${esc(status ? LABEL_STATUS_KEHADIRAN[status] : '-')}</b>`,
+			`Status: <b>${esc(labelStatusAbsensi(row))}</b>`,
 			`Masuk: <b>${esc(row.masuk_jam ?? '-')}</b> · Pulang: <b>${esc(row.pulang_jam ?? '-')}</b>`
 		];
 		if (row.menit_telat > 0) bagian.push(`Telat: <b>${row.menit_telat} menit</b>`);
@@ -298,7 +306,7 @@
 					})
 				})
 					.bindTooltip(
-						`${esc(row.personel_nama)} · ${status ? LABEL_STATUS_KEHADIRAN[status] : '-'}`
+						`${esc(row.personel_nama)} · ${labelStatusAbsensi(row)}`
 					)
 					.bindPopup(popupAbsensi(row))
 					.addTo(grupAbsensi);
@@ -312,7 +320,7 @@
 				fillOpacity: 0.95
 			})
 				.bindTooltip(
-					`${esc(row.personel_nama)} · ${status ? LABEL_STATUS_KEHADIRAN[status] : '-'}`
+					`${esc(row.personel_nama)} · ${labelStatusAbsensi(row)}`
 				)
 				.bindPopup(popupAbsensi(row))
 				.addTo(grupAbsensi);

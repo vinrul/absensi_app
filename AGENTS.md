@@ -36,6 +36,7 @@ cd personel;  bun run check; bun run build
 cd android;  .\gradlew.bat :app:assembleDebug
 # release bertanda tangan (butuh android\keystore.properties):
 cd android;  .\build-release.bat
+cd android;  .\build-staging.bat
 ```
 
 ## Deploy VPS

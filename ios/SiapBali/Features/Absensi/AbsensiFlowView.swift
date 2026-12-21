@@ -53,8 +53,8 @@ struct AbsensiFlowView: View {
         }
         .fullScreenCover(isPresented: $tampilKamera) {
             SelfieCameraView(
-                onHasil: { hasil in
-                    viewModel?.terimaSelfie(hasil)
+                onHasil: { hasil, liveness in
+                    viewModel?.terimaSelfie(hasil, liveness: liveness)
                     tampilKamera = false
                 },
                 onBatal: {
@@ -83,6 +83,8 @@ struct AbsensiFlowView: View {
             )
         case .status:
             AbsensiStatusView(viewModel: viewModel)
+        case .piket:
+            AbsensiPiketView(viewModel: viewModel)
         case .scan:
             AbsensiScanView(
                 viewModel: viewModel,
@@ -383,6 +385,78 @@ private struct AbsensiStatusView: View {
     }
 }
 
+// MARK: - Piket
+
+private struct AbsensiPiketView: View {
+    let viewModel: AbsensiViewModel
+
+    private let kolom = [
+        GridItem(.flexible(), spacing: 10),
+        GridItem(.flexible(), spacing: 10)
+    ]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                TombolKembali(judul: "Pilih Jenis Piket") {
+                    viewModel.kembali()
+                }
+
+                Text("Pilih durasi piket atau lepas dinas. Piket bebas cukup check-in tanpa kewajiban radius.")
+                    .font(Tipografi.badan)
+                    .foregroundStyle(Warna.tintaLembut)
+
+                LazyVGrid(columns: kolom, spacing: 10) {
+                    ForEach(AbsensiViewModel.daftarPiket) { opsi in
+                        let aktif = viewModel.opsiAktif(
+                            opsi.kode == "lepas_dinas" ? "lepas_dinas" : "piket"
+                        )
+                        Button {
+                            viewModel.pilihPiket(opsi.kode)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack(spacing: 6) {
+                                    Image(systemName: opsi.ikon)
+                                        .font(.system(size: 15))
+                                    Text(opsi.label)
+                                        .font(Tipografi.label)
+                                        .fontWeight(.medium)
+                                        .lineLimit(2)
+                                }
+                                .foregroundStyle(aktif ? Warna.tinta : Warna.tintaLembut)
+
+                                Text(opsi.keterangan)
+                                    .font(Tipografi.kecil)
+                                    .foregroundStyle(aktif ? Warna.tintaLembut : Warna.galat)
+                                    .lineLimit(3)
+                            }
+                            .frame(
+                                maxWidth: .infinity,
+                                minHeight: 86,
+                                alignment: .topLeading
+                            )
+                            .padding(12)
+                            .background(aktif ? Warna.kartu : Warna.garis.opacity(0.25))
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .stroke(
+                                        aktif ? Warna.garis : Warna.garis.opacity(0.5),
+                                        lineWidth: 1
+                                    )
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!aktif)
+                    }
+                }
+            }
+            .padding(16)
+        }
+        .background(Warna.latar)
+    }
+}
+
 // MARK: - Scan QR
 
 private struct AbsensiScanView: View {
@@ -480,6 +554,22 @@ private struct AbsensiScanView: View {
                     }
                 }
 
+                if viewModel.bisaCheckoutLuar {
+                    Kartu {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Check-out di Luar Kantor?")
+                                .font(Tipografi.judulKecil)
+                                .foregroundStyle(Warna.tinta)
+                            Text("Jika Anda sudah meninggalkan kantor untuk tugas luar dan tidak dapat kembali ke kantor, check-out dapat dilakukan di luar radius tanpa scan QR. Status tetap Dinas Kantor.")
+                                .font(Tipografi.kecil)
+                                .foregroundStyle(Warna.tintaLembut)
+                            TombolKedua(teks: "Check-out di Luar Kantor") {
+                                viewModel.checkoutDiLuarKantor()
+                            }
+                        }
+                    }
+                }
+
                 TombolUtama(
                     teks: "Lanjut ke Lokasi",
                     aktif: viewModel.kodeQr != nil && !viewModel.mencariApel,
@@ -542,7 +632,7 @@ private struct AbsensiLokasiView: View {
                     kartuStatus(lat: lat, lng: lng)
                 } else if !viewModel.butuhLokasi {
                     KotakPesan(
-                        "Status Cuti/Izin/Sakit tidak mewajibkan lokasi.",
+                        "Status Cuti/Izin/Sakit/Pendidikan/Lepas Dinas tidak mewajibkan lokasi.",
                         jenis: .info
                     )
                 } else {
@@ -561,6 +651,22 @@ private struct AbsensiLokasiView: View {
                         "QR yang dipindai bukan untuk titik dinas terdekat. Kembali lalu pindai QR yang terpasang di titik ini.",
                         jenis: .galat
                     )
+                }
+
+                if viewModel.bisaCheckoutLuar {
+                    Kartu {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Check-out di Luar Kantor?")
+                                .font(Tipografi.judulKecil)
+                                .foregroundStyle(Warna.tinta)
+                            Text("Jika Anda sudah meninggalkan kantor untuk tugas luar dan tidak dapat kembali ke kantor, check-out dapat dilakukan di luar radius tanpa scan QR. Status tetap Dinas Kantor.")
+                                .font(Tipografi.kecil)
+                                .foregroundStyle(Warna.tintaLembut)
+                            TombolKedua(teks: "Check-out di Luar Kantor") {
+                                viewModel.checkoutDiLuarKantor()
+                            }
+                        }
+                    }
                 }
 
                 TombolUtama(
@@ -606,7 +712,7 @@ private struct AbsensiLokasiView: View {
 
             BarisInfo(
                 label: "Status",
-                nilai: "\(viewModel.judulAksi) \(LabelAbsensi.status(viewModel.status))"
+                nilai: "\(viewModel.judulAksi) \(LabelAbsensi.status(viewModel.status, piketJenis: viewModel.piketJenis))"
             )
             if viewModel.perluScan {
                 BarisInfo(label: "QR", nilai: viewModel.kodeQr ?? "Belum dipindai")
@@ -695,7 +801,16 @@ private struct AbsensiSelfieView: View {
                         BarisInfo(label: "Aksi", nilai: viewModel.judulAksi)
                         BarisInfo(
                             label: "Status",
-                            nilai: LabelAbsensi.status(viewModel.status)
+                            nilai: LabelAbsensi.status(
+                                viewModel.status,
+                                piketJenis: viewModel.piketJenis
+                            )
+                        )
+                        BarisInfo(
+                            label: "Liveness",
+                            nilai: viewModel.liveness?.lulus == true
+                                ? "Terverifikasi (kedip + tengok)"
+                                : "Belum"
                         )
                         if let nama = viewModel.namaTitik {
                             BarisInfo(label: "Titik", nilai: nama)

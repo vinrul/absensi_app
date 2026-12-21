@@ -36,15 +36,48 @@ android {
         targetSdk = 36
         versionCode = 5
         versionName = "1.3.0"
+    }
 
-        // Default debug memakai emulator. Untuk HP fisik, build dengan
-        // -PalamatDebug=http://<ip-pc>:8080/api/v1/ atau http://127.0.0.1:8080/api/v1/
-        // bila memakai adb reverse (USB).
-        val alamatDebug = (project.findProperty("alamatDebug") as? String)
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() }
-            ?: "http://10.0.2.2:8080/api/v1/"
-        buildConfigField("String", "ALAMAT_DEBUG", "\"$alamatDebug\"")
+    // Dua lingkungan build:
+    //  - produksi : release memakai https://absensi.jagradewata.id
+    //  - staging  : release memakai https://absensi-staging.vinrul.my.id
+    //               (applicationId .staging agar bisa terpasang berdampingan)
+    // Debug produksi tetap memakai emulator; debug staging memakai server staging.
+    // Untuk HP fisik/local server, timpa dengan:
+    // -PalamatDebug=http://<ip-pc>:8080/api/v1/
+    val alamatDebugProperti = (project.findProperty("alamatDebug") as? String)
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+    flavorDimensions += "lingkungan"
+    productFlavors {
+        create("produksi") {
+            dimension = "lingkungan"
+            buildConfigField(
+                "String",
+                "ALAMAT_SERVER",
+                "\"https://absensi.jagradewata.id/api/v1/\""
+            )
+            buildConfigField(
+                "String",
+                "ALAMAT_DEBUG",
+                "\"${alamatDebugProperti ?: "http://10.0.2.2:8080/api/v1/"}\""
+            )
+        }
+        create("staging") {
+            dimension = "lingkungan"
+            applicationIdSuffix = ".staging"
+            versionNameSuffix = "-staging"
+            buildConfigField(
+                "String",
+                "ALAMAT_SERVER",
+                "\"https://absensi-staging.vinrul.my.id/api/v1/\""
+            )
+            buildConfigField(
+                "String",
+                "ALAMAT_DEBUG",
+                "\"${alamatDebugProperti ?: "https://absensi-staging.vinrul.my.id/api/v1/"}\""
+            )
+        }
     }
 
     signingConfigs {

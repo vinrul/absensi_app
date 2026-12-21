@@ -47,7 +47,7 @@
 		{
 			judul: 'Kamera',
 			deskripsi:
-				'Kamera dipakai untuk mengambil selfie absensi dan dokumentasi strong point. Selfie wajib untuk status presensi dan diperiksa di perangkat.',
+				'Kamera dipakai untuk mengambil selfie absensi dengan verifikasi liveness (kedip dan tengok) di perangkat serta dokumentasi strong point. Selfie wajib untuk status presensi.',
 			alasan:
 				'Aplikasi hanya membuka kamera ketika Anda menekan tombol Ambil Selfie. Tidak ada pengambilan foto diam-diam.',
 			ikon: 'camera',

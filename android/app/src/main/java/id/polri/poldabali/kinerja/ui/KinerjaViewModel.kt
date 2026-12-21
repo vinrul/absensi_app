@@ -40,6 +40,7 @@ import id.polri.poldabali.kinerja.sync.PelacakStrongPoint
 import id.polri.poldabali.kinerja.sync.Pengingat
 import id.polri.poldabali.kinerja.sync.SesiPelacakan
 import id.polri.poldabali.kinerja.sync.Sinkronisasi
+import id.polri.poldabali.kinerja.util.HasilLiveness
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -513,6 +514,7 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
     fun kirimAbsensi(
         jenis: String,
         statusKehadiran: String,
+        piketJenis: String? = null,
         latitude: Double?,
         longitude: Double?,
         akurasi: Double?,
@@ -520,7 +522,9 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
         fotoBase64: String?,
         kodeTitik: String? = null,
         kodeApel: String? = null,
+        checkoutLuar: Boolean = false,
         offline: Boolean,
+        liveness: HasilLiveness? = null,
         selesai: (String) -> Unit
     ) {
         jalankan {
@@ -528,6 +532,7 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
                 clientUuid = UUID.randomUUID().toString(),
                 jenis = jenis,
                 statusKehadiran = statusKehadiran,
+                piketJenis = piketJenis,
                 capturedAt = Instant.now().toString(),
                 latitude = latitude,
                 longitude = longitude,
@@ -537,7 +542,11 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
                 deviceId = repo.perangkat,
                 fotoBase64 = fotoBase64,
                 kodeTitik = kodeTitik,
-                kodeApel = kodeApel
+                kodeApel = kodeApel,
+                checkoutLuar = if (checkoutLuar) true else null,
+                livenessPassed = liveness?.lulus,
+                livenessChallenge = liveness?.tantangan,
+                livenessSkor = liveness?.skor
             )
 
             if (offline) {

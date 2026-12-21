@@ -51,7 +51,7 @@ struct StrongPointView: View {
         }
         .fullScreenCover(isPresented: $tampilKamera) {
             SelfieCameraView(
-                onHasil: { hasil in
+                onHasil: { hasil, _ in
                     viewModel?.terimaSelfie(hasil)
                     tampilKamera = false
                 },

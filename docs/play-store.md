@@ -18,15 +18,18 @@ serta keputusan yang harus diambil sebelum unggahan pertama.
 | minSdk / targetSdk | 26 / 36 |
 | Kanal login | Android (`client=android`) |
 | Server produksi | `https://absensi.jagradewata.id/api/v1/` |
-| AAB siap unggah | `android/app/build/outputs/bundle/release/app-release.aab` (±33,7 MB) |
-| APK uji release | `android/app/build/outputs/apk/release/app-release.apk` |
+| Server staging (testing) | `https://absensi-staging.vinrul.my.id/api/v1/` (flavor `staging`, applicationId `id.jagradewata.siapbali.staging`) |
+| AAB siap unggah | `android/app/build/outputs/bundle/produksiRelease/app-produksi-release.aab` (±33,7 MB) |
+| APK uji release produksi | `android/app/build/outputs/apk/produksi/release/app-produksi-release.apk` |
+| APK release staging | `android/app/build/outputs/apk/staging/release/app-staging-release.apk` |
 | Sertifikat upload | `E:/new_disposisi/siopa.jks` (lewat `android/keystore.properties`) |
 
 Build ulang kapan saja:
 
 ```powershell
 cd F:\absensi_polda_bali\android
-.\build-release.bat
+.\build-release.bat    # produksi: APK + AAB
+.\build-staging.bat    # staging/testing: APK saja
 ```
 
 AAB sudah diverifikasi: `application-label='SIAP Bali'`, `versionCode=2`, `targetSdk=36`,
@@ -238,7 +241,7 @@ Rilis perdana SIAP Bali: absensi GPS, strong point, riwayat kehadiran, mode offl
    - **App category**: Business.
 
 4. **Testing → Internal testing**
-   - Buat release, unggah `app-release.aab`.
+   - Buat release, unggah `app-produksi-release.aab`.
    - Tambahkan email Anda sebagai tester.
    - Bagikan link opt-in, pasang dari Play Store, lalu uji login + absensi + riwayat.
 
@@ -364,7 +367,7 @@ Jawaban untuk bagian yang tampil di kuesioner:
 - [ ] Kebijakan privasi & halaman hapus data sudah ter-deploy dan **isinya benar** (bukan
       fallback SPA).
 - [ ] Akun peninjau `99999999` aktif dan bisa login di APK release (password di catatan internal).
-- [ ] AAB `app-release.aab` diunggah (bukan APK) dan ditandatangani.
+- [ ] AAB `app-produksi-release.aab` diunggah (bukan APK) dan ditandatangani.
 - [ ] `versionCode` dinaikkan untuk setiap unggahan berikutnya.
 - [ ] Keystore `E:/new_disposisi/siopa.jks` dan `keystore.properties` di-backup aman.
 - [ ] Ikon, feature graphic, dan minimal 2 screenshot terunggah.
@@ -424,7 +427,8 @@ Jika `curl` masih mengembalikan HTML SPA (bukan teks kebijakan), berarti berkas 
 ## 10. Berkas terkait
 
 - `android/app/build.gradle.kts` — applicationId, version, signing
-- `android/build-release.bat` — build APK + AAB release
+- `android/build-release.bat` — build APK produksi + AAB release (`produksi`)
+- `android/build-staging.bat` — build APK release staging/testing (`staging`)
 - `android/keystore.properties` — kredensial keystore (jangan di-commit)
 - `dashboard/static/privacy-policy.html` — kebijakan privasi
 - `dashboard/static/hapus-data.html` — permintaan penghapusan data

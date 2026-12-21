@@ -6,6 +6,7 @@ pub mod libur;
 pub mod lokasi;
 pub mod notifikasi;
 pub mod output;
+pub mod pengaturan;
 pub mod penilaian;
 pub mod periode;
 pub mod personel;

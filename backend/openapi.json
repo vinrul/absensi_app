@@ -18,6 +18,7 @@
     { "name": "penilaian", "description": "Periode, bobot, perhitungan nilai" },
     { "name": "dashboard", "description": "Agregat untuk dashboard pimpinan" },
     { "name": "laporan", "description": "Laporan cetak dan CSV" },
+    { "name": "pengaturan", "description": "Pengaturan global jam buka absensi dan strong point (superuser)" },
     { "name": "sistem", "description": "Kesehatan, notifikasi, audit" }
   ],
   "components": {
@@ -60,6 +61,17 @@
           "scope_satker_id": { "type": "string", "format": "uuid", "nullable": true }
         },
         "required": ["role"]
+      },
+      "PengaturanJamBuka": {
+        "type": "object",
+        "properties": {
+          "menit_buka_absensi": { "type": "integer", "minimum": 0, "maximum": 240 },
+          "menit_buka_strong_point": { "type": "integer", "minimum": 0, "maximum": 240 },
+          "diperbarui_oleh": { "type": "string", "format": "uuid", "nullable": true },
+          "diperbarui_oleh_nama": { "type": "string", "nullable": true },
+          "diperbarui_pada": { "type": "string", "format": "date-time", "nullable": true }
+        },
+        "required": ["menit_buka_absensi", "menit_buka_strong_point"]
       },
       "AdminAkun": {
         "type": "object",
@@ -183,7 +195,13 @@
           "jenis": { "type": "string", "enum": ["masuk", "pulang"], "description": "Dipertahankan untuk kompatibilitas; server menentukan check-in/check-out dari catatan terbuka" },
           "status_kehadiran": {
             "type": "string",
-            "enum": ["dinas_kantor", "dinas_luar", "ph", "piket", "operasi", "libur_nasional", "cuti", "izin", "sakit", "tanpa_keterangan"]
+            "enum": ["dinas_kantor", "dinas_luar", "ph", "piket", "operasi", "pendidikan", "lepas_dinas", "libur_nasional", "cuti", "izin", "sakit", "tanpa_keterangan"]
+          },
+          "piket_jenis": {
+            "type": "string",
+            "nullable": true,
+            "enum": ["delapan_jam", "dua_belas_jam", "dua_puluh_empat_jam", "bebas"],
+            "description": "Sub-jenis status piket. Klien lama tanpa field ini dianggap piket 24 jam."
           },
           "captured_at": { "type": "string", "format": "date-time" },
           "latitude": { "type": "number", "nullable": true },
@@ -192,9 +210,13 @@
           "is_mock_suspect": { "type": "boolean" },
           "is_offline": { "type": "boolean" },
           "device_id": { "type": "string", "nullable": true },
-          "foto_base64": { "type": "string", "nullable": true, "description": "JPEG/PNG base64 hasil selfie terkompresi (maks 5 MB). Wajib untuk status dinas_kantor, dinas_luar, piket, operasi, dan ph." },
+          "foto_base64": { "type": "string", "nullable": true, "description": "JPEG/PNG base64 hasil selfie terkompresi (maks 5 MB). Wajib untuk status dinas_kantor, dinas_luar, piket, operasi, ph, pendidikan, dan lepas_dinas." },
           "kode_titik": { "type": "string", "nullable": true, "description": "Kode QR titik dinas (12 hex). Dipakai untuk status dinas_kantor; server menolak kode yang tidak cocok dengan titik terdekat." },
-          "kode_apel": { "type": "string", "nullable": true, "description": "Kode QR titik apel (12 hex) khusus check-in dinas_kantor. Check-out wajib di titik dinas." }
+          "kode_apel": { "type": "string", "nullable": true, "description": "Kode QR titik apel (12 hex) khusus check-in dinas_kantor. Check-out wajib di titik dinas." },
+          "checkout_luar": { "type": "boolean", "nullable": true, "description": "Check-out Dinas Kantor di luar kantor (tugas luar): tetap satu siklus Dinas Kantor, boleh di luar radius tanpa QR; hanya berlaku saat ada check-in Dinas Kantor terbuka." },
+          "liveness_passed": { "type": "boolean", "nullable": true, "description": "Hasil active liveness di perangkat (kedip + tengok). null = klien lama/tidak tersedia; false (gagal/fallback) menandai absensi perlu_verifikasi." },
+          "liveness_challenge": { "type": "string", "nullable": true, "description": "Nama tantangan liveness, mis. kedip_tengok (maks. 40 karakter)." },
+          "liveness_skor": { "type": "number", "nullable": true, "description": "Skor keyakinan liveness 0..1." }
         },
         "required": ["client_uuid", "jenis", "status_kehadiran", "captured_at"]
       },
@@ -325,6 +347,9 @@
           "status": { "type": "string", "nullable": true },
           "status_masuk": { "type": "string", "nullable": true },
           "status_pulang": { "type": "string", "nullable": true },
+          "piket_jenis": { "type": "string", "nullable": true },
+          "alih_dari": { "type": "string", "nullable": true },
+          "tugas_luar": { "type": "boolean" },
           "masuk_jam": { "type": "string", "nullable": true },
           "pulang_jam": { "type": "string", "nullable": true },
           "menit_telat": { "type": "integer" },
@@ -346,6 +371,7 @@
           "is_offline": { "type": "boolean" },
           "is_mock_suspect": { "type": "boolean" },
           "perlu_verifikasi": { "type": "boolean" },
+          "liveness_passed": { "type": "boolean", "nullable": true },
           "foto_masuk_url": { "type": "string", "nullable": true },
           "foto_pulang_url": { "type": "string", "nullable": true },
           "tidak_absen": { "type": "boolean" },
@@ -853,7 +879,8 @@
                   "atasan_id": { "type": "string", "format": "uuid", "nullable": true },
                   "hapus_atasan": { "type": "boolean" },
                   "phone": { "type": "string", "nullable": true },
-                  "is_active": { "type": "boolean" }
+                  "is_active": { "type": "boolean" },
+                  "sedang_pendidikan": { "type": "boolean", "description": "Tandai personel sedang pendidikan; membuka status absensi pendidikan" }
                 }
               }
             }
@@ -1408,7 +1435,7 @@
       "post": {
         "tags": ["absensi"],
         "summary": "Catat absensi check-in/check-out",
-          "description": "Idempoten terhadap client_uuid. Server menentukan check-in atau check-out: bila ada catatan terbuka hari ini, permintaan menjadi check-out tanpa perlu status baru; piket/operasi lintas hari dapat check-out sampai 24 jam + 1 jam. Dinas Kantor memakai jendela jam masuk − 30 menit s.d. jam pulang, strong point memakai jadwalnya, dan Dinas Kantor ditolak bila hari itu ada jadwal strong point pagi (PH sore tetap memperbolehkan Dinas Kantor/Apel pada pagi hari). `kode_apel` menandai check-in via titik apel global (radius titik apel); check-out wajib di titik dinas dan QR apel ditolak. Absensi via apel tetap berstatus `dinas_kantor` dengan `via_apel=true`. Menolak (422) bila di luar radius titik dinas untuk status yang membutuhkan radius. Bila server memakai `APP__MOCK_LOCATION_POLICY=reject`, permintaan dengan `is_mock_suspect=true` ditolak 422; policy `flag` menyimpan data dengan `perlu_verifikasi=true`.",
+          "description": "Idempoten terhadap client_uuid. Server menentukan check-in atau check-out: bila ada catatan terbuka yang masih dalam batas, permintaan menjadi check-out tanpa perlu status baru. Bila catatan terbuka adalah Dinas Kantor dan klien mengirim `status_kehadiran=dinas_luar` atau `checkout_luar=true`, server mencatat satu check-out Dinas Kantor di luar kantor (tugas luar, boleh di luar radius tanpa QR; status tetap `dinas_kantor`, `tugas_luar=true`, jam pulang terisi) tanpa membuat sesi Dinas Luar baru; data lama dua siklus tetap ditandai `alih_dari=dinas_kantor` (DK → DL). Check-out Dinas Luar boleh di luar jam kerja dan tanpa radius, tetapi tetap harus pada hari yang sama (sebelum tengah malam). Klien baru mengirim metadata active liveness (`liveness_passed`, `liveness_challenge`, `liveness_skor`); nilai `liveness_passed=false` (gagal/fallback unggah foto) membuat absensi ditandai `perlu_verifikasi`, sedangkan `null`/tidak ada untuk kompatibilitas klien lama. Piket 8/12/24 jam dibuka check-out maksimal durasi + 1 jam (9/13/25 jam); lewat batas itu permintaan berikutnya menjadi check-in baru. Piket Bebas, Pendidikan, dan Lepas Dinas cukup check-in tanpa check-out; Piket Bebas tanpa kewajiban radius, Pendidikan hanya untuk personel yang ditandai admin (sedang_pendidikan). Dinas Kantor memakai jendela jam masuk − menit_buka_absensi (pengaturan superuser) s.d. jam pulang, strong point memakai jadwalnya, dan Dinas Kantor ditolak bila hari itu ada jadwal strong point pagi (PH sore tetap memperbolehkan Dinas Kantor/Apel pada pagi hari). `kode_apel` menandai check-in via titik apel global (radius titik apel); check-out wajib di titik dinas dan QR apel ditolak. Absensi via apel tetap berstatus `dinas_kantor` dengan `via_apel=true`. Menolak (422) bila di luar radius titik dinas untuk status yang membutuhkan radius. Check-out piket lebih awal dari durasi diterima dan dicatat sebagai menit pulang cepat. Bila server memakai `APP__MOCK_LOCATION_POLICY=reject`, permintaan dengan `is_mock_suspect=true` ditolak 422; policy `flag` menyimpan data dengan `perlu_verifikasi=true`.",
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AbsensiRequest" } } } },
         "responses": {
           "200": { "description": "Tercatat; field `aksi` bernilai `checkin`, `checkout`, atau `ulang`" },
@@ -1454,7 +1481,7 @@
       "get": {
         "tags": ["absensi"],
         "summary": "Konteks tombol absensi (check-in/check-out dan sesi strong point)",
-        "description": "Menentukan `aksi` (checkin/checkout/selesai), status yang terkunci, jendela absensi kantor, serta daftar sesi strong point hari ini beserta status check-in/check-out-nya. Sesi strong point menyertakan `sesuai_penempatan` dan `titik_penempatan` (daftar titik aktif anggota) yang dipakai klien untuk validasi radius.",
+        "description": "Menentukan `aksi` (checkin/checkout/selesai), status yang terkunci beserta `piket_jenis_terkunci`, `boleh_pendidikan` (penanda admin sedang pendidikan), `bisa_checkout_luar` (ada check-in Dinas Kantor terbuka yang dapat check-out di luar kantor/tugas luar; `bisa_alih_dinas_luar` tetap dikirim sebagai alias lama), jendela absensi kantor, serta daftar sesi strong point hari ini beserta status check-in/check-out-nya. Sesi strong point menyertakan `sesuai_penempatan` dan `titik_penempatan` (daftar titik aktif anggota) yang dipakai klien untuk validasi radius.",
         "responses": { "200": { "description": "Konteks absensi" } }
       }
     },
@@ -1478,7 +1505,7 @@
       "get": {
         "tags": ["absensi"],
         "summary": "Matriks kehadiran per personel dan tanggal (maksimal 31 hari)",
-        "description": "Setiap sel memuat status, jam masuk/pulang, menit telat, menit pulang cepat, serta koordinat lokasi absensi untuk modal peta.",
+        "description": "Setiap sel memuat status, jam masuk/pulang, menit telat, menit pulang cepat, serta koordinat lokasi absensi untuk modal peta. `tugas_luar=true` menandai check-out Dinas Kantor di luar kantor dalam satu siklus; `alih_dari` berisi `dinas_kantor` hanya untuk data lama yang beralih ke Dinas Luar di tengah hari (DK → DL).",
         "parameters": [
           { "name": "dari", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Tanggal mulai (default 30 hari terakhir)" },
           { "name": "sampai", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Tanggal selesai (default hari ini)" },
@@ -2028,6 +2055,56 @@
         "responses": { "200": { "description": "Diperbarui" }, "403": { "description": "Di luar cakupan admin" } }
       },
       "delete": { "tags": ["penilaian"], "summary": "Hapus hari libur", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }], "responses": { "200": { "description": "Dihapus" }, "403": { "description": "Di luar cakupan admin" } } }
+    },
+    "/pengaturan/jam-buka": {
+      "get": {
+        "tags": ["pengaturan"],
+        "summary": "Pengaturan jam buka absensi dan strong point (superuser)",
+        "description": "Hanya admin_sistem (superuser). menit_buka_absensi = berapa menit sebelum jam masuk satker Dinas Kantor dibuka; menit_buka_strong_point = berapa menit sebelum jam mulai sesi strong point check-in dibuka.",
+        "responses": {
+          "200": {
+            "description": "Pengaturan jam buka",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PengaturanJamBuka" }
+              }
+            }
+          },
+          "403": { "description": "Hanya untuk superuser (admin_sistem)" }
+        }
+      },
+      "put": {
+        "tags": ["pengaturan"],
+        "summary": "Ubah pengaturan jam buka absensi dan strong point (superuser)",
+        "description": "Kedua nilai 0–240 menit dan terpisah antara absensi kantor dan strong point. Perubahan langsung berlaku pada POST /absensi, POST /ph/absensi, dan GET /absensi/konteks.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "menit_buka_absensi": { "type": "integer", "minimum": 0, "maximum": 240 },
+                  "menit_buka_strong_point": { "type": "integer", "minimum": 0, "maximum": 240 }
+                },
+                "required": ["menit_buka_absensi", "menit_buka_strong_point"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Pengaturan tersimpan",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PengaturanJamBuka" }
+              }
+            }
+          },
+          "403": { "description": "Hanya untuk superuser (admin_sistem)" },
+          "422": { "description": "Nilai menit di luar 0–240" }
+        }
+      }
     },
     "/penilaian": {
       "get": {

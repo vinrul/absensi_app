@@ -118,6 +118,107 @@ final class AbsensiViewModelTests: XCTestCase {
         XCTAssertNotNil(viewModel.galatQr)
     }
 
+    // MARK: - Status baru: pendidikan, piket berdurasi/bebas, lepas dinas
+
+    func testPiketMembukaWizardDanMemilihDurasi() async {
+        let viewModel = buatViewModel(konteks: konteks())
+        await viewModel.muatKonteks()
+        viewModel.pilihStatus("piket")
+
+        XCTAssertEqual(viewModel.halaman, .piket)
+        XCTAssertNil(viewModel.status)
+
+        viewModel.pilihPiket("delapan_jam")
+        XCTAssertEqual(viewModel.status, "piket")
+        XCTAssertEqual(viewModel.piketJenis, "delapan_jam")
+        XCTAssertEqual(viewModel.halaman, .lokasi)
+        XCTAssertTrue(viewModel.butuhRadius)
+        XCTAssertTrue(viewModel.butuhLokasi)
+    }
+
+    func testPiketBebasTanpaRadius() async {
+        let viewModel = buatViewModel(konteks: konteks())
+        await viewModel.muatKonteks()
+        viewModel.pilihStatus("piket")
+        viewModel.pilihPiket("bebas")
+
+        XCTAssertEqual(viewModel.status, "piket")
+        XCTAssertEqual(viewModel.piketJenis, "bebas")
+        XCTAssertFalse(viewModel.butuhRadius)
+        XCTAssertTrue(viewModel.butuhLokasi)
+    }
+
+    func testLepasDinasCukupSelfieTanpaLokasi() async {
+        let viewModel = buatViewModel(konteks: konteks())
+        await viewModel.muatKonteks()
+        viewModel.pilihStatus("piket")
+        viewModel.pilihPiket("lepas_dinas")
+
+        XCTAssertEqual(viewModel.status, "lepas_dinas")
+        XCTAssertNil(viewModel.piketJenis)
+        XCTAssertEqual(viewModel.halaman, .selfie)
+        XCTAssertFalse(viewModel.butuhLokasi)
+        XCTAssertTrue(viewModel.wajibSelfie)
+    }
+
+    func testPendidikanHanyaUntukPersonelDitandai() async {
+        let viewModelBiasa = buatViewModel(konteks: konteks())
+        await viewModelBiasa.muatKonteks()
+        XCTAssertFalse(viewModelBiasa.opsiAktif("pendidikan"))
+
+        let viewModelPendidikan = buatViewModel(konteks: konteks(bolehPendidikan: true))
+        await viewModelPendidikan.muatKonteks()
+        XCTAssertTrue(viewModelPendidikan.opsiAktif("pendidikan"))
+        viewModelPendidikan.pilihStatus("pendidikan")
+        XCTAssertEqual(viewModelPendidikan.status, "pendidikan")
+        XCTAssertEqual(viewModelPendidikan.halaman, .selfie)
+        XCTAssertFalse(viewModelPendidikan.butuhLokasi)
+        XCTAssertTrue(viewModelPendidikan.wajibSelfie)
+    }
+
+    func testCheckoutPiketTerkunciMenyimpanJenisPiket() async {
+        let viewModel = buatViewModel(
+            konteks: konteks(
+                aksi: "checkout",
+                statusTerkunci: "piket",
+                piketTerkunci: "dua_belas_jam"
+            )
+        )
+        await viewModel.muatKonteks()
+        await viewModel.mulai()
+
+        XCTAssertEqual(viewModel.halaman, .lokasi)
+        XCTAssertTrue(viewModel.checkout)
+        XCTAssertEqual(viewModel.status, "piket")
+        XCTAssertEqual(viewModel.piketJenis, "dua_belas_jam")
+        XCTAssertTrue(viewModel.butuhRadius)
+    }
+
+    func testCheckoutDiLuarKantorDariCheckoutDinasKantor() async {
+        let viewModel = buatViewModel(
+            konteks: konteks(
+                aksi: "checkout",
+                statusTerkunci: "dinas_kantor",
+                bisaCheckoutLuar: true
+            )
+        )
+        await viewModel.muatKonteks()
+        await viewModel.mulai()
+
+        XCTAssertEqual(viewModel.halaman, .scan)
+        XCTAssertTrue(viewModel.bisaCheckoutLuar)
+
+        viewModel.checkoutDiLuarKantor()
+        XCTAssertTrue(viewModel.checkout)
+        XCTAssertEqual(viewModel.jenis, "pulang")
+        XCTAssertEqual(viewModel.status, "dinas_kantor")
+        XCTAssertTrue(viewModel.checkoutLuar)
+        XCTAssertEqual(viewModel.halaman, .lokasi)
+        XCTAssertFalse(viewModel.butuhRadius)
+        XCTAssertFalse(viewModel.perluScan)
+        XCTAssertTrue(viewModel.butuhLokasi)
+    }
+
     // MARK: - Helper
 
     private func buatViewModel(konteks: KonteksAbsensi) -> AbsensiViewModel {
@@ -153,11 +254,15 @@ final class AbsensiViewModelTests: XCTestCase {
     private func konteks(
         aksi: String = "checkin",
         statusTerkunci: String? = nil,
+        piketTerkunci: String? = nil,
+        bolehPendidikan: Bool = false,
+        bisaCheckoutLuar: Bool = false,
         jam: String = "10:00",
         strongTerbuka: Bool = false,
         strongPagi: Bool = false
     ) -> KonteksAbsensi {
         let status = statusTerkunci.map { "\"\($0)\"" } ?? "null"
+        let piket = piketTerkunci.map { "\"\($0)\"" } ?? "null"
         let json = """
         {
           "tanggal": "2026-12-13",
@@ -165,6 +270,10 @@ final class AbsensiViewModelTests: XCTestCase {
           "aksi": "\(aksi)",
           "jenis": "masuk",
           "status_terkunci": \(status),
+          "piket_jenis_terkunci": \(piket),
+          "boleh_pendidikan": \(bolehPendidikan),
+          "bisa_checkout_luar": \(bisaCheckoutLuar),
+          "bisa_alih_dinas_luar": \(bisaCheckoutLuar),
           "catatan": null,
           "buka_kantor": "07:00",
           "tutup_kantor": "15:30",

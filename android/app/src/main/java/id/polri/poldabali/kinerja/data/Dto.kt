@@ -86,6 +86,7 @@ data class Absensi(
     val tanggal: String,
     val jenis: String,
     val statusKehadiran: String,
+    val piketJenis: String? = null,
     val jam: String,
     val jarakM: Double? = null,
     val dalamRadius: Boolean = true,
@@ -103,6 +104,7 @@ data class AbsensiRequest(
     val clientUuid: String,
     val jenis: String,
     val statusKehadiran: String,
+    val piketJenis: String? = null,
     val capturedAt: String,
     val latitude: Double? = null,
     val longitude: Double? = null,
@@ -112,7 +114,11 @@ data class AbsensiRequest(
     val deviceId: String? = null,
     val fotoBase64: String? = null,
     val kodeTitik: String? = null,
-    val kodeApel: String? = null
+    val kodeApel: String? = null,
+    val checkoutLuar: Boolean? = null,
+    val livenessPassed: Boolean? = null,
+    val livenessChallenge: String? = null,
+    val livenessSkor: Double? = null
 )
 
 @Serializable
@@ -138,6 +144,10 @@ data class KonteksAbsensi(
     val aksi: String,
     val jenis: String? = null,
     val statusTerkunci: String? = null,
+    val piketJenisTerkunci: String? = null,
+    val bolehPendidikan: Boolean = false,
+    val bisaCheckoutLuar: Boolean = false,
+    val bisaAlihDinasLuar: Boolean = false,
     val catatan: String? = null,
     val bukaKantor: String = "07:00",
     val tutupKantor: String = "15:00",
@@ -228,6 +238,7 @@ data class AbsensiAntrean(
     val clientUuid: String,
     val jenis: String,
     val statusKehadiran: String,
+    val piketJenis: String? = null,
     val capturedAt: String,
     val latitude: Double? = null,
     val longitude: Double? = null,
@@ -236,6 +247,10 @@ data class AbsensiAntrean(
     val fotoBase64: String? = null,
     val kodeTitik: String? = null,
     val kodeApel: String? = null,
+    val checkoutLuar: Boolean? = null,
+    val livenessPassed: Boolean? = null,
+    val livenessChallenge: String? = null,
+    val livenessSkor: Double? = null,
     val dibuatPada: Long = System.currentTimeMillis()
 )
 

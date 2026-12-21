@@ -52,24 +52,27 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import id.polri.poldabali.kinerja.ui.theme.Warna
-import id.polri.poldabali.kinerja.util.DetektorWajah
+import id.polri.poldabali.kinerja.util.DetektorLiveness
 import id.polri.poldabali.kinerja.util.Foto
+import id.polri.poldabali.kinerja.util.HasilLiveness
+import id.polri.poldabali.kinerja.util.PelacakLiveness
 import java.io.File
 import java.util.concurrent.Executors
 
 private const val TAG_KAMERA = "KameraSelfie"
 
 /**
- * Kamera depan untuk selfie absensi.
+ * Kamera depan untuk selfie absensi dengan active liveness.
  *
- * Tombol foto baru aktif setelah MediaPipe mendeteksi wajah pada frame pratinjau.
- * Hasil foto disimpan ke berkas sementara lalu diproses oleh `Selfie.proses`
- * (potong wajah + kompres) sebelum dikirim.
+ * Tombol foto baru aktif setelah MediaPipe Face Landmarker mendeteksi wajah
+ * dan tantangan liveness selesai (kedip mata, tengok ke samping, lalu ke arah
+ * sebaliknya). Hasil foto disimpan ke berkas sementara lalu diproses oleh
+ * `Selfie.proses` (potong wajah + kompres) sebelum dikirim.
  */
 @Composable
 fun KameraSelfieScreen(
     onBatal: () -> Unit,
-    onHasil: (File) -> Unit
+    onHasil: (File, HasilLiveness) -> Unit
 ) {
     val konteks = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -80,6 +83,9 @@ fun KameraSelfieScreen(
 
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
     var wajahTerlihat by remember { mutableStateOf(false) }
+    var langkahLiveness by remember { mutableStateOf(0) }
+    var livenessLulus by remember { mutableStateOf(false) }
+    val pelacak = remember { PelacakLiveness() }
     var siapKamera by remember { mutableStateOf(false) }
     var memotret by remember { mutableStateOf(false) }
     var galat by remember { mutableStateOf<String?>(null) }
@@ -111,24 +117,28 @@ fun KameraSelfieScreen(
                             val bitmap = proxy.toBitmap()
                             val tegak = putar(bitmap, proxy.imageInfo.rotationDegrees)
                             try {
-                                val wajah = DetektorWajah.wajahTerbesar(konteks, tegak)
-                                val cukupBesar = wajah != null &&
-                                        wajah.skor >= 0.7f &&
-                                        (wajah.jumlahKeypoint >= 4 || wajah.skor >= 0.85f) &&
-                                        wajah.kotak.width() >= tegak.width * 0.15f &&
-                                        wajah.kotak.height() >= tegak.height * 0.15f &&
-                                        wajah.kotak.centerX() in
-                                        (tegak.width * 0.15f)..(tegak.width * 0.85f) &&
-                                        wajah.kotak.centerY() in
-                                        (tegak.height * 0.15f)..(tegak.height * 0.85f)
+                                val sampel = DetektorLiveness.analisis(konteks, tegak)
+                                val cukupBesar = sampel.adaWajah && sampel.cukup
                                 positifBerturut = if (cukupBesar) positifBerturut + 1 else 0
-                                wajahTerlihat = positifBerturut >= 3
+                                wajahTerlihat = positifBerturut >= 2
+                                if (!pelacak.selesai) {
+                                    pelacak.proses(
+                                        sampel.mataTertutup,
+                                        sampel.mataTerbuka,
+                                        sampel.arahTengok
+                                    )
+                                    val langkahBaru = pelacak.langkah
+                                    if (langkahBaru != langkahLiveness) {
+                                        langkahLiveness = langkahBaru
+                                        if (langkahBaru >= 3) livenessLulus = true
+                                    }
+                                }
                             } finally {
                                 if (tegak !== bitmap) tegak.recycle()
                                 bitmap.recycle()
                             }
                         } catch (galat: Throwable) {
-                            Log.w(TAG_KAMERA, "Analisis wajah gagal", galat)
+                            Log.w(TAG_KAMERA, "Analisis liveness gagal", galat)
                         } finally {
                             proxy.close()
                         }
@@ -167,7 +177,7 @@ fun KameraSelfieScreen(
 
     fun ambilFoto() {
         val capture = imageCapture ?: return
-        if (!wajahTerlihat || memotret) return
+        if (!wajahTerlihat || !livenessLulus || memotret) return
         memotret = true
         galat = null
         val berkas = Foto.berkasSementara(File(konteks.cacheDir, "selfie"))
@@ -181,7 +191,7 @@ fun KameraSelfieScreen(
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(output: ImageCapture.OutputFileResults) {
                     memotret = false
-                    onHasil(berkas)
+                    onHasil(berkas, HasilLiveness.LULUS_KEDIP_TENGOK)
                 }
 
                 override fun onError(exception: ImageCaptureException) {
@@ -192,7 +202,7 @@ fun KameraSelfieScreen(
         )
     }
 
-    val bisaFoto = siapKamera && wajahTerlihat && !memotret && galat == null
+    val bisaFoto = siapKamera && wajahTerlihat && livenessLulus && !memotret && galat == null
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(
@@ -208,7 +218,11 @@ fun KameraSelfieScreen(
                 .aspectRatio(0.78f)
         ) {
             drawOval(
-                color = if (wajahTerlihat) Color(0xFF7EE2B8) else Color.White.copy(alpha = 0.75f),
+                color = when {
+                    livenessLulus -> Color(0xFF7EE2B8)
+                    wajahTerlihat -> Color(0xFFFDE68A)
+                    else -> Color.White.copy(alpha = 0.75f)
+                },
                 style = Stroke(width = 3.dp.toPx())
             )
         }
@@ -261,8 +275,14 @@ fun KameraSelfieScreen(
                         galat != null -> galat!!
                         !siapKamera -> "Menyiapkan kamera depan…"
                         memotret -> "Mengambil foto…"
-                        wajahTerlihat -> "Wajah terdeteksi — tekan tombol untuk foto"
-                        else -> "Arahkan wajah ke kamera depan"
+                        !wajahTerlihat -> "Arahkan wajah ke kamera depan"
+                        !livenessLulus -> when (langkahLiveness) {
+                            0 -> "Langkah 1/3: Kedipkan mata"
+                            1 -> "Langkah 2/3: Tengok kepala ke samping"
+                            else -> "Langkah 3/3: Tengok ke arah sebaliknya"
+                        }
+
+                        else -> "Liveness terverifikasi — tekan tombol untuk foto"
                     },
                     color = if (galat != null) Color(0xFFFFB4AB) else Color.White,
                     style = MaterialTheme.typography.bodyMedium,
@@ -304,7 +324,7 @@ fun KameraSelfieScreen(
             } else {
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    "Foto hanya dipakai untuk absensi. Wajah diperiksa di perangkat.",
+                    "Tantangan liveness: kedip mata lalu tengok kepala ke samping. Foto hanya dipakai untuk absensi dan diproses di perangkat.",
                     color = Color.White.copy(alpha = 0.8f),
                     style = MaterialTheme.typography.bodySmall,
                     textAlign = TextAlign.Center

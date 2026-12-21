@@ -16,6 +16,7 @@ use crate::auth::extractor::AuthUser;
 use crate::domain::enums::{AbsensiJenis, AppRole, JenisAkun, StatusKehadiran, TitikDinasJenis};
 use crate::error::{AppError, AppResult};
 use crate::repo::absensi::{self, NewAbsensi};
+use crate::repo::pengaturan;
 use crate::repo::personel;
 use crate::repo::ph::{
     self, AbsensiPhRow, JadwalPhRow, JadwalPhSayaRow, NewAbsensiPh, PenempatanBaru, StrongPointRow,
@@ -1618,7 +1619,9 @@ pub async fn create_absensi_ph(
                     "Anda sudah check-in pada sesi strong point ini".into(),
                 ));
             }
-            let batas_awal = geser_menit(jadwal.jam_mulai, -30);
+            let aturan = pengaturan::ambil(&state.pool).await?;
+            let batas_awal =
+                geser_menit(jadwal.jam_mulai, -i64::from(aturan.menit_buka_strong_point));
             if jam < batas_awal {
                 return Err(AppError::Unprocessable(format!(
                     "Sesi belum dimulai. Check-in dibuka pukul {}.",
@@ -1791,6 +1794,7 @@ pub async fn create_absensi_ph(
             tanggal: jadwal.tanggal,
             jenis: req.jenis,
             status_kehadiran: StatusKehadiran::Ph,
+            piket_jenis: None,
             captured_at: acuan,
             jam,
             latitude: Some(lat),
@@ -1798,11 +1802,15 @@ pub async fn create_absensi_ph(
             akurasi_m: req.akurasi_m,
             jarak_m: hasil.jarak_m,
             dalam_radius: hasil.dalam_radius,
+            tugas_luar: false,
             is_mock_suspect: is_mock,
             is_offline: req.is_offline.unwrap_or(false),
             foto_path: foto_path.as_deref(),
             device_id: None,
             perlu_verifikasi,
+            liveness_passed: None,
+            liveness_challenge: None,
+            liveness_skor: None,
         },
     )
     .await?;

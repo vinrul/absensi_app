@@ -879,6 +879,7 @@ try {
 				akurasi_m: 5,
 				is_offline: false,
 				is_mock_suspect: false,
+				foto_base64: FOTO_PNG,
 				kode_titik: "000000000000",
 				device_id: "uji-qr-salah"
 			}
@@ -901,6 +902,7 @@ try {
 			akurasi_m: 5,
 			is_offline: false,
 			is_mock_suspect: false,
+			foto_base64: FOTO_PNG,
 			kode_titik: titikPersonel.kode,
 			device_id: "uji-fake-clock"
 		}
@@ -938,6 +940,7 @@ try {
 			latitude: titikPersonel.latitude,
 			longitude: titikPersonel.longitude,
 			akurasi_m: 5,
+			foto_base64: FOTO_PNG,
 			kode_titik: titikPersonel.kode
 		}
 	});
@@ -972,6 +975,7 @@ try {
 			akurasi_m: 5,
 			is_offline: false,
 			is_mock_suspect: false,
+			foto_base64: FOTO_PNG,
 			device_id: "uji-status-ph"
 		}
 	});
@@ -995,6 +999,7 @@ try {
 			akurasi_m: 5,
 			is_offline: false,
 			is_mock_suspect: false,
+			foto_base64: FOTO_PNG,
 			device_id: "uji-tanpa-checkout"
 		}
 	});
@@ -1032,7 +1037,8 @@ try {
 			captured_at: new Date().toISOString(),
 			latitude: titikPersonel.latitude,
 			longitude: titikPersonel.longitude,
-			akurasi_m: 5
+			akurasi_m: 5,
+			foto_base64: FOTO_PNG
 		}
 	});
 	cek(
@@ -1056,7 +1062,8 @@ try {
 			captured_at: new Date().toISOString(),
 			latitude: titikPersonel.latitude,
 			longitude: titikPersonel.longitude,
-			akurasi_m: 5
+			akurasi_m: 5,
+			foto_base64: FOTO_PNG
 		}
 	});
 	cek(
@@ -1078,7 +1085,8 @@ try {
 			captured_at: new Date().toISOString(),
 			latitude: titikPersonel.latitude,
 			longitude: titikPersonel.longitude,
-			akurasi_m: 5
+			akurasi_m: 5,
+			foto_base64: FOTO_PNG
 		}
 	});
 	cek(
@@ -1140,7 +1148,8 @@ try {
 			latitude: titikPersonel.latitude,
 			longitude: titikPersonel.longitude,
 			akurasi_m: 5,
-			is_mock_suspect: true
+			is_mock_suspect: true,
+			foto_base64: FOTO_PNG
 		}
 	});
 	cek(
@@ -1149,6 +1158,578 @@ try {
 			absenMock.data.data.is_mock_suspect === true &&
 			absenMock.data.data.perlu_verifikasi === true,
 		JSON.stringify(absenMock.data?.data)
+	);
+	await fetch(`${BASE}/dev/waktu/reset`, { method: "POST" });
+
+	// ------------------------------------- pengaturan jam buka absensi & strong point
+	const geserJam = (jam, menit) => {
+		const [h, m] = jam.split(":").map(Number);
+		const total = (((h * 60 + m - menit) % 1440) + 1440) % 1440;
+		return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+	};
+	const jamBukaReset = await panggil(adminToken, "/pengaturan/jam-buka", {
+		method: "PUT",
+		body: { menit_buka_absensi: 30, menit_buka_strong_point: 30 }
+	});
+	const jamBukaAwal = await panggil(adminToken, "/pengaturan/jam-buka");
+	cek(
+		"pengaturan jam buka tersedia (default 30 menit)",
+		jamBukaReset.status === 200 &&
+			jamBukaAwal.status === 200 &&
+			jamBukaAwal.data.menit_buka_absensi === 30 &&
+			jamBukaAwal.data.menit_buka_strong_point === 30,
+		JSON.stringify(jamBukaAwal.data)
+	);
+	const jamBukaPolres = await panggil(adminPolres.access_token, "/pengaturan/jam-buka");
+	const jamBukaUbahPolres = await panggil(adminPolres.access_token, "/pengaturan/jam-buka", {
+		method: "PUT",
+		body: { menit_buka_absensi: 60, menit_buka_strong_point: 15 }
+	});
+	const jamBukaUbahSatker = await panggil(adminSatker.access_token, "/pengaturan/jam-buka", {
+		method: "PUT",
+		body: { menit_buka_absensi: 10, menit_buka_strong_point: 10 }
+	});
+	cek(
+		"hanya superuser yang dapat melihat/mengubah jam buka",
+		jamBukaPolres.status === 403 &&
+			jamBukaUbahPolres.status === 403 &&
+			jamBukaUbahSatker.status === 403,
+		JSON.stringify({
+			lihat: jamBukaPolres.status,
+			ubahPolres: jamBukaUbahPolres.status,
+			ubahSatker: jamBukaUbahSatker.status
+		})
+	);
+	const jamBukaTidakValid = await panggil(adminToken, "/pengaturan/jam-buka", {
+		method: "PUT",
+		body: { menit_buka_absensi: 999, menit_buka_strong_point: -1 }
+	});
+	cek(
+		"nilai jam buka di luar 0–240 ditolak",
+		jamBukaTidakValid.status === 422,
+		`status ${jamBukaTidakValid.status}`
+	);
+	const satkerPersonel = semuaSatker.data.find((s) => s.id === personel.user.satker_id);
+	const konteksAwal = await panggil(personel.access_token, "/absensi/konteks");
+	const jamBukaUbah = await panggil(adminToken, "/pengaturan/jam-buka", {
+		method: "PUT",
+		body: { menit_buka_absensi: 60, menit_buka_strong_point: 15 }
+	});
+	const konteksSetelah = await panggil(personel.access_token, "/absensi/konteks");
+	cek(
+		"jam buka absensi tersimpan dan memengaruhi konteks absensi",
+		Boolean(satkerPersonel) &&
+			jamBukaUbah.status === 200 &&
+			jamBukaUbah.data.menit_buka_absensi === 60 &&
+			jamBukaUbah.data.menit_buka_strong_point === 15 &&
+			konteksAwal.status === 200 &&
+			konteksAwal.data.buka_kantor === geserJam(satkerPersonel.jam_masuk, 30) &&
+			konteksSetelah.status === 200 &&
+			konteksSetelah.data.buka_kantor === geserJam(satkerPersonel.jam_masuk, 60),
+		JSON.stringify({
+			jam_masuk: satkerPersonel?.jam_masuk,
+			awal: konteksAwal.data?.buka_kantor,
+			sesudah: konteksSetelah.data?.buka_kantor,
+			simpan: jamBukaUbah.data
+		})
+	);
+	const jamBukaKembali = await panggil(adminToken, "/pengaturan/jam-buka", {
+		method: "PUT",
+		body: { menit_buka_absensi: 30, menit_buka_strong_point: 30 }
+	});
+	cek(
+		"jam buka dapat dikembalikan ke default",
+		jamBukaKembali.status === 200 &&
+			jamBukaKembali.data.menit_buka_absensi === 30 &&
+			jamBukaKembali.data.menit_buka_strong_point === 30,
+		JSON.stringify(jamBukaKembali.data)
+	);
+
+	// ----------------- status pendidikan, piket 8/12/24 jam, bebas, lepas dinas
+	const nrpStatus = `86${suffix}`;
+	const personelStatus = await panggil(adminToken, "/personel", {
+		method: "POST",
+		body: {
+			nrp: nrpStatus,
+			nama: "Personel Uji Status",
+			pangkat: "BRIPKA",
+			jabatan: "Anggota",
+			satker_id: detailPersonel.data.satker_id,
+			password: "Polri#2026",
+			roles: [{ role: "personel" }]
+		}
+	});
+	cek(
+		"admin membuat personel uji status absensi",
+		personelStatus.status === 200,
+		JSON.stringify(personelStatus.data)
+	);
+	const idStatus = personelStatus.data.id;
+	const loginStatus = await login(nrpStatus, "Polri#2026", "android");
+	const tokenStatus = loginStatus.access_token;
+
+	const aturWaktu = async (tanggal, jam) => {
+		await fetch(`${BASE}/dev/waktu`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ tanggal, jam })
+		});
+	};
+	const kirimStatus = (body) =>
+		panggil(tokenStatus, "/absensi", {
+			method: "POST",
+			body: {
+				client_uuid: crypto.randomUUID(),
+				jenis: "masuk",
+				captured_at: new Date().toISOString(),
+				akurasi_m: 5,
+				device_id: "uji-status-baru",
+				...body
+			}
+		});
+	const selMatriksStatus = async (dari, sampai) => {
+		const res = await panggil(
+			adminToken,
+			`/absensi/matriks?dari=${dari}&sampai=${sampai}&personel_id=${idStatus}`
+		);
+		return {
+			status: res.status,
+			hari: res.data?.data?.find((p) => p.personel_id === idStatus)?.hari ?? {}
+		};
+	};
+
+	// Pendidikan: ditolak sebelum admin menandai, lalu cukup check-in + selfie.
+	await aturWaktu("2026-10-05", "08:00");
+	const pendidikanDitolak = await kirimStatus({
+		status_kehadiran: "pendidikan",
+		foto_base64: FOTO_PNG
+	});
+	cek(
+		"status pendidikan ditolak sebelum personel ditandai admin",
+		pendidikanDitolak.status === 422 &&
+			String(pendidikanDitolak.data?.error?.message ?? "").includes("Pendidikan"),
+		JSON.stringify(pendidikanDitolak.data)
+	);
+	const tandaiPendidikan = await panggil(adminToken, `/personel/${idStatus}`, {
+		method: "PATCH",
+		body: { sedang_pendidikan: true }
+	});
+	const konteksPendidikan = await panggil(tokenStatus, "/absensi/konteks");
+	cek(
+		"admin menandai personel sedang pendidikan",
+		tandaiPendidikan.status === 200 &&
+			tandaiPendidikan.data?.sedang_pendidikan === true &&
+			konteksPendidikan.status === 200 &&
+			konteksPendidikan.data?.boleh_pendidikan === true,
+		JSON.stringify({
+			patch: tandaiPendidikan.data?.sedang_pendidikan,
+			konteks: konteksPendidikan.data?.boleh_pendidikan
+		})
+	);
+	const absenPendidikan = await kirimStatus({
+		status_kehadiran: "pendidikan",
+		foto_base64: FOTO_PNG
+	});
+	cek(
+		"absen pendidikan cukup check-in tanpa lokasi",
+		absenPendidikan.status === 200 &&
+			absenPendidikan.data?.aksi === "checkin" &&
+			absenPendidikan.data?.data?.status_kehadiran === "pendidikan" &&
+			absenPendidikan.data?.data?.latitude === null,
+		JSON.stringify(absenPendidikan.data)
+	);
+	const konteksSetelahPendidikan = await panggil(tokenStatus, "/absensi/konteks");
+	cek(
+		"pendidikan sekali sehari lalu konteks selesai",
+		konteksSetelahPendidikan.status === 200 &&
+			konteksSetelahPendidikan.data?.aksi === "selesai",
+		JSON.stringify(konteksSetelahPendidikan.data)
+	);
+
+	// Piket 8 jam lintas hari: check-in 22:00, check-out 06:10 (8 jam 10 menit).
+	await aturWaktu("2026-10-20", "22:00");
+	const piket8Luar = await kirimStatus({
+		status_kehadiran: "piket",
+		piket_jenis: "delapan_jam",
+		latitude: titikPersonel.latitude + 0.1,
+		longitude: titikPersonel.longitude,
+		foto_base64: FOTO_PNG
+	});
+	cek("piket 8 jam tetap wajib radius", piket8Luar.status === 422, `status ${piket8Luar.status}`);
+	const piket8Masuk = await kirimStatus({
+		status_kehadiran: "piket",
+		piket_jenis: "delapan_jam",
+		latitude: titikPersonel.latitude,
+		longitude: titikPersonel.longitude,
+		foto_base64: FOTO_PNG
+	});
+	cek(
+		"check-in piket 8 jam tercatat dengan jenis durasi",
+		piket8Masuk.status === 200 &&
+			piket8Masuk.data?.aksi === "checkin" &&
+			piket8Masuk.data?.data?.piket_jenis === "delapan_jam",
+		JSON.stringify(piket8Masuk.data)
+	);
+	await aturWaktu("2026-10-21", "06:10");
+	const konteksPiket8 = await panggil(tokenStatus, "/absensi/konteks");
+	cek(
+		"konteks menawarkan check-out piket 8 jam beserta jenis terkunci",
+		konteksPiket8.status === 200 &&
+			konteksPiket8.data?.aksi === "checkout" &&
+			konteksPiket8.data?.status_terkunci === "piket" &&
+			konteksPiket8.data?.piket_jenis_terkunci === "delapan_jam",
+		JSON.stringify(konteksPiket8.data)
+	);
+	const piket8Pulang = await kirimStatus({
+		jenis: "pulang",
+		status_kehadiran: "piket",
+		piket_jenis: "delapan_jam",
+		latitude: titikPersonel.latitude,
+		longitude: titikPersonel.longitude,
+		foto_base64: FOTO_PNG
+	});
+	cek(
+		"check-out piket 8 jam lintas hari memakai tanggal check-in",
+		piket8Pulang.status === 200 &&
+			piket8Pulang.data?.aksi === "checkout" &&
+			piket8Pulang.data?.data?.jenis === "pulang" &&
+			piket8Pulang.data?.data?.tanggal === "2026-10-20" &&
+			piket8Pulang.data?.data?.piket_jenis === "delapan_jam",
+		JSON.stringify(piket8Pulang.data?.data)
+	);
+	const matriksPiket8 = await selMatriksStatus("2026-10-20", "2026-10-21");
+	cek(
+		"matriks piket 8 jam lengkap dan hari check-out ditandai lepas dinas",
+		matriksPiket8.status === 200 &&
+			matriksPiket8.hari["2026-10-20"]?.masuk_jam === "22:00" &&
+			matriksPiket8.hari["2026-10-20"]?.pulang_jam === "06:10" &&
+			matriksPiket8.hari["2026-10-20"]?.piket_jenis === "delapan_jam" &&
+			matriksPiket8.hari["2026-10-20"]?.menit_pulang_cepat === 0 &&
+			matriksPiket8.hari["2026-10-21"]?.lepas_dinas === true &&
+			matriksPiket8.hari["2026-10-21"]?.tidak_absen === false,
+		JSON.stringify(matriksPiket8.hari)
+	);
+	await aturWaktu("2026-10-21", "07:45");
+	const dinasSetelahPiket = await kirimStatus({
+		status_kehadiran: "dinas_kantor",
+		latitude: titikPersonel.latitude,
+		longitude: titikPersonel.longitude,
+		kode_titik: titikPersonel.kode,
+		foto_base64: FOTO_PNG
+	});
+	cek(
+		"setelah check-out piket lintas hari tetap dapat check-in status lain",
+		dinasSetelahPiket.status === 200 &&
+			dinasSetelahPiket.data?.aksi === "checkin" &&
+			dinasSetelahPiket.data?.data?.status_kehadiran === "dinas_kantor",
+		JSON.stringify(dinasSetelahPiket.data)
+	);
+
+	// Piket 8 jam tanpa check-out sampai lewat 9 jam: scan berikutnya menjadi check-in.
+	await aturWaktu("2026-10-23", "22:00");
+	const piket8Lupa = await kirimStatus({
+		status_kehadiran: "piket",
+		piket_jenis: "delapan_jam",
+		latitude: titikPersonel.latitude,
+		longitude: titikPersonel.longitude,
+		foto_base64: FOTO_PNG
+	});
+	cek(
+		"check-in piket 8 jam untuk uji lupa check-out tercatat",
+		piket8Lupa.status === 200 && piket8Lupa.data?.aksi === "checkin",
+		JSON.stringify(piket8Lupa.data)
+	);
+	await aturWaktu("2026-10-24", "07:10");
+	const konteksLewatBatas = await panggil(tokenStatus, "/absensi/konteks");
+	cek(
+		"piket 8 jam lewat 9 jam kembali menawarkan check-in",
+		konteksLewatBatas.status === 200 &&
+			konteksLewatBatas.data?.aksi === "checkin" &&
+			konteksLewatBatas.data?.status_terkunci === null &&
+			konteksLewatBatas.data?.piket_jenis_terkunci === null,
+		JSON.stringify(konteksLewatBatas.data)
+	);
+	const matriksLupa = await selMatriksStatus("2026-10-23", "2026-10-23");
+	cek(
+		"piket 8 jam tanpa check-out lewat batas ditandai TC",
+		matriksLupa.status === 200 && matriksLupa.hari["2026-10-23"]?.tc === true,
+		JSON.stringify(matriksLupa.hari["2026-10-23"])
+	);
+
+	// Lepas dinas eksplisit: cukup check-in + selfie, sekali per hari, dihitung hadir.
+	const absenLepasDinas = await kirimStatus({
+		status_kehadiran: "lepas_dinas",
+		foto_base64: FOTO_PNG
+	});
+	cek(
+		"absen lepas dinas cukup check-in dan selfie tanpa lokasi",
+		absenLepasDinas.status === 200 &&
+			absenLepasDinas.data?.aksi === "checkin" &&
+			absenLepasDinas.data?.data?.status_kehadiran === "lepas_dinas" &&
+			absenLepasDinas.data?.data?.latitude === null,
+		JSON.stringify(absenLepasDinas.data)
+	);
+	const lepasDinasGanda = await kirimStatus({
+		status_kehadiran: "lepas_dinas",
+		foto_base64: FOTO_PNG
+	});
+	cek(
+		"lepas dinas hanya sekali per hari",
+		lepasDinasGanda.status === 409,
+		`status ${lepasDinasGanda.status}`
+	);
+	const matriksLd = await selMatriksStatus("2026-10-24", "2026-10-24");
+	cek(
+		"matriks menampilkan lepas dinas dan bukan tidak absen",
+		matriksLd.status === 200 &&
+			matriksLd.hari["2026-10-24"]?.status === "lepas_dinas" &&
+			matriksLd.hari["2026-10-24"]?.lepas_dinas === true &&
+			matriksLd.hari["2026-10-24"]?.tidak_absen === false,
+		JSON.stringify(matriksLd.hari["2026-10-24"])
+	);
+
+	// Piket bebas: check-in saja, tanpa radius; malamnya boleh piket 8 jam.
+	await aturWaktu("2026-10-25", "08:00");
+	const piketBebas = await kirimStatus({
+		status_kehadiran: "piket",
+		piket_jenis: "bebas",
+		latitude: titikPersonel.latitude + 0.1,
+		longitude: titikPersonel.longitude,
+		foto_base64: FOTO_PNG
+	});
+	cek(
+		"piket bebas tidak wajib radius dan cukup check-in",
+		piketBebas.status === 200 &&
+			piketBebas.data?.aksi === "checkin" &&
+			piketBebas.data?.data?.piket_jenis === "bebas" &&
+			piketBebas.data?.data?.dalam_radius === false,
+		JSON.stringify(piketBebas.data)
+	);
+	const piketBebasGanda = await kirimStatus({
+		status_kehadiran: "piket",
+		piket_jenis: "bebas",
+		latitude: titikPersonel.latitude,
+		longitude: titikPersonel.longitude,
+		foto_base64: FOTO_PNG
+	});
+	cek(
+		"piket bebas ganda di hari yang sama ditolak",
+		piketBebasGanda.status === 409,
+		`status ${piketBebasGanda.status}`
+	);
+	const konteksSetelahBebas = await panggil(tokenStatus, "/absensi/konteks");
+	cek(
+		"piket bebas tidak membuka check-out",
+		konteksSetelahBebas.status === 200 &&
+			konteksSetelahBebas.data?.aksi === "checkin",
+		JSON.stringify(konteksSetelahBebas.data)
+	);
+	await aturWaktu("2026-10-25", "22:00");
+	const piket8Malam = await kirimStatus({
+		status_kehadiran: "piket",
+		piket_jenis: "delapan_jam",
+		latitude: titikPersonel.latitude,
+		longitude: titikPersonel.longitude,
+		foto_base64: FOTO_PNG
+	});
+	cek(
+		"piket bebas pagi lalu piket 8 jam malam menjadi check-in baru",
+		piket8Malam.status === 200 &&
+			piket8Malam.data?.aksi === "checkin" &&
+			piket8Malam.data?.data?.piket_jenis === "delapan_jam",
+		JSON.stringify(piket8Malam.data)
+	);
+
+	// Piket 12 jam: check-out 13 jam setelah check-in masih diterima.
+	await aturWaktu("2026-10-27", "08:00");
+	const piket12Masuk = await kirimStatus({
+		status_kehadiran: "piket",
+		piket_jenis: "dua_belas_jam",
+		latitude: titikPersonel.latitude,
+		longitude: titikPersonel.longitude,
+		foto_base64: FOTO_PNG
+	});
+	await aturWaktu("2026-10-27", "21:00");
+	const piket12Pulang = await kirimStatus({
+		jenis: "pulang",
+		status_kehadiran: "piket",
+		piket_jenis: "dua_belas_jam",
+		latitude: titikPersonel.latitude,
+		longitude: titikPersonel.longitude,
+		foto_base64: FOTO_PNG
+	});
+	cek(
+		"piket 12 jam dapat check-out pada batas 13 jam",
+		piket12Masuk.status === 200 &&
+			piket12Masuk.data?.data?.piket_jenis === "dua_belas_jam" &&
+			piket12Pulang.status === 200 &&
+			piket12Pulang.data?.aksi === "checkout" &&
+			piket12Pulang.data?.data?.piket_jenis === "dua_belas_jam",
+		JSON.stringify({ masuk: piket12Masuk.status, pulang: piket12Pulang.status })
+	);
+
+	// Piket 24 jam: lewat 25 jam, scan berikutnya kembali check-in.
+	await aturWaktu("2026-10-29", "08:00");
+	const piket24Masuk = await kirimStatus({
+		status_kehadiran: "piket",
+		piket_jenis: "dua_puluh_empat_jam",
+		latitude: titikPersonel.latitude,
+		longitude: titikPersonel.longitude,
+		foto_base64: FOTO_PNG
+	});
+	await aturWaktu("2026-10-30", "09:10");
+	const konteksPiket24Lewat = await panggil(tokenStatus, "/absensi/konteks");
+	cek(
+		"piket 24 jam lewat 25 jam kembali menjadi check-in",
+		piket24Masuk.status === 200 &&
+			konteksPiket24Lewat.status === 200 &&
+			konteksPiket24Lewat.data?.aksi === "checkin",
+		JSON.stringify(konteksPiket24Lewat.data)
+	);
+
+	// Check-out Dinas Kantor di luar kantor (tugas luar): satu siklus DK, tanpa sesi DL baru.
+	const hariAlih = "2026-09-10";
+	await aturWaktu(hariAlih, "07:45");
+	const dkAlih = await kirimStatus({
+		status_kehadiran: "dinas_kantor",
+		latitude: titikPersonel.latitude,
+		longitude: titikPersonel.longitude,
+		kode_titik: titikPersonel.kode,
+		foto_base64: FOTO_PNG
+	});
+	const konteksAlih = await panggil(tokenStatus, "/absensi/konteks");
+	cek(
+		"konteks DK checkout menawarkan check-out di luar kantor",
+		dkAlih.status === 200 &&
+			dkAlih.data?.aksi === "checkin" &&
+			konteksAlih.data?.bisa_checkout_luar === true &&
+			konteksAlih.data?.bisa_alih_dinas_luar === true,
+		JSON.stringify(konteksAlih.data)
+	);
+	await aturWaktu(hariAlih, "16:00");
+	const pulangAlih = await kirimStatus({
+		jenis: "pulang",
+		status_kehadiran: "dinas_kantor",
+		checkout_luar: true,
+		latitude: titikPersonel.latitude + 0.1,
+		longitude: titikPersonel.longitude,
+		foto_base64: FOTO_PNG
+	});
+	const konteksSetelahAlih = await panggil(tokenStatus, "/absensi/konteks");
+	const hariAlihSiang = await panggil(tokenStatus, "/absensi/hari-ini");
+	cek(
+		"check-out DK di luar kantor diterima tanpa radius dan tanpa QR",
+		pulangAlih.status === 200 &&
+			pulangAlih.data?.aksi === "checkout" &&
+			pulangAlih.data?.data?.status_kehadiran === "dinas_kantor" &&
+			pulangAlih.data?.data?.tugas_luar === true &&
+			pulangAlih.data?.data?.dalam_radius === false &&
+			konteksSetelahAlih.data?.aksi === "selesai",
+		JSON.stringify(pulangAlih.data)
+	);
+	cek(
+		"hari-ini setelah check-out luar berisi satu siklus Dinas Kantor lengkap",
+		hariAlihSiang.status === 200 &&
+			hariAlihSiang.data?.masuk?.status_kehadiran === "dinas_kantor" &&
+			hariAlihSiang.data?.masuk?.jam === "07:45" &&
+			hariAlihSiang.data?.pulang?.status_kehadiran === "dinas_kantor" &&
+			hariAlihSiang.data?.pulang?.jam === "16:00" &&
+			hariAlihSiang.data?.pulang?.tugas_luar === true,
+		JSON.stringify(hariAlihSiang.data)
+	);
+	const matriksAlih = await selMatriksStatus(hariAlih, hariAlih);
+	cek(
+		"matriks DK tugas luar menampilkan jam pulang tanpa alih_dari",
+		matriksAlih.hari[hariAlih]?.status === "dinas_kantor" &&
+			matriksAlih.hari[hariAlih]?.alih_dari === null &&
+			matriksAlih.hari[hariAlih]?.tugas_luar === true &&
+			matriksAlih.hari[hariAlih]?.masuk_jam === "07:45" &&
+			matriksAlih.hari[hariAlih]?.pulang_jam === "16:00" &&
+			matriksAlih.hari[hariAlih]?.luar_radius === true &&
+			matriksAlih.hari[hariAlih]?.tc === false &&
+			matriksAlih.hari[hariAlih]?.menit_pulang_cepat === 0,
+		JSON.stringify(matriksAlih.hari[hariAlih])
+	);
+
+	// Checkout luar ditolak bila tidak ada check-in Dinas Kantor terbuka.
+	await aturWaktu("2026-09-09", "08:00");
+	const checkoutLuarTanpaDk = await kirimStatus({
+		jenis: "pulang",
+		status_kehadiran: "dinas_kantor",
+		checkout_luar: true,
+		latitude: titikPersonel.latitude + 0.1,
+		longitude: titikPersonel.longitude,
+		foto_base64: FOTO_PNG
+	});
+	cek(
+		"check-out luar tanpa check-in Dinas Kantor ditolak",
+		checkoutLuarTanpaDk.status === 422,
+		`status ${checkoutLuarTanpaDk.status}`
+	);
+
+	// Metadata active liveness: lulus, fallback tanpa liveness, dan validasi skor.
+	await aturWaktu("2026-09-11", "08:00");
+	const absenLiveness = await kirimStatus({
+		status_kehadiran: "lepas_dinas",
+		foto_base64: FOTO_PNG,
+		liveness_passed: true,
+		liveness_challenge: "kedip_tengok",
+		liveness_skor: 1
+	});
+	cek(
+		"absen dengan liveness lulus tersimpan tanpa perlu verifikasi",
+		absenLiveness.status === 200 &&
+			absenLiveness.data?.data?.liveness_passed === true &&
+			absenLiveness.data?.data?.liveness_challenge === "kedip_tengok" &&
+			absenLiveness.data?.data?.liveness_skor === 1 &&
+			absenLiveness.data?.data?.perlu_verifikasi === false,
+		JSON.stringify(absenLiveness.data?.data)
+	);
+	await aturWaktu("2026-09-12", "08:00");
+	const absenLivenessGagal = await kirimStatus({
+		status_kehadiran: "lepas_dinas",
+		foto_base64: FOTO_PNG,
+		liveness_passed: false,
+		liveness_challenge: "unggah_file",
+		liveness_skor: 0
+	});
+	cek(
+		"absen fallback tanpa liveness ditandai perlu verifikasi",
+		absenLivenessGagal.status === 200 &&
+			absenLivenessGagal.data?.data?.liveness_passed === false &&
+			absenLivenessGagal.data?.data?.perlu_verifikasi === true,
+		JSON.stringify(absenLivenessGagal.data?.data)
+	);
+	const matriksLiveness = await selMatriksStatus("2026-09-11", "2026-09-12");
+	cek(
+		"matriks memuat status liveness harian",
+		matriksLiveness.hari["2026-09-11"]?.liveness_passed === true &&
+			matriksLiveness.hari["2026-09-12"]?.liveness_passed === false,
+		JSON.stringify(matriksLiveness.hari)
+	);
+	await aturWaktu("2026-09-13", "08:00");
+	const absenSkorSalah = await kirimStatus({
+		status_kehadiran: "lepas_dinas",
+		foto_base64: FOTO_PNG,
+		liveness_passed: true,
+		liveness_challenge: "kedip_tengok",
+		liveness_skor: 1.5
+	});
+	cek(
+		"skor liveness di luar 0..1 ditolak",
+		absenSkorSalah.status === 422,
+		`status ${absenSkorSalah.status}`
+	);
+	const absenTanpaLiveness = await kirimStatus({
+		status_kehadiran: "lepas_dinas",
+		foto_base64: FOTO_PNG
+	});
+	cek(
+		"klien lama tanpa metadata liveness tetap diterima",
+		absenTanpaLiveness.status === 200 &&
+			absenTanpaLiveness.data?.data?.liveness_passed === null &&
+			absenTanpaLiveness.data?.data?.perlu_verifikasi === false,
+		JSON.stringify(absenTanpaLiveness.data?.data)
 	);
 	await fetch(`${BASE}/dev/waktu/reset`, { method: "POST" });
 } catch (error) {

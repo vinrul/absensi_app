@@ -269,12 +269,21 @@ fun tanggalIndo(iso: String): String = runCatching {
     LocalDate.parse(iso).format(FORMAT_TANGGAL)
 }.getOrDefault(iso)
 
-fun labelStatusKehadiran(status: String): String = when (status) {
+fun labelStatusKehadiran(status: String, piketJenis: String? = null): String = when (status) {
     "dinas_kantor" -> "Dinas Kantor"
     "dinas_luar" -> "Dinas Luar"
     "ph" -> "PH (Perintah Hadir)"
-    "piket" -> "Piket/Shift"
+    "piket" -> when (piketJenis) {
+        "delapan_jam" -> "Piket 8 Jam"
+        "dua_belas_jam" -> "Piket 12 Jam"
+        "dua_puluh_empat_jam" -> "Piket 24 Jam"
+        "bebas" -> "Piket Bebas"
+        else -> "Piket/Shift"
+    }
+
     "operasi" -> "Operasi/Pam"
+    "pendidikan" -> "Pendidikan"
+    "lepas_dinas" -> "Lepas Dinas"
     "libur_nasional" -> "Libur Nasional"
     "cuti" -> "Cuti"
     "izin" -> "Izin"

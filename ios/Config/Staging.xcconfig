@@ -1,0 +1,6 @@
+// Konfigurasi testing/staging: memakai server staging dan nama aplikasi berbeda.
+// Dipakai oleh build configuration Staging dan scheme SiapBaliStaging.
+#include "Shared.xcconfig"
+
+API_HOST = absensi-staging.vinrul.my.id
+APP_DISPLAY_NAME = SIAP Bali Staging

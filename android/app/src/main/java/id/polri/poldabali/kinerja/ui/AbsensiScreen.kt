@@ -71,6 +71,7 @@ import id.polri.poldabali.kinerja.data.TitikDinas
 import id.polri.poldabali.kinerja.data.TitikPenempatan
 import id.polri.poldabali.kinerja.lokasi.Lokasi
 import id.polri.poldabali.kinerja.ui.theme.Warna
+import id.polri.poldabali.kinerja.util.HasilLiveness
 import id.polri.poldabali.kinerja.util.HasilSelfie
 import id.polri.poldabali.kinerja.util.Selfie
 import kotlinx.coroutines.launch
@@ -86,6 +87,7 @@ private const val HALAMAN_LOKASI = 2
 private const val HALAMAN_SCAN = 3
 private const val HALAMAN_FOTO = 4
 private const val HALAMAN_RIWAYAT = 5
+private const val HALAMAN_PIKET = 6
 
 private const val PREFIX_QR_TITIK = "SIAPBALI:TITIK:"
 private const val PREFIX_QR_APEL = "SIAPBALI:APEL:"
@@ -117,11 +119,26 @@ private val STATUS_KEHADIRAN = listOf(
     OpsiStatus("dinas_kantor", "Dinas Kantor", Icons.Filled.Home, "Wajib di dalam radius kantor"),
     OpsiStatus("dinas_luar", "Dinas Luar", Icons.Filled.Place, "Wajib check-in dan check-out"),
     OpsiStatus("ph", "PH / Strong Point", Icons.Filled.Person, "Sesuai jadwal strong point"),
-    OpsiStatus("piket", "Piket / Shift", Icons.Filled.Lock, "Wajib check-in dan check-out"),
+    OpsiStatus("piket", "Piket / Shift", Icons.Filled.Lock, "8/12/24 jam, bebas, atau lepas dinas"),
     OpsiStatus("operasi", "Operasi / Pam", Icons.Filled.Warning, "Boleh di luar radius kantor"),
+    OpsiStatus("pendidikan", "Pendidikan", Icons.Filled.Person, "Khusus personel pendidikan"),
     OpsiStatus("cuti", "Cuti", Icons.Filled.DateRange, "Cukup satu catatan per hari"),
     OpsiStatus("izin", "Izin", Icons.AutoMirrored.Filled.List, "Cukup satu catatan per hari"),
     OpsiStatus("sakit", "Sakit", Icons.Filled.Favorite, "Cukup satu catatan per hari")
+)
+
+private data class OpsiPiket(
+    val nilai: String,
+    val label: String,
+    val keterangan: String
+)
+
+private val OPSI_PIKET = listOf(
+    OpsiPiket("delapan_jam", "Piket 8 Jam", "Check-out maksimal 9 jam"),
+    OpsiPiket("dua_belas_jam", "Piket 12 Jam", "Check-out maksimal 13 jam"),
+    OpsiPiket("dua_puluh_empat_jam", "Piket 24 Jam", "Check-out maksimal 25 jam"),
+    OpsiPiket("bebas", "Piket Bebas", "Cukup check-in, tanpa radius"),
+    OpsiPiket("lepas_dinas", "Lepas Dinas", "Cukup check-in dan selfie")
 )
 
 private data class SesiStrongRiwayat(
@@ -151,9 +168,11 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
 
     var halaman by rememberSaveable { mutableIntStateOf(HALAMAN_BERANDA) }
     var status by rememberSaveable { mutableStateOf<String?>(null) }
+    var piketJenis by rememberSaveable { mutableStateOf<String?>(null) }
     var jenis by rememberSaveable { mutableStateOf("masuk") }
     var jadwalId by rememberSaveable { mutableStateOf<String?>(null) }
     var checkout by rememberSaveable { mutableStateOf(false) }
+    var checkoutLuar by rememberSaveable { mutableStateOf(false) }
     var offline by rememberSaveable { mutableStateOf(false) }
 
     var lat by remember { mutableStateOf<Double?>(null) }
@@ -166,6 +185,7 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
 
     var kameraSelfieTerbuka by remember { mutableStateOf(false) }
     var fotoBase64 by remember { mutableStateOf<String?>(null) }
+    var liveness by remember { mutableStateOf<HasilLiveness?>(null) }
     var memprosesFoto by remember { mutableStateOf(false) }
     var galatFoto by remember { mutableStateOf<String?>(null) }
     var ukuranFotoKb by remember { mutableStateOf<Int?>(null) }
@@ -232,8 +252,11 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
         titikApelQr != null -> dalamRadiusApel
         else -> dalamRadiusKantor
     }
-    val butuhRadius = status == "dinas_kantor" || status == "piket" || status == "ph"
-    val butuhLokasi = status == null || status !in listOf("cuti", "izin", "sakit")
+    val butuhRadius = (status == "dinas_kantor" && !checkoutLuar) ||
+            status == "ph" ||
+            (status == "piket" && piketJenis != "bebas")
+    val butuhLokasi = status == null ||
+            status !in listOf("cuti", "izin", "sakit", "pendidikan", "lepas_dinas")
     val wajibSelfie = status != null && status !in listOf("cuti", "izin", "sakit")
     val jarakTampil = when {
         status == "ph" -> jarakStrong
@@ -265,7 +288,12 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
     } else {
         null
     }
-    val perluScan = status == "dinas_kantor"
+    val perluScan = status == "dinas_kantor" && !checkoutLuar
+    val bisaCheckoutLuar = checkout &&
+            status == "dinas_kantor" &&
+            !checkoutLuar &&
+            (vm.konteksAbsensi?.bisaCheckoutLuar == true ||
+                    vm.konteksAbsensi?.bisaAlihDinasLuar == true)
     val qrValid = when {
         kodeQr == null -> false
         jenisQr == "apel" -> titikApelQr != null || apelKodeOffline
@@ -408,7 +436,7 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
         }
     }
 
-    fun prosesSelfie(berkas: File) {
+    fun prosesSelfie(berkas: File, hasilLiveness: HasilLiveness) {
         memprosesFoto = true
         galatFoto = null
         skop.launch {
@@ -416,11 +444,13 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
                 is HasilSelfie.Berhasil -> {
                     fotoBase64 = hasil.base64
                     ukuranFotoKb = hasil.ukuranKb
+                    liveness = hasilLiveness
                 }
 
                 is HasilSelfie.Gagal -> {
                     fotoBase64 = null
                     ukuranFotoKb = null
+                    liveness = null
                     galatFoto = hasil.pesan
                     vm.pesanGalat(hasil.pesan)
                 }
@@ -440,10 +470,13 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
         vm.muatKonteksAbsensi()
         vm.muatAbsensiHariIni()
         status = null
+        piketJenis = null
         jenis = "masuk"
         jadwalId = null
         checkout = false
+        checkoutLuar = false
         fotoBase64 = null
+        liveness = null
         kameraSelfieTerbuka = false
         memprosesFoto = false
         galatFoto = null
@@ -467,6 +500,7 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
         vm.bersihkanPesan()
         kodeQr = null
         galatQr = null
+        checkoutLuar = false
         vm.muatKonteksAbsensi()
         val k = vm.konteksAbsensi
         if (k == null) {
@@ -481,6 +515,7 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
             checkout = true
             jenis = "pulang"
             status = k.statusTerkunci
+            piketJenis = k.piketJenisTerkunci
             jadwalId = null
             kodeQr = null
             galatQr = null
@@ -520,6 +555,7 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
         }
 
         status = null
+        piketJenis = null
         jenis = "masuk"
         jadwalId = null
         checkout = false
@@ -528,15 +564,23 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
 
     fun pilihStatus(nilai: String) {
         if (!opsiAktif(nilai, vm.konteksAbsensi)) return
-        status = nilai
-        checkout = false
-        jenis = "masuk"
         kodeQr = null
         galatQr = null
         jenisQr = null
         titikApelQrState = null
         apelKodeOffline = false
         mencariApel = false
+        checkout = false
+        jenis = "masuk"
+        piketJenis = null
+        checkoutLuar = false
+        if (nilai == "piket") {
+            status = "piket"
+            jadwalId = null
+            halaman = HALAMAN_PIKET
+            return
+        }
+        status = nilai
         jadwalId = if (nilai == "ph") {
             vm.konteksAbsensi?.jadwalStrong?.firstOrNull { it.bisaMasuk }?.jadwalPhId
         } else {
@@ -546,8 +590,62 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
             vm.pesanGalat("Tidak ada sesi strong point yang bisa check-in sekarang.")
             return
         }
-        halaman = if (nilai == "dinas_kantor") HALAMAN_SCAN else HALAMAN_LOKASI
+        halaman = when {
+            nilai == "dinas_kantor" -> HALAMAN_SCAN
+            nilai in listOf("cuti", "izin", "sakit", "pendidikan", "lepas_dinas") -> HALAMAN_FOTO
+            else -> HALAMAN_LOKASI
+        }
         if (halaman == HALAMAN_LOKASI && lat == null) mintaAtauAmbilLokasi()
+    }
+
+    fun pilihPiket(nilai: String) {
+        kodeQr = null
+        galatQr = null
+        jenisQr = null
+        titikApelQrState = null
+        apelKodeOffline = false
+        mencariApel = false
+        checkout = false
+        jenis = "masuk"
+        jadwalId = null
+        checkoutLuar = false
+        if (nilai == "lepas_dinas") {
+            status = "lepas_dinas"
+            piketJenis = null
+            halaman = HALAMAN_FOTO
+            return
+        }
+        status = "piket"
+        piketJenis = nilai
+        halaman = HALAMAN_LOKASI
+        if (lat == null) mintaAtauAmbilLokasi()
+    }
+
+    /** Check-out Dinas Kantor di luar kantor (tugas luar), tetap satu siklus DK. */
+    fun checkoutDiLuarKantor() {
+        if (!bisaCheckoutLuar) return
+        vm.bersihkanPesan()
+        kodeQr = null
+        galatQr = null
+        jenisQr = null
+        titikApelQrState = null
+        apelKodeOffline = false
+        mencariApel = false
+        checkout = true
+        jenis = "pulang"
+        status = "dinas_kantor"
+        piketJenis = null
+        jadwalId = null
+        checkoutLuar = true
+        lat = null
+        lng = null
+        akurasi = null
+        fotoBase64 = null
+        liveness = null
+        ukuranFotoKb = null
+        galatFoto = null
+        halaman = HALAMAN_LOKASI
+        mintaAtauAmbilLokasi()
     }
 
     LaunchedEffect(Unit) {
@@ -790,6 +888,7 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
                     halaman = when {
                         perluScan -> HALAMAN_SCAN
                         checkout || vm.konteksAbsensi?.aksi == "checkout" -> HALAMAN_BERANDA
+                        status == "piket" -> HALAMAN_PIKET
                         else -> HALAMAN_STATUS
                     }
                 }
@@ -863,6 +962,7 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
                                 Spacer(Modifier.width(8.dp))
                                 Text(
                                     when {
+                                        checkoutLuar -> "Lokasi Tugas Luar Tercatat"
                                         !butuhRadius -> "Lokasi Tercatat"
                                         dalamRadius -> "Lokasi Terverifikasi"
                                         vm.absensiHariIniOffline -> "Lokasi Belum Terverifikasi"
@@ -876,6 +976,9 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
                             Spacer(Modifier.height(4.dp))
                             Text(
                                 when {
+                                    checkoutLuar ->
+                                        "Check-out di luar kantor (tugas luar): lokasi dicatat tanpa kewajiban di dalam radius kantor."
+
                                     !butuhRadius ->
                                         "Status ini tidak mewajibkan absensi di dalam radius kantor."
 
@@ -895,9 +998,9 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
                             BarisInfo(
                                 "Status",
                                 if (checkout) {
-                                    "Check-out ${labelStatusKehadiran(status ?: "-")}"
+                                    "Check-out ${labelStatusKehadiran(status ?: "-", piketJenis)}"
                                 } else {
-                                    "Check-in ${labelStatusKehadiran(status ?: "-")}"
+                                    "Check-in ${labelStatusKehadiran(status ?: "-", piketJenis)}"
                                 }
                             )
                             if (status == "ph" && sesiTerpilih != null) {
@@ -964,6 +1067,23 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
                         (!butuhRadius || dalamRadius || vm.absensiHariIniOffline) &&
                         (!perluScan || qrValid) &&
                         !(status == "ph" && jadwalId == null)
+                if (bisaCheckoutLuar) {
+                    Kartu {
+                        JudulBagian(
+                            "Check-out di Luar Kantor?",
+                            "Tugas luar tanpa scan QR dan tanpa radius"
+                        )
+                        Text(
+                            "Jika Anda sudah meninggalkan kantor untuk tugas luar dan tidak dapat kembali ke kantor, check-out dapat dilakukan di luar radius tanpa scan QR. Status tetap Dinas Kantor.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Warna.TeksLembut,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        TombolKedua(teks = "Check-out di Luar Kantor") { checkoutDiLuarKantor() }
+                    }
+                }
+
                 TombolUtama(
                     teks = "Lanjut ke Selfie",
                     aktif = bolehLanjut,
@@ -1035,6 +1155,23 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
                     }
                 }
 
+                if (bisaCheckoutLuar) {
+                    Kartu {
+                        JudulBagian(
+                            "Check-out di Luar Kantor?",
+                            "Tugas luar tanpa scan QR dan tanpa radius"
+                        )
+                        Text(
+                            "Jika Anda sudah meninggalkan kantor untuk tugas luar dan tidak dapat kembali ke kantor, check-out dapat dilakukan di luar radius tanpa scan QR. Status tetap Dinas Kantor.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Warna.TeksLembut,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        TombolKedua(teks = "Check-out di Luar Kantor") { checkoutDiLuarKantor() }
+                    }
+                }
+
                 TombolUtama(
                     teks = "Lanjut ke Lokasi",
                     aktif = kodeQr != null && !mencariApel,
@@ -1048,7 +1185,7 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
             HALAMAN_FOTO -> {
                 BarisKembali("Selfie & Kirim") {
                     vm.bersihkanPesan()
-                    halaman = HALAMAN_LOKASI
+                    halaman = if (butuhLokasi) HALAMAN_LOKASI else HALAMAN_STATUS
                 }
 
                 Kartu {
@@ -1058,7 +1195,18 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
                     )
                     Spacer(Modifier.height(8.dp))
                     BarisInfo("Aksi", if (checkout) "Check-out" else "Check-in")
-                    BarisInfo("Status", labelStatusKehadiran(status ?: "-"))
+                    if (checkoutLuar) {
+                        BarisInfo("Mode", "Check-out di luar kantor (tugas luar)")
+                    }
+                    BarisInfo("Status", labelStatusKehadiran(status ?: "-", piketJenis))
+                    BarisInfo(
+                        "Liveness",
+                        when {
+                            liveness?.lulus == true -> "Terverifikasi (kedip + tengok)"
+                            liveness != null -> "Gagal"
+                            else -> "-"
+                        }
+                    )
                     if (status == "ph" && sesiTerpilih != null) {
                         BarisInfo("Sesi", labelSesi(sesiTerpilih))
                         BarisInfo("Titik", titikStrongTerdekat?.nama ?: sesiTerpilih.strongPointNama)
@@ -1120,7 +1268,7 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
                     Spacer(Modifier.height(8.dp))
                     KotakPesan(
                         if (wajibSelfie) {
-                            "Selfie wajib untuk Dinas Kantor, Dinas Luar, Piket, Operasi, dan PH. " +
+                            "Selfie wajib untuk Dinas Kantor, Dinas Luar, Piket, Operasi, PH, Pendidikan, dan Lepas Dinas. " +
                                     "Kamera depan terbuka otomatis; tombol foto aktif setelah wajah terdeteksi."
                         } else {
                             "Selfie opsional. Kamera depan terbuka otomatis; tombol foto aktif setelah wajah terdeteksi."
@@ -1198,6 +1346,7 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
                             vm.kirimAbsensi(
                                 jenis = finalJenis,
                                 statusKehadiran = finalStatus,
+                                piketJenis = if (finalStatus == "piket") piketJenis else null,
                                 latitude = lat,
                                 longitude = lng,
                                 akurasi = akurasi,
@@ -1205,14 +1354,65 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
                                 fotoBase64 = fotoBase64,
                                 kodeTitik = if (jenisQr == "apel") null else kodeQr,
                                 kodeApel = if (jenisQr == "apel") kodeQr else null,
-                                offline = offline
+                                checkoutLuar = checkoutLuar,
+                                offline = offline,
+                                liveness = liveness
                             ) { info ->
-                                vm.pesanSukses(info)
+                                val pesanAkhir = if (checkoutLuar) {
+                                    if (offline) {
+                                        "Check-out di luar kantor disimpan di perangkat dan akan dikirim otomatis."
+                                    } else {
+                                        "Check-out di luar kantor tercatat. Terima kasih telah melaksanakan tugas hari ini."
+                                    }
+                                } else {
+                                    info
+                                }
+                                vm.pesanSukses(pesanAkhir)
                                 resetKeBeranda()
                             }
                         }
                     }
                 )
+            }
+
+            HALAMAN_PIKET -> {
+                BarisKembali("Pilih Jenis Piket") {
+                    vm.bersihkanPesan()
+                    halaman = HALAMAN_STATUS
+                }
+
+                Kartu {
+                    JudulBagian(
+                        "Jenis Piket",
+                        "Pilih durasi piket, piket bebas, atau lepas dinas"
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OPSI_PIKET.forEach { opsi ->
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color.White,
+                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 8.dp)
+                                .clickable { pilihPiket(opsi.nilai) }
+                        ) {
+                            Column(Modifier.padding(12.dp)) {
+                                Text(
+                                    opsi.label,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = Warna.Teks,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    opsi.keterangan,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Warna.TeksLembut
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             else -> {
@@ -1429,9 +1629,9 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
         ) {
             KameraSelfieScreen(
                 onBatal = { kameraSelfieTerbuka = false },
-                onHasil = { berkas ->
+                onHasil = { berkas, hasilLiveness ->
                     kameraSelfieTerbuka = false
-                    prosesSelfie(berkas)
+                    prosesSelfie(berkas, hasilLiveness)
                 }
             )
         }
@@ -1465,13 +1665,15 @@ private fun riwayatHarian(
         // Cermin absensi strong point tidak diulang sebagai absensi kantor.
         val utama = catatan.filter { !adaStrong || it.statusKehadiran != "ph" }
         val status = utama
-            .groupBy { it.statusKehadiran }
-            .map { (kode, daftar) ->
+            .groupBy { it.statusKehadiran to it.piketJenis }
+            .map { (kunci, daftar) ->
+                val kode = kunci.first
+                val piket = kunci.second
                 StatusRiwayat(
                     label = if (daftar.any { it.viaApel }) {
                         "Dinas Kantor (Apel)"
                     } else {
-                        labelStatusKehadiran(kode)
+                        labelStatusKehadiran(kode, piket)
                     },
                     masuk = daftar.filter { it.jenis == "masuk" }.map { it.jam }.distinct().sorted(),
                     pulang = daftar.filter { it.jenis == "pulang" }.map { it.jam }.distinct().sorted()
@@ -1509,7 +1711,13 @@ private fun ringkasanKonteks(konteks: KonteksAbsensi?, memuat: Boolean): String 
     memuat && konteks == null -> "Memeriksa status absensi…"
     konteks == null -> "Konteks absensi tidak tersedia"
     konteks.aksi == "selesai" -> "Absensi hari ini sudah lengkap"
-    konteks.aksi == "checkout" -> "Siap check-out ${labelStatusKehadiran(konteks.statusTerkunci ?: "-")}"
+    konteks.aksi == "checkout" -> "Siap check-out ${
+        labelStatusKehadiran(
+            konteks.statusTerkunci ?: "-",
+            konteks.piketJenisTerkunci
+        )
+    }"
+
     konteks.strongTerbuka && konteks.jadwalStrong.any { it.bisaMasuk } ->
         "Sesi strong point berikutnya siap check-in"
 
@@ -1520,17 +1728,24 @@ private fun ringkasanKonteks(konteks: KonteksAbsensi?, memuat: Boolean): String 
 }
 
 private fun opsiAktif(nilai: String, konteks: KonteksAbsensi?): Boolean {
-    if (konteks == null) return nilai != "ph"
+    if (konteks == null) return nilai != "ph" && nilai != "pendidikan"
     if (konteks.aksi == "selesai") return false
     return when (nilai) {
         "dinas_kantor" -> !konteks.adaJadwalStrongPagi && dalamJamKantor(konteks)
         "ph" -> konteks.jadwalStrong.any { it.bisaMasuk }
+        "pendidikan" -> konteks.bolehPendidikan
         else -> true
     }
 }
 
 private fun alasanTidakAktif(nilai: String, konteks: KonteksAbsensi?): String? {
-    if (konteks == null) return if (nilai == "ph") "Butuh koneksi ke server" else null
+    if (konteks == null) {
+        return when (nilai) {
+            "ph" -> "Butuh koneksi ke server"
+            "pendidikan" -> "Butuh koneksi ke server"
+            else -> null
+        }
+    }
     if (konteks.aksi == "selesai") return "Absensi hari ini sudah lengkap"
     return when (nilai) {
         "dinas_kantor" -> when {
@@ -1540,6 +1755,7 @@ private fun alasanTidakAktif(nilai: String, konteks: KonteksAbsensi?): String? {
         }
 
         "ph" -> if (konteks.jadwalStrong.any { it.bisaMasuk }) null else "Belum ada sesi yang dibuka"
+        "pendidikan" -> if (konteks.bolehPendidikan) null else "Hanya untuk personel yang ditandai admin sedang pendidikan"
         else -> null
     }
 }

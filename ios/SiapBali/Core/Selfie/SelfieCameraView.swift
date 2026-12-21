@@ -8,13 +8,17 @@ import UIKit
 @Observable
 final class SelfieCameraModel {
     var wajahTerdeteksi = false
+    var langkahLiveness = 0
+    var livenessLulus = false
     var galat: String?
     var memproses = false
     weak var controller: SelfieCameraController?
-    var onHasil: ((HasilSelfie) -> Void)?
+    var onHasil: ((HasilSelfie, HasilLiveness) -> Void)?
 
-    func aturWajah(_ ada: Bool) {
+    func aturLiveness(ada: Bool, langkah: Int, lulus: Bool) {
         wajahTerdeteksi = ada
+        langkahLiveness = langkah
+        livenessLulus = lulus
     }
 
     func ambilFoto() {
@@ -29,7 +33,10 @@ final class SelfieCameraModel {
                 let hasil = try SelfieProcessor.proses(gambar)
                 await MainActor.run {
                     self.memproses = false
-                    self.onHasil?(hasil)
+                    let liveness: HasilLiveness = self.livenessLulus
+                        ? .lulusKedipTengok
+                        : .belum
+                    self.onHasil?(hasil, liveness)
                 }
             } catch {
                 await MainActor.run {
@@ -53,6 +60,7 @@ final class SelfieCameraController: UIViewController,
     private var photoOutput: AVCapturePhotoOutput?
     private var videoOutput: AVCaptureVideoDataOutput?
     private var cekTerakhir: CFTimeInterval = 0
+    private let pelacak = PelacakLiveness()
 
     init(model: SelfieCameraModel) {
         self.model = model
@@ -153,6 +161,10 @@ final class SelfieCameraController: UIViewController,
     }
 
     func ambilFoto() {
+        guard model.livenessLulus else {
+            model.galat = "Selesaikan tantangan liveness terlebih dahulu (kedip lalu tengok)."
+            return
+        }
         guard model.wajahTerdeteksi else {
             model.galat = "Wajah belum terdeteksi. Posisikan wajah di dalam layar."
             return
@@ -172,14 +184,20 @@ final class SelfieCameraController: UIViewController,
         from connection: AVCaptureConnection
     ) {
         let sekarang = CACurrentMediaTime()
-        guard sekarang - cekTerakhir >= 0.3 else { return }
+        guard sekarang - cekTerakhir >= 0.2 else { return }
         cekTerakhir = sekarang
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else {
             return
         }
-        let ada = FaceDetector.adaWajah(pada: pixelBuffer)
+        let sampel = FaceDetector.analisisLiveness(pada: pixelBuffer)
+        let ada = sampel.adaWajah && sampel.cukup
+        if ada && !pelacak.selesai {
+            pelacak.proses(sampel)
+        }
+        let langkah = pelacak.langkah
+        let lulus = pelacak.selesai
         Task { @MainActor in
-            model.aturWajah(ada)
+            model.aturLiveness(ada: ada, langkah: langkah, lulus: lulus)
         }
     }
 
@@ -220,7 +238,7 @@ struct SelfiePreview: UIViewControllerRepresentable {
 struct SelfieCameraView: View {
     @State private var model = SelfieCameraModel()
 
-    let onHasil: (HasilSelfie) -> Void
+    let onHasil: (HasilSelfie, HasilLiveness) -> Void
     let onBatal: () -> Void
 
     var body: some View {
@@ -248,13 +266,18 @@ struct SelfieCameraView: View {
 
                 Spacer()
 
-                Text(
-                    model.wajahTerdeteksi
-                        ? "Wajah terdeteksi — tekan tombol untuk foto"
-                        : "Posisikan wajah di dalam layar"
-                )
+                HStack(spacing: 6) {
+                    ForEach(0..<3, id: \.self) { indeks in
+                        Circle()
+                            .fill(indeks < model.langkahLiveness ? Warna.brand : .white.opacity(0.3))
+                            .frame(width: 8, height: 8)
+                    }
+                }
+
+                Text(teksPetunjuk)
                 .font(Tipografi.kecil)
                 .foregroundStyle(.white)
+                .multilineTextAlignment(.center)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 9)
                 .background(.black.opacity(0.45))
@@ -268,11 +291,11 @@ struct SelfieCameraView: View {
                             .stroke(.white, lineWidth: 4)
                             .frame(width: 78, height: 78)
                         Circle()
-                            .fill(model.wajahTerdeteksi ? Warna.brand : .gray)
+                            .fill(model.livenessLulus ? Warna.brand : .gray)
                             .frame(width: 62, height: 62)
                     }
                 }
-                .disabled(!model.wajahTerdeteksi || model.memproses)
+                .disabled(!model.livenessLulus || model.memproses)
                 .padding(.bottom, 26)
             }
 
@@ -293,6 +316,23 @@ struct SelfieCameraView: View {
         }
         .onAppear {
             model.onHasil = onHasil
+        }
+    }
+
+    private var teksPetunjuk: String {
+        if model.livenessLulus {
+            return "Liveness terverifikasi — tekan tombol untuk foto"
+        }
+        if !model.wajahTerdeteksi {
+            return "Posisikan wajah di dalam layar"
+        }
+        switch model.langkahLiveness {
+        case 0:
+            return "Langkah 1/3: Kedipkan mata"
+        case 1:
+            return "Langkah 2/3: Tengok kepala ke samping"
+        default:
+            return "Langkah 3/3: Tengok ke arah sebaliknya"
         }
     }
 }

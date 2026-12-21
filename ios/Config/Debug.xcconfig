@@ -1,1 +1,3 @@
-#include "Shared.xcconfig"
+// Build Debug/testing memakai server staging (bukan produksi).
+// Untuk backend lokal, timpa API_SCHEME/API_HOST di bawah baris include ini.
+#include "Staging.xcconfig"

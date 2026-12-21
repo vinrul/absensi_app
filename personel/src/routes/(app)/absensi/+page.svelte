@@ -2,6 +2,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { api, ApiError } from '#lib/api/client';
 	import Icon from '#lib/components/Icon.svelte';
+	import KameraLiveness from '#lib/components/KameraLiveness.svelte';
 	import Peta from '#lib/components/Peta.svelte';
 	import Pesan from '#lib/components/Pesan.svelte';
 	import PemindaiQr from '#lib/components/PemindaiQr.svelte';
@@ -10,6 +11,8 @@
 		meter,
 		warnaStatus
 	} from '#lib/format';
+	import { LABEL_PIKET_JENIS, type PiketJenis } from '#lib/types';
+	import { LIVENESS_FALLBACK_UNGGAH, type LivenessMeta } from '#lib/liveness';
 	import { ambilLokasi, fotoKeBase64, jarakMeter, type Posisi } from '#lib/lokasi';
 	import { bacaAntreanAbsensi, sinkronkanAntrean, tambahAntreanAbsensi } from '#lib/offline';
 	import { susunKodeQr, uraiKodeQr, type JenisKodeQr, type KodeQr } from '#lib/qr';
@@ -32,17 +35,29 @@
 		{ nilai: 'dinas_kantor', label: 'Dinas Kantor', ikon: 'home' },
 		{ nilai: 'dinas_luar', label: 'Dinas Luar', ikon: 'pin' },
 		{ nilai: 'ph', label: 'PH', ikon: 'user', ket: 'Perintah Hadir' },
-		{ nilai: 'piket', label: 'Piket / Shift', ikon: 'lock' },
+		{ nilai: 'piket', label: 'Piket / Shift', ikon: 'lock', ket: '8/12/24 jam, bebas, atau lepas dinas' },
+		{ nilai: 'pendidikan', label: 'Pendidikan', ikon: 'user', ket: 'Khusus personel pendidikan' },
 		{ nilai: 'cuti', label: 'Cuti', ikon: 'calendar' },
 		{ nilai: 'izin', label: 'Izin', ikon: 'file' },
 		{ nilai: 'sakit', label: 'Sakit', ikon: 'shield' },
 		{ nilai: 'tanpa_keterangan', label: 'Tanpa Keterangan', ikon: 'alert' }
 	];
 
-	let tahap = $state<'awal' | 'status' | 'scan' | 'lokasi' | 'foto'>('awal');
+	type PilihanPiket = PiketJenis | 'lepas_dinas';
+	const OPSI_PIKET: { nilai: PilihanPiket; label: string; ket: string }[] = [
+		{ nilai: 'delapan_jam', label: 'Piket 8 Jam', ket: 'Check-out maksimal 9 jam' },
+		{ nilai: 'dua_belas_jam', label: 'Piket 12 Jam', ket: 'Check-out maksimal 13 jam' },
+		{ nilai: 'dua_puluh_empat_jam', label: 'Piket 24 Jam', ket: 'Check-out maksimal 25 jam' },
+		{ nilai: 'bebas', label: 'Piket Bebas', ket: 'Cukup check-in, tanpa radius' },
+		{ nilai: 'lepas_dinas', label: 'Lepas Dinas', ket: 'Cukup check-in dan selfie' }
+	];
+
+	let tahap = $state<'awal' | 'status' | 'piket' | 'scan' | 'lokasi' | 'foto'>('awal');
 	let jenis = $state<JenisAbsen>('masuk');
 	let checkoutTerkunci = $state(false);
 	let statusPilihan = $state<StatusKehadiran | null>(null);
+	let piketJenis = $state<PiketJenis | null>(null);
+	let checkoutLuar = $state(false);
 	let posisi = $state<Posisi | null>(null);
 	let mengambilLokasi = $state(false);
 	let titik = $state<TitikTerdekatResponse | null>(null);
@@ -50,6 +65,8 @@
 	let fotoBase64 = $state<string | null>(null);
 	let pratinjauFoto = $state<string | null>(null);
 	let namaFoto = $state<string | null>(null);
+	let livenessMeta = $state<LivenessMeta | null>(null);
+	let kameraLivenessTerbuka = $state(false);
 	let memproses = $state(false);
 	let memulai = $state(false);
 	let pesan = $state<string | null>(null);
@@ -133,13 +150,15 @@
 			: titikTerdekat
 	);
 	const butuhRadius = $derived(
-		statusPilihan === 'dinas_kantor' || statusPilihan === 'piket'
+		(statusPilihan === 'dinas_kantor' && !checkoutLuar) ||
+			(statusPilihan === 'piket' && piketJenis !== 'bebas')
 	);
 	const butuhLokasi = $derived(
-		statusPilihan === null || !['cuti', 'izin', 'sakit'].includes(statusPilihan)
+		statusPilihan === null ||
+			!['cuti', 'izin', 'sakit', 'pendidikan', 'lepas_dinas'].includes(statusPilihan)
 	);
 	const perluQr = $derived(
-		statusPilihan === 'dinas_kantor' && !offline && !statusServerOffline
+		statusPilihan === 'dinas_kantor' && !checkoutLuar && !offline && !statusServerOffline
 	);
 	const qrTidakCocok = $derived(
 		jenisQr === 'titik' &&
@@ -156,6 +175,17 @@
 	const wajibSelfie = $derived(
 		statusPilihan !== null && !['cuti', 'izin', 'sakit'].includes(statusPilihan)
 	);
+	const bisaCheckoutLuar = $derived(
+		checkoutTerkunci &&
+			statusPilihan === 'dinas_kantor' &&
+			!checkoutLuar &&
+			(konteks?.bisa_checkout_luar === true || konteks?.bisa_alih_dinas_luar === true)
+	);
+	const labelStatus = $derived.by(() => {
+		if (!statusPilihan) return '-';
+		if (statusPilihan === 'piket' && piketJenis) return LABEL_PIKET_JENIS[piketJenis];
+		return LABEL_STATUS_KEHADIRAN[statusPilihan];
+	});
 	const bolehKirim = $derived(
 		statusPilihan !== null &&
 			(posisi !== null || !butuhLokasi) &&
@@ -218,7 +248,9 @@
 		titik = null;
 		galatLokasi = null;
 		statusPilihan = null;
+		piketJenis = null;
 		checkoutTerkunci = false;
+		checkoutLuar = false;
 		try {
 			await muatAwal();
 			offline = statusServerOffline;
@@ -233,6 +265,7 @@
 						jenis = 'pulang';
 						checkoutTerkunci = true;
 						statusPilihan = konteks.status_terkunci;
+						piketJenis = konteks.piket_jenis_terkunci;
 						if (statusPilihan === 'dinas_kantor') {
 							tahap = 'scan';
 						} else {
@@ -247,10 +280,15 @@
 						return;
 					}
 					const statusMasuk = absensiHariIni.masuk.status_kehadiran;
-					if (['dinas_kantor', 'dinas_luar', 'piket', 'operasi'].includes(statusMasuk)) {
+					const bebasTerbuka = statusMasuk === 'piket' && absensiHariIni.masuk.piket_jenis === 'bebas';
+					if (
+						['dinas_kantor', 'dinas_luar', 'piket', 'operasi'].includes(statusMasuk) &&
+						!bebasTerbuka
+					) {
 						jenis = 'pulang';
 						checkoutTerkunci = true;
 						statusPilihan = statusMasuk;
+						piketJenis = absensiHariIni.masuk.piket_jenis ?? null;
 						if (statusMasuk === 'dinas_kantor') {
 							tahap = 'scan';
 						} else {
@@ -265,6 +303,7 @@
 			}
 
 			jenis = 'masuk';
+			piketJenis = null;
 			tahap = 'status';
 		} finally {
 			memulai = false;
@@ -275,11 +314,14 @@
 		galat = null;
 		if (tahap === 'status') {
 			tahap = 'awal';
+		} else if (tahap === 'piket') {
+			tahap = 'status';
 		} else if (tahap === 'scan') {
 			tahap = checkoutTerkunci ? 'awal' : 'status';
 		} else if (tahap === 'lokasi') {
 			if (perluQr) tahap = 'scan';
-			else tahap = checkoutTerkunci ? 'awal' : 'status';
+			else if (checkoutTerkunci) tahap = 'awal';
+			else tahap = statusPilihan === 'piket' ? 'piket' : 'status';
 		} else if (tahap === 'foto') {
 			tahap = 'lokasi';
 		} else {
@@ -388,8 +430,29 @@
 		hapusFoto();
 		bersihkanQr();
 		statusPilihan = null;
+		piketJenis = null;
 		checkoutTerkunci = false;
+		checkoutLuar = false;
 		tahap = 'awal';
+	}
+
+	/** Check-out Dinas Kantor di luar kantor (tugas luar), tetap satu siklus DK. */
+	function checkoutDiLuarKantor() {
+		if (!bisaCheckoutLuar) return;
+		bersihkanQr();
+		hapusFoto();
+		galat = null;
+		pesan = null;
+		galatLokasi = null;
+		checkoutTerkunci = true;
+		jenis = 'pulang';
+		statusPilihan = 'dinas_kantor';
+		piketJenis = null;
+		checkoutLuar = true;
+		posisi = null;
+		titik = null;
+		tahap = 'lokasi';
+		void perbaruiLokasi();
 	}
 
 	function lanjutScan() {
@@ -404,6 +467,7 @@
 
 	function statusAktif(nilai: StatusKehadiran): boolean {
 		if (nilai === 'ph') return false;
+		if (nilai === 'pendidikan') return konteks?.boleh_pendidikan === true;
 		if (!konteks) return true;
 		if (nilai === 'dinas_kantor') {
 			return !konteks.ada_jadwal_strong_pagi && dalamJamKantor(konteks);
@@ -413,6 +477,11 @@
 
 	function alasanStatus(nilai: StatusKehadiran): string | null {
 		if (nilai === 'ph') return 'Gunakan menu Strong Point';
+		if (nilai === 'pendidikan') {
+			return konteks?.boleh_pendidikan
+				? null
+				: 'Hanya untuk personel yang ditandai admin sedang pendidikan';
+		}
 		if (!konteks) return null;
 		if (nilai === 'dinas_kantor') {
 			if (konteks.ada_jadwal_strong_pagi) return 'Hari ini wajib strong point pagi';
@@ -429,11 +498,31 @@
 			return;
 		}
 		bersihkanQr();
-		statusPilihan = nilai;
 		galat = null;
+		if (nilai === 'piket') {
+			piketJenis = null;
+			tahap = 'piket';
+			return;
+		}
+		statusPilihan = nilai;
+		piketJenis = null;
 		if (nilai === 'dinas_kantor' && !offline && !statusServerOffline) {
 			tahap = 'scan';
 			return;
+		}
+		tahap = 'lokasi';
+		void perbaruiLokasi();
+	}
+
+	function pilihPiket(nilai: PilihanPiket) {
+		bersihkanQr();
+		galat = null;
+		if (nilai === 'lepas_dinas') {
+			statusPilihan = 'lepas_dinas';
+			piketJenis = null;
+		} else {
+			statusPilihan = 'piket';
+			piketJenis = nilai;
 		}
 		tahap = 'lokasi';
 		void perbaruiLokasi();
@@ -455,20 +544,39 @@
 			return;
 		}
 		try {
-			if (pratinjauFoto) URL.revokeObjectURL(pratinjauFoto);
+			if (pratinjauFoto?.startsWith('blob:')) URL.revokeObjectURL(pratinjauFoto);
 			pratinjauFoto = URL.createObjectURL(file);
 			namaFoto = file.name;
 			fotoBase64 = await fotoKeBase64(file);
+			livenessMeta = LIVENESS_FALLBACK_UNGGAH;
 		} catch {
 			galat = 'Foto tidak dapat diolah. Coba foto lain.';
 		}
 	}
 
 	function hapusFoto() {
-		if (pratinjauFoto) URL.revokeObjectURL(pratinjauFoto);
+		if (pratinjauFoto?.startsWith('blob:')) URL.revokeObjectURL(pratinjauFoto);
 		pratinjauFoto = null;
 		fotoBase64 = null;
 		namaFoto = null;
+		livenessMeta = null;
+	}
+
+	function terimaSelfieKamera(base64: string, meta: LivenessMeta) {
+		if (pratinjauFoto?.startsWith('blob:')) URL.revokeObjectURL(pratinjauFoto);
+		fotoBase64 = base64;
+		pratinjauFoto = `data:image/jpeg;base64,${base64}`;
+		namaFoto = 'selfie-kamera.jpg';
+		livenessMeta = meta;
+		kameraLivenessTerbuka = false;
+		galat = null;
+	}
+
+	function labelAbsensi(item: Absensi): string {
+		if (item.status_kehadiran === 'piket' && item.piket_jenis) {
+			return LABEL_PIKET_JENIS[item.piket_jenis];
+		}
+		return LABEL_STATUS_KEHADIRAN[item.status_kehadiran];
 	}
 
 	function bangunPermintaan(): AbsensiRequest {
@@ -476,6 +584,7 @@
 			client_uuid: crypto.randomUUID(),
 			jenis,
 			status_kehadiran: statusPilihan ?? 'dinas_luar',
+			piket_jenis: statusPilihan === 'piket' ? piketJenis : null,
 			captured_at: new Date().toISOString(),
 			latitude: posisi?.latitude ?? null,
 			longitude: posisi?.longitude ?? null,
@@ -484,8 +593,12 @@
 			is_offline: offline,
 			device_id: 'web-personel',
 			foto_base64: fotoBase64,
-			kode_titik: statusPilihan === 'dinas_kantor' ? kodeTitik : null,
-			kode_apel: statusPilihan === 'dinas_kantor' ? kodeApel : null
+			liveness_passed: livenessMeta?.passed ?? null,
+			liveness_challenge: livenessMeta?.challenge ?? null,
+			liveness_skor: livenessMeta?.skor ?? null,
+			kode_titik: statusPilihan === 'dinas_kantor' && !checkoutLuar ? kodeTitik : null,
+			kode_apel: statusPilihan === 'dinas_kantor' && !checkoutLuar ? kodeApel : null,
+			checkout_luar: checkoutLuar ? true : null
 		};
 	}
 
@@ -504,7 +617,9 @@
 			tambahAntreanAbsensi(user.id, { ...permintaan, is_offline: true, dibuat_pada: Date.now() });
 			antrean = bacaAntreanAbsensi(user.id);
 			memproses = false;
-			pesan = 'Absensi disimpan di perangkat dan dapat dikirim saat sinyal tersedia.';
+			pesan = checkoutLuar
+				? 'Check-out di luar kantor disimpan di perangkat dan akan dikirim otomatis.'
+				: 'Absensi disimpan di perangkat dan dapat dikirim saat sinyal tersedia.';
 			selesaikanAlur();
 			return;
 		}
@@ -518,9 +633,11 @@
 					akurasi_m: permintaan.akurasi_m
 				}
 			});
-			pesan = `Absen ${jenis} tercatat pukul ${hasil.data.jam}${
-				hasil.geofence.jarak_m !== null ? ` (${meter(hasil.geofence.jarak_m)} dari titik dinas)` : ''
-			}.`;
+			pesan = checkoutLuar
+				? `Check-out di luar kantor (tugas luar) tercatat pukul ${hasil.data.jam}.`
+				: `Absen ${jenis} tercatat pukul ${hasil.data.jam}${
+						hasil.geofence.jarak_m !== null ? ` (${meter(hasil.geofence.jarak_m)} dari titik dinas)` : ''
+					}.`;
 			selesaikanAlur();
 			await muatAwal();
 		} catch (err) {
@@ -563,7 +680,7 @@
 	onMount(muatAwal);
 
 	onDestroy(() => {
-		if (pratinjauFoto) URL.revokeObjectURL(pratinjauFoto);
+		if (pratinjauFoto?.startsWith('blob:')) URL.revokeObjectURL(pratinjauFoto);
 	});
 </script>
 
@@ -625,7 +742,7 @@
 						{#if kolom.item}
 							<p class="text-base font-bold text-ink-900">{kolom.item.jam}</p>
 							<span class="chip {warnaStatus(kolom.item.status_kehadiran)}">
-								{LABEL_STATUS_KEHADIRAN[kolom.item.status_kehadiran]}
+								{labelAbsensi(kolom.item)}
 							</span>
 						{:else}
 							<p class="text-sm font-semibold text-ink-300">Belum</p>
@@ -700,7 +817,7 @@
 				</div>
 				<div class="baris-info">
 					<dt>Status</dt>
-					<dd>{statusPilihan ? LABEL_STATUS_KEHADIRAN[statusPilihan] : '-'}</dd>
+					<dd>{labelStatus}</dd>
 				</div>
 				{#if perluQr}
 					<div class="baris-info">
@@ -761,13 +878,15 @@
 						: statusServerOffline
 							? 'text-amber-900'
 							: 'text-rose-900'}">
-						{!butuhRadius
-							? 'Lokasi Tercatat'
-							: dalamRadius
-								? 'Lokasi Terverifikasi'
-								: statusServerOffline
-									? 'Lokasi Belum Terverifikasi'
-									: 'Di Luar Radius'}
+						{checkoutLuar
+							? 'Lokasi Tugas Luar Tercatat'
+							: !butuhRadius
+								? 'Lokasi Tercatat'
+								: dalamRadius
+									? 'Lokasi Terverifikasi'
+									: statusServerOffline
+										? 'Lokasi Belum Terverifikasi'
+										: 'Di Luar Radius'}
 					</p>
 				</div>
 				<p class="mt-1 text-xs leading-relaxed {!butuhRadius || dalamRadius
@@ -814,6 +933,23 @@
 		>
 			<Icon name="camera" size={17} /> Lanjut ke Selfie
 		</button>
+
+		{#if bisaCheckoutLuar}
+			<div class="kartu space-y-2 border border-sky-200 bg-sky-50/60 p-4">
+				<p class="judul-bagian text-sky-900">Check-out di Luar Kantor?</p>
+				<p class="teks-kecil text-sky-800">
+					Jika Anda sudah meninggalkan kantor untuk tugas luar dan tidak dapat kembali ke kantor,
+					check-out dapat dilakukan di luar radius tanpa scan QR. Status tetap Dinas Kantor.
+				</p>
+				<button
+					type="button"
+					class="btn btn-kedua w-full border-sky-200 bg-white text-sky-900"
+					onclick={checkoutDiLuarKantor}
+				>
+					<Icon name="right" size={16} /> Check-out di Luar Kantor
+				</button>
+			</div>
+		{/if}
 	{:else if tahap === 'scan'}
 		<button type="button" class="btn btn-hantu -ml-2 px-2 py-1" onclick={kembali}>
 			<Icon name="left" size={16} /> Kembali
@@ -937,6 +1073,23 @@
 				</button>
 			{/if}
 		</div>
+
+		{#if bisaCheckoutLuar}
+			<div class="kartu space-y-2 border border-sky-200 bg-sky-50/60 p-4">
+				<p class="judul-bagian text-sky-900">Check-out di Luar Kantor?</p>
+				<p class="teks-kecil text-sky-800">
+					Jika Anda sudah meninggalkan kantor untuk tugas luar dan tidak dapat kembali ke kantor,
+					check-out dapat dilakukan di luar radius tanpa scan QR. Status tetap Dinas Kantor.
+				</p>
+				<button
+					type="button"
+					class="btn btn-kedua w-full border-sky-200 bg-white text-sky-900"
+					onclick={checkoutDiLuarKantor}
+				>
+					<Icon name="right" size={16} /> Check-out di Luar Kantor
+				</button>
+			</div>
+		{/if}
 	{:else if tahap === 'status'}
 		<button type="button" class="btn btn-hantu -ml-2 px-2 py-1" onclick={kembali}>
 			<Icon name="left" size={16} /> Kembali
@@ -1007,6 +1160,38 @@
 				? 'Server tidak terjangkau. Pilih jenis absen dan status; data akan disimpan offline.'
 				: 'Setelah status dipilih: scan QR (Dinas Kantor), validasi lokasi GPS, lalu selfie dan kirim.'}
 		/>
+	{:else if tahap === 'piket'}
+		<button type="button" class="btn btn-hantu -ml-2 px-2 py-1" onclick={kembali}>
+			<Icon name="left" size={16} /> Kembali
+		</button>
+
+		<div>
+			<h1 class="text-xl font-bold tracking-tight text-ink-900">Pilih Jenis Piket</h1>
+			<p class="text-xs text-ink-500">Pilih durasi piket atau lepas dinas.</p>
+		</div>
+
+		<div class="grid gap-2">
+			{#each OPSI_PIKET as opsi (opsi.nilai)}
+				<button
+					type="button"
+					class="flex items-start gap-3 rounded-2xl border border-ink-200 bg-white p-3 text-left hover:border-brand-300"
+					onclick={() => pilihPiket(opsi.nilai)}
+				>
+					<span class="flex size-8 items-center justify-center rounded-lg bg-ink-50 text-ink-600">
+						<Icon name="lock" size={16} />
+					</span>
+					<span>
+						<span class="block text-sm font-bold text-ink-800">{opsi.label}</span>
+						<span class="block text-[11px] text-ink-500">{opsi.ket}</span>
+					</span>
+				</button>
+			{/each}
+		</div>
+
+		<Pesan
+			jenis="info"
+			pesan="Piket Bebas cukup check-in tanpa check-out. Piket 8/12/24 jam wajib check-out sebelum batas waktu (durasi + 1 jam)."
+		/>
 	{:else}
 		<button type="button" class="btn btn-hantu -ml-2 px-2 py-1" onclick={kembali}>
 			<Icon name="left" size={16} /> Kembali
@@ -1028,7 +1213,7 @@
 				</div>
 				<div class="baris-info">
 					<dt>Status</dt>
-					<dd>{statusPilihan ? LABEL_STATUS_KEHADIRAN[statusPilihan] : '-'}</dd>
+					<dd>{labelStatus}</dd>
 				</div>
 				{#if titikAktif}
 					<div class="baris-info">
@@ -1059,7 +1244,7 @@
 					<p class="judul-bagian">Selfie Wajib</p>
 					<p class="teks-kecil">
 						{wajibSelfie
-							? 'Selfie wajib untuk status presensi. Pastikan wajah terlihat jelas.'
+							? 'Selfie wajib untuk status presensi. Kamera memeriksa liveness: kedip mata lalu tengok kepala ke samping.'
 							: 'Selfie opsional untuk status ini. Maksimal 5 MB.'}
 					</p>
 				</div>
@@ -1075,10 +1260,40 @@
 				<p class="mt-1 truncate text-[10px] text-ink-400">{namaFoto}</p>
 			{/if}
 
+			{#if livenessMeta}
+				<p
+					class="mt-2 rounded-lg px-3 py-2 text-[11px] leading-relaxed ring-1 {livenessMeta.passed
+						? 'bg-emerald-50 text-emerald-700 ring-emerald-200'
+						: 'bg-amber-50 text-amber-800 ring-amber-200'}"
+				>
+					{livenessMeta.passed
+						? 'Liveness terverifikasi (kedip + tengok).'
+						: 'Foto diunggah tanpa liveness — absensi akan ditandai perlu verifikasi atasan.'}
+				</p>
+			{/if}
+
 			<div class="mt-3 flex gap-2">
-				<label class="btn btn-kedua flex-1 cursor-pointer">
+				<button
+					type="button"
+					class="btn btn-utama flex-1"
+					onclick={() => (kameraLivenessTerbuka = true)}
+				>
 					<Icon name="camera" size={16} />
-					{fotoBase64 ? 'Ganti Selfie' : 'Ambil Selfie'}
+					{fotoBase64 ? 'Ambil Ulang Selfie' : 'Ambil Selfie (Liveness)'}
+				</button>
+				{#if fotoBase64}
+					<button class="btn btn-hantu text-rose-600" type="button" onclick={hapusFoto}>
+						<Icon name="trash" size={16} />
+					</button>
+				{/if}
+			</div>
+
+			<details class="mt-2 rounded-xl bg-ink-50 p-3">
+				<summary class="cursor-pointer text-[11px] font-bold text-ink-600">
+					Kamera atau liveness tidak tersedia? Unggah foto
+				</summary>
+				<label class="btn btn-kedua mt-2 w-full cursor-pointer">
+					<Icon name="file" size={16} /> Pilih Foto dari Perangkat
 					<input
 						type="file"
 						accept="image/*"
@@ -1087,12 +1302,10 @@
 						onchange={pilihFoto}
 					/>
 				</label>
-				{#if fotoBase64}
-					<button class="btn btn-hantu text-rose-600" type="button" onclick={hapusFoto}>
-						<Icon name="trash" size={16} />
-					</button>
-				{/if}
-			</div>
+				<p class="mt-1 text-[10px] leading-relaxed text-ink-500">
+					Foto yang diunggah tanpa verifikasi liveness akan ditandai perlu verifikasi oleh atasan.
+				</p>
+			</details>
 		</div>
 
 		{#if statusServerOffline}
@@ -1131,5 +1344,9 @@
 
 	{#if pindaiTerbuka}
 		<PemindaiQr onhasil={prosesIsiQr} ontutup={tutupPindai} />
+	{/if}
+
+	{#if kameraLivenessTerbuka}
+		<KameraLiveness onhasil={terimaSelfieKamera} ontutup={() => (kameraLivenessTerbuka = false)} />
 	{/if}
 </div>

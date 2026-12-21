@@ -40,15 +40,31 @@
 	const hariIni = $derived(absensiHariIni?.tanggal ?? tanggalHariIni());
 	const jadwalHariIni = $derived(jadwalPh.filter((item) => item.tanggal === hariIni));
 	const masuk = $derived(
-		absensiHariIni?.masuk ??
-			riwayat.find((item) => item.tanggal === hariIni && item.jenis === 'masuk') ??
-			null
+		absensiHariIni
+			? absensiHariIni.masuk
+			: (riwayat
+					.filter((item) => item.tanggal === hariIni && item.jenis === 'masuk')
+					.sort((a, b) => b.jam.localeCompare(a.jam))[0] ?? null)
 	);
-	const pulang = $derived(
-		absensiHariIni?.pulang ??
-			riwayat.find((item) => item.tanggal === hariIni && item.jenis === 'pulang') ??
-			null
-	);
+	// Server adalah sumber utama hari ini. Riwayat hanya fallback saat server
+	// tidak tersedia; pada alih DK -> DL, baris pulang Dinas Kantor bukan
+	// check-out segmen Dinas Luar yang sedang terbuka.
+	const pulang = $derived.by(() => {
+		if (absensiHariIni) return absensiHariIni.pulang;
+		const terakhir = masuk;
+		if (!terakhir) return null;
+		return (
+			riwayat
+				.filter(
+					(item) =>
+						item.tanggal === hariIni &&
+						item.jenis === 'pulang' &&
+						item.status_kehadiran === terakhir.status_kehadiran &&
+						item.jam >= terakhir.jam
+				)
+				.sort((a, b) => b.jam.localeCompare(a.jam))[0] ?? null
+		);
+	});
 	const jumlahAntrean = $derived(antrean.length + antreanPh.length);
 
 	function statusSesi(jadwal: JadwalPhSaya) {
@@ -188,6 +204,9 @@
 					<span class="chip mt-1 {warnaStatus(pulang.status_kehadiran)}">
 						{LABEL_STATUS_KEHADIRAN[pulang.status_kehadiran]}
 					</span>
+					{#if pulang.tugas_luar}
+						<span class="chip mt-1 bg-amber-100 text-amber-800">Tugas luar</span>
+					{/if}
 				{:else}
 					<p class="mt-1 text-lg font-bold text-rose-900/40">Belum</p>
 					<p class="text-[10px] text-rose-700/70">Absen pulang</p>

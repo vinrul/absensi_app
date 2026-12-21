@@ -24,7 +24,7 @@ nilai di [`penilaian.md`](penilaian.md), dan skenario uji di [`UAT.md`](UAT.md).
 | 1.8 | Tampil/sembunyikan password dengan ikon mata | ✅ | `IkonMata.kt`, `trailingIcon` pada field password |
 | 1.9 | Favicon & apple-touch-icon web | ✅ | `dashboard/static` memakai logo pin + centang; `personel/static` memakai turunan `siap_bali_rev.png` (**favicon 64×64** transparan, **apple-touch-icon 180×180** latar putih) |
 | 1.10 | Nama aplikasi Android **SIAP Bali** | ✅ | `android/app/src/main/res/values/strings.xml` → `app_name`; tampil di launcher dan task switcher |
-| 1.11 | Logo transparan & judul **SIAP Bali** | ✅ | Dashboard login/sidebar dan Android login/top bar tanpa kotak putih; judul **SIAP Bali** dengan subjudul **Sistem Informasi Absensi Parame Bali**; input alamat server Android dihapus, default build debug `10.0.2.2`, rilis `absensi.jagradewata.id` |
+| 1.11 | Logo transparan & judul **SIAP Bali** | ✅ | Dashboard login/sidebar dan Android login/top bar tanpa kotak putih; judul **SIAP Bali** dengan subjudul **Sistem Informasi Absensi Parame Bali**; input alamat server Android dihapus, flavor produksi debug `10.0.2.2` / release `absensi.jagradewata.id`, flavor staging `absensi-staging.vinrul.my.id` |
 
 ## 2. Struktur organisasi & peran
 
@@ -318,7 +318,7 @@ nilai di [`penilaian.md`](penilaian.md), dan skenario uji di [`UAT.md`](UAT.md).
 
 | # | Item | Status | Catatan |
 |---|---|---|---|
-| 10.1 | AAB release bertanda tangan | ✅ | `android/app/build/outputs/bundle/release/app-release.aab`; package `id.jagradewata.siapbali`, **versionCode 5 / versionName 1.3.0**, targetSdk 36; APK release di `android/app/build/outputs/apk/release/app-release.apk`; keduanya ditandatangani sertifikat upload (SHA-256 `46:04:75…`); menyertakan Play In-App Updates mode IMMEDIATE |
+| 10.1 | AAB release bertanda tangan | ✅ | `android/app/build/outputs/bundle/produksiRelease/app-produksi-release.aab`; package `id.jagradewata.siapbali`, **versionCode 5 / versionName 1.3.0**, targetSdk 36; APK release di `android/app/build/outputs/apk/produksi/release/app-produksi-release.apk`; keduanya ditandatangani sertifikat upload (SHA-256 `46:04:75…`); menyertakan Play In-App Updates mode IMMEDIATE |
 | 10.2 | Aset store listing | ✅ | `store/play/`: ikon 512×512, feature graphic 1024×500, 4 screenshot 720×1600; ikon/logo netral tanpa atribut instansi |
 | 10.3 | Kebijakan privasi & hapus data | ✅ | `dashboard/static/privacy-policy.html` & `hapus-data.html`; perlu deploy ke VPS |
 | 10.4 | Akun peninjau produksi | ✅ | NRP `99999999` (DITRESKRIMSUS); password disimpan di luar repo; APK release berhasil login ke produksi |

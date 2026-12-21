@@ -115,6 +115,7 @@
 							</p>
 							<p class="text-[11px] text-ink-500">
 								{LABEL_STATUS_KEHADIRAN[item.status_kehadiran]}
+								{#if item.tugas_luar}· tugas luar (check-out di luar kantor){/if}
 								{#if item.jarak_m !== null}· {meter(item.jarak_m)}{/if}
 								{#if item.perlu_verifikasi}· menunggu verifikasi{/if}
 							</p>

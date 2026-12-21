@@ -77,6 +77,8 @@ pub struct PersonelDto {
     pub email: Option<String>,
     pub phone: Option<String>,
     pub is_active: bool,
+    /// Ditandai admin sedang mengikuti pendidikan; membuka status absensi `pendidikan`.
+    pub sedang_pendidikan: bool,
     pub roles: Vec<RoleScopeDto>,
     /// Satu foto wajah perwakilan (terbaru) bila sudah diunggah.
     pub foto_wajah_url: Option<String>,
@@ -106,6 +108,7 @@ fn dari_list(
         email: row.email,
         phone: row.phone,
         is_active: row.is_active,
+        sedang_pendidikan: row.sedang_pendidikan,
         roles,
         foto_wajah_url,
     }
@@ -246,6 +249,7 @@ async fn detail(state: &AppState, id: Uuid) -> AppResult<PersonelDto> {
         email: row.email,
         phone: row.phone,
         is_active: row.is_active,
+        sedang_pendidikan: row.sedang_pendidikan,
         roles,
         foto_wajah_url: url_foto_wajah(foto_wajah.get(&row.id)),
     })
@@ -302,6 +306,7 @@ pub struct UpdatePersonelRequest {
     pub hapus_atasan: Option<bool>,
     pub phone: Option<String>,
     pub is_active: Option<bool>,
+    pub sedang_pendidikan: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -480,6 +485,7 @@ pub async fn update_personel(
         None,
         req.phone.as_deref(),
         req.is_active,
+        req.sedang_pendidikan,
     )
     .await?;
 

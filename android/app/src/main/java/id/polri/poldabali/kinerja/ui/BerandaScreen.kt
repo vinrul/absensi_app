@@ -31,8 +31,27 @@ fun BerandaScreen(
     val statusServer = vm.absensiHariIni
     val tanggalTampil = statusServer?.tanggal ?: tanggalHariIni()
     val dariRiwayat = vm.riwayat.filter { it.tanggal == tanggalTampil }
-    val masuk = statusServer?.masuk ?: dariRiwayat.firstOrNull { it.jenis == "masuk" }
-    val pulang = statusServer?.pulang ?: dariRiwayat.firstOrNull { it.jenis == "pulang" }
+    // Server adalah sumber utama hari ini. Riwayat hanya fallback saat server
+    // tidak tersedia; pada alih DK -> DL, baris pulang Dinas Kantor bukan
+    // check-out segmen Dinas Luar yang sedang terbuka.
+    val masuk = if (statusServer != null) {
+        statusServer.masuk
+    } else {
+        dariRiwayat.filter { it.jenis == "masuk" }.maxByOrNull { it.jam }
+    }
+    val pulang = if (statusServer != null) {
+        statusServer.pulang
+    } else {
+        masuk?.let { terakhir ->
+            dariRiwayat
+                .filter {
+                    it.jenis == "pulang" &&
+                            it.statusKehadiran == terakhir.statusKehadiran &&
+                            it.jam >= terakhir.jam
+                }
+                .maxByOrNull { it.jam }
+        }
+    }
     val jadwalHariIni = vm.jadwalPh.filter { it.tanggal == tanggalTampil }
 
     LaunchedEffect(vm.pesan, vm.galat) {
@@ -101,7 +120,11 @@ fun BerandaScreen(
 
             Spacer(Modifier.height(12.dp))
             TombolUtama(
-                teks = if (masuk == null) "Absen Sekarang" else "Lihat / Absen Pulang",
+                teks = when {
+                    masuk == null -> "Absen Sekarang"
+                    vm.konteksAbsensi?.aksi == "selesai" -> "Lihat Absensi"
+                    else -> "Lihat / Absen Pulang"
+                },
                 onClick = onBukaAbsensi
             )
         }

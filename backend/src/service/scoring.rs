@@ -88,6 +88,14 @@ fn skor_harian_internal(
     if !status.dihitung_hadir() {
         return None;
     }
+    // Pendidikan dan Lepas Dinas cukup check-in tanpa check-out; keduanya
+    // dianggap penuh bila tercatat, tanpa penalti jam pulang.
+    if matches!(
+        status,
+        StatusKehadiran::Pendidikan | StatusKehadiran::LepasDinas
+    ) {
+        return Some(if jam_masuk.is_some() { 100.0 } else { 0.0 });
+    }
 
     let Some(masuk) = jam_masuk else {
         return Some(0.0);
@@ -221,6 +229,28 @@ mod tests {
 
     fn tanggal(y: i32, m: u32, d: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(y, m, d).unwrap()
+    }
+
+    #[test]
+    fn pendidikan_dan_lepas_dinas_penuh_tanpa_checkout() {
+        let pendidikan = skor_harian(
+            StatusKehadiran::Pendidikan,
+            Some(t(9, 0)),
+            None,
+            t(8, 0),
+            t(16, 0),
+        );
+        assert_eq!(pendidikan, Some(100.0));
+        let tanpa_checkin = skor_harian(StatusKehadiran::Pendidikan, None, None, t(8, 0), t(16, 0));
+        assert_eq!(tanpa_checkin, Some(0.0));
+        let lepas = skor_harian(
+            StatusKehadiran::LepasDinas,
+            Some(t(10, 0)),
+            None,
+            t(8, 0),
+            t(16, 0),
+        );
+        assert_eq!(lepas, Some(100.0));
     }
 
     #[test]

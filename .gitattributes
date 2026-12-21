@@ -1,0 +1,4 @@
+# Skrip shell harus LF agar bisa dijalankan di macOS/Linux.
+*.sh text eol=lf
+# Skrip batch Windows memakai CRLF.
+*.bat text eol=crlf

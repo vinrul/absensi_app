@@ -21,6 +21,7 @@ personel yang dinilai.
 | Telat | −1 per 10 menit (maksimal −20) |
 | Pulang cepat | −1 per 10 menit (maksimal −20) |
 | Tidak absen pulang | 50 |
+| Pendidikan / Lepas Dinas (cukup check-in + selfie) | 100 bila check-in tercatat, 0 bila tidak |
 | Tanpa keterangan | 0 |
 | Libur nasional, cuti, izin, sakit | netral (dikeluarkan dari penyebut) |
 

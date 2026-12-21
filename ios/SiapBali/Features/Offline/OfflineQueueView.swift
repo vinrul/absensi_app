@@ -97,7 +97,7 @@ struct OfflineQueueView: View {
                             Text(item.jenis == "pulang" ? "Check-out" : "Check-in")
                                 .font(Tipografi.label)
                                 .foregroundStyle(Warna.tinta)
-                            Text(LabelAbsensi.status(item.statusKehadiran))
+                            Text(LabelAbsensi.status(item.statusKehadiran, piketJenis: item.piketJenis))
                                 .font(Tipografi.kecil)
                                 .foregroundStyle(Warna.tintaLembut)
                             Spacer()

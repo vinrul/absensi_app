@@ -7,6 +7,8 @@ struct Absensi: Decodable, Identifiable, Sendable, Equatable {
     let tanggal: String
     let jenis: String
     let statusKehadiran: String
+    let piketJenis: String?
+    let livenessPassed: Bool?
     let jam: String
     let jarakM: Double?
     let dalamRadius: Bool
@@ -23,6 +25,8 @@ struct Absensi: Decodable, Identifiable, Sendable, Equatable {
         case tanggal
         case jenis
         case statusKehadiran = "status_kehadiran"
+        case piketJenis = "piket_jenis"
+        case livenessPassed = "liveness_passed"
         case jam
         case jarakM = "jarak_m"
         case dalamRadius = "dalam_radius"
@@ -41,6 +45,8 @@ struct Absensi: Decodable, Identifiable, Sendable, Equatable {
         tanggal = try wadah.decodeIfPresent(String.self, forKey: .tanggal) ?? ""
         jenis = try wadah.decodeIfPresent(String.self, forKey: .jenis) ?? ""
         statusKehadiran = try wadah.decodeIfPresent(String.self, forKey: .statusKehadiran) ?? ""
+        piketJenis = try wadah.decodeIfPresent(String.self, forKey: .piketJenis)
+        livenessPassed = try wadah.decodeIfPresent(Bool.self, forKey: .livenessPassed)
         jam = try wadah.decodeIfPresent(String.self, forKey: .jam) ?? ""
         jarakM = try wadah.decodeIfPresent(Double.self, forKey: .jarakM)
         dalamRadius = try wadah.decodeIfPresent(Bool.self, forKey: .dalamRadius) ?? false
@@ -138,6 +144,10 @@ struct KonteksAbsensi: Decodable, Sendable, Equatable {
     let aksi: String
     let jenis: String?
     let statusTerkunci: String?
+    let piketJenisTerkunci: String?
+    let bolehPendidikan: Bool
+    let bisaCheckoutLuar: Bool
+    let bisaAlihDinasLuar: Bool
     let catatan: String?
     let bukaKantor: String
     let tutupKantor: String
@@ -152,6 +162,10 @@ struct KonteksAbsensi: Decodable, Sendable, Equatable {
         case aksi
         case jenis
         case statusTerkunci = "status_terkunci"
+        case piketJenisTerkunci = "piket_jenis_terkunci"
+        case bolehPendidikan = "boleh_pendidikan"
+        case bisaCheckoutLuar = "bisa_checkout_luar"
+        case bisaAlihDinasLuar = "bisa_alih_dinas_luar"
         case catatan
         case bukaKantor = "buka_kantor"
         case tutupKantor = "tutup_kantor"
@@ -168,6 +182,11 @@ struct KonteksAbsensi: Decodable, Sendable, Equatable {
         aksi = try wadah.decodeIfPresent(String.self, forKey: .aksi) ?? "checkin"
         jenis = try wadah.decodeIfPresent(String.self, forKey: .jenis)
         statusTerkunci = try wadah.decodeIfPresent(String.self, forKey: .statusTerkunci)
+        piketJenisTerkunci = try wadah.decodeIfPresent(String.self, forKey: .piketJenisTerkunci)
+        bolehPendidikan = try wadah.decodeIfPresent(Bool.self, forKey: .bolehPendidikan) ?? false
+        let alihLama = try wadah.decodeIfPresent(Bool.self, forKey: .bisaAlihDinasLuar) ?? false
+        bisaAlihDinasLuar = alihLama
+        bisaCheckoutLuar = try wadah.decodeIfPresent(Bool.self, forKey: .bisaCheckoutLuar) ?? alihLama
         catatan = try wadah.decodeIfPresent(String.self, forKey: .catatan)
         bukaKantor = try wadah.decodeIfPresent(String.self, forKey: .bukaKantor) ?? "07:00"
         tutupKantor = try wadah.decodeIfPresent(String.self, forKey: .tutupKantor) ?? "15:00"
@@ -377,6 +396,11 @@ struct AbsensiRequest: Encodable, Sendable {
     let fotoBase64: String?
     let kodeTitik: String?
     let kodeApel: String?
+    var checkoutLuar: Bool? = nil
+    var piketJenis: String? = nil
+    var livenessPassed: Bool? = nil
+    var livenessChallenge: String? = nil
+    var livenessSkor: Double? = nil
 
     enum CodingKeys: String, CodingKey {
         case clientUuid = "client_uuid"
@@ -392,6 +416,11 @@ struct AbsensiRequest: Encodable, Sendable {
         case fotoBase64 = "foto_base64"
         case kodeTitik = "kode_titik"
         case kodeApel = "kode_apel"
+        case checkoutLuar = "checkout_luar"
+        case piketJenis = "piket_jenis"
+        case livenessPassed = "liveness_passed"
+        case livenessChallenge = "liveness_challenge"
+        case livenessSkor = "liveness_skor"
     }
 }
 

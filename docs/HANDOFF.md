@@ -3,7 +3,14 @@
 Dokumen ini merangkum kondisi proyek, keputusan teknis, konvensi, dan pekerjaan yang tersisa.
 Baca ini dulu sebelum mengubah kode.
 
-Terakhir diverifikasi: 9 Desember 2026 (45 unit test backend; `bun run check`/`build`
+Terakhir diverifikasi: 21 Desember 2026 (58 unit test backend + clippy; `bun run check`/`build`
+dashboard & web personel; `gradlew :app:assembleDebug`, `assembleProduksiRelease`,
+`assembleStagingRelease`, `bundleProduksiRelease`; `openapi-check` 111 path; skenario
+status pendidikan, piket 8/12/24 jam/bebas, lepas dinas, jam buka superuser, **check-out Dinas
+Kantor di luar kantor (tugas luar)**, dan metadata liveness lulus lewat API dengan jam palsu
+— 6 cek liveness; skenario check-out luar 10/10 cek lewat skrip sementara).
+**Perubahan iOS belum dapat dikompilasi di Windows.**
+Verifikasi sebelumnya (9 Desember 2026): 45 unit test backend; `bun run check`/`build`
 dashboard; foreground service pemantau radius strong point diuji di emulator Pixel 6a API 34:
 notifikasi “keluar dari area” muncul, lokasi terkirim tiap ±30 detik, dan `/lokasi/terakhir`
 mengembalikan `strong_point_nama`, `jarak_m`, serta `dalam_radius`; **fitur Titik Apel + scan QR
@@ -51,11 +58,15 @@ Rencana dan status aplikasi iOS (SwiftUI, unlisted App Store): [`ios/README.md`]
 | Absensi Android satu alur + peta OSM | status kehadiran → validasi GPS/peta → foto → kirim/offline; riwayat disusun **satu baris per tanggal**; `PetaAbsensi.kt` |
 | **Scan QR dulu + Titik Apel** | Khusus Dinas Kantor, urutan Android **scan QR → lokasi GPS → selfie → kirim**; web personel **pilih status → scan QR → lokasi GPS → selfie → kirim** (check-in dan check-out). QR titik dinas `SIAPBALI:TITIK:<kode>`; QR apel `SIAPBALI:APEL:<kode>`. Titik apel bersifat **global semua satker** dan check-in apel tetap berstatus Dinas Kantor (`via_apel=true`). Apel hanya check-in; check-out wajib di titik dinas dan QR apel ditolak. Pengelolaan titik apel hanya superuser, admin Polda, dan admin Polres; halaman **Titik Apel** menyediakan CRUD + cetak kartu QR. Rekap tabel/PDF menampilkan **DK-Apel** (PH tetap badge terpisah, tidak menimpa). |
 | Wizard izin pertama kali sebelum login | `WizardIzinScreen.kt` + DataStore `wizard_izin_selesai` |
+| **Status Pendidikan, Piket 8/12/24 Jam/Bebas, Lepas Dinas** | migrasi `0030`–`0032`; `personel.sedang_pendidikan` diatur admin lewat Data Personel; `pendidikan` & `lepas_dinas` cukup check-in + selfie tanpa lokasi; wizard piket 8/12/24 jam + bebas + lepas dinas di Android/web personel/iOS (iOS belum dikompilasi); check-out piket dibatasi durasi + 1 jam; piket bebas tanpa radius/check-out; check-out lintas hari menandai tanggal check-out lepas dinas; sudah diuji lewat API dengan jam palsu (23 cek) |
+| **Check-out Dinas Kantor di luar kantor (tugas luar)** | Saat check-in DK masih terbuka, `POST /absensi` dengan `checkout_luar=true` (atau `status_kehadiran=dinas_luar` dari klien lama) mencatat satu check-out DK di luar kantor: status tetap `dinas_kantor`, `tugas_luar=true` (migrasi `0034`), jam pulang terisi, tanpa radius/QR tetapi tetap GPS + selfie, tanpa sesi Dinas Luar baru / check-out kedua; laporan matriks/PDF menampilkan jam pulang + **TL** (data lama dua siklus `alih_dari`/DK→DL tetap ditampilkan); diuji 10/10 cek via API dengan jam palsu |
+| **Active liveness tahap 1 (kedip + tengok)** | Tantangan seragam `kedip_tengok` di Android (MediaPipe Face Landmarker + `face_landmarker.task` ±3,7 MB), iOS (Vision landmarks; **belum dikompilasi** di Windows), dan web personel (`@mediapipe/tasks-vision` WASM + model `static/mediapipe/` ±17,5 MB); metadata `liveness_passed/challenge/skor` disimpan di `absensi` (migrasi `0033`); `liveness_passed=false`/fallback unggah → `perlu_verifikasi=true`; klien lama tanpa metadata tetap diterima; matriks harian + badge dashboard (Rekap Kehadiran) menampilkan status liveness; 6 cek API dengan jam palsu lulus, unit test `validasi_liveness` lulus (58 test backend) |
+| **Lingkungan build produksi & staging (Android/iOS)** | Android flavor `produksi` (`id.jagradewata.siapbali`) → `https://absensi.jagradewata.id/api/v1/` dan `staging` (`id.jagradewata.siapbali.staging`, nama **SIAP Bali Staging**) → `https://absensi-staging.vinrul.my.id/api/v1/`; iOS konfigurasi `Staging` + scheme `SiapBaliStaging` (`id.jagradewata.siapbali.staging`, nama **SIAP Bali Staging**) → staging, `Release`/scheme `SiapBali` → produksi, `Debug` → staging; skrip `android\build-release.bat` / `build-staging.bat` dan `ios/build-release.sh` / `build-staging.sh`; build Android produksi & staging lulus; iOS belum dikompilasi/diuji di Mac (perlu `xcodegen generate`) |
 | Absensi PH check-in/out wajib lokasi + rekap PH | e2e: GPS kosong 422, di luar radius 422; check-in/check-out ganda 409; rekap menandai tidak strong point / hanya check-in serta total telat & pulang cepat |
 | Aplikasi Android dua tab + riwayat harian | bottom nav **Beranda / Absensi** (tab Strong dihapus); wizard status → lokasi → selfie → kirim; riwayat bulan berjalan memakai **filter tanggal mulai/selesai** (default tanggal 1 s.d. akhir bulan) dan menggabungkan absensi masuk/pulang, status, serta sesi strong point (jadwal + realisasi) dalam satu baris per tanggal |
 | Selfie absensi & dokumentasi strong point | Selfie wajib untuk status presensi, dideteksi MediaPipe di perangkat lalu diperkecil; dokumentasi strong point tetap opsional. Unggahan base64 Android disimpan sebagai `foto_path`; galeri dashboard lewat `/absensi/foto` dan `/ph/foto`; berkas `/api/v1/files/{key}` dengan cek pemilik/cakupan satker |
 | Pengingat jadwal PH tanpa FCM (WorkManager) | `sync/Pengingat.kt`, H-1 19:00; jadwal tanpa jam diingatkan pagi hari, jadwal berjam tetap 60 menit sebelum |
-| Logo **SIAP Bali** di dashboard, cetak/PDF, web personel, Android (login terpusat), favicon, dan ikon launcher | logo transparan tanpa kotak putih di login/sidebar/top bar; judul **SIAP Bali** dengan subjudul **Sistem Informasi Absensi Parame Bali**; web personel memakai `personel/static/siap_bali_rev.png` (berikut favicon 64×64 dan apple-touch-icon 180×180), judul halaman juga **SIAP Bali**, bukan Absensi Kinerja; password dapat ditampilkan/disembunyikan; nama aplikasi Android `SIAP Bali` (`app_name`); alamat server Android otomatis per build (debug `10.0.2.2`, rilis `absensi.jagradewata.id`) |
+| Logo **SIAP Bali** di dashboard, cetak/PDF, web personel, Android (login terpusat), favicon, dan ikon launcher | logo transparan tanpa kotak putih di login/sidebar/top bar; judul **SIAP Bali** dengan subjudul **Sistem Informasi Absensi Parame Bali**; web personel memakai `personel/static/siap_bali_rev.png` (berikut favicon 64×64 dan apple-touch-icon 180×180), judul halaman juga **SIAP Bali**, bukan Absensi Kinerja; password dapat ditampilkan/disembunyikan; nama aplikasi Android `SIAP Bali` (`app_name`); alamat server Android otomatis per build (flavor produksi: debug `10.0.2.2`, release `absensi.jagradewata.id`; flavor staging: `absensi-staging.vinrul.my.id`) |
 | Publikasi Google Play | AAB release bertanda tangan + aset store (`store/play/`) + kebijakan privasi/hapus data + akun peninjau produksi; panduan lengkap `docs/play-store.md` |
 | Auth (JWT + refresh rotasi), RBAC per satker | cek e2e: personel hanya melihat data sendiri, dashboard 403; login dashboard hanya role admin/pimpinan (atasan/personel ditolak 403) |
 | Absensi + geofence + antrean offline | e2e: dalam radius 200, luar radius 422, duplikat 409 |
@@ -125,12 +136,12 @@ cd personel; bun install; bun run dev       # http://localhost:5174 (proxy /api 
 bun run check; bun run build                # build statis ke personel/build
 
 # Android
-cd android; .\gradlew.bat :app:assembleDebug
-adb install -r app\build\outputs\apk\debug\app-debug.apk
+cd android; .\gradlew.bat :app:assembleProduksiDebug
+adb install -r app\build\outputs\apk\produksi\debug\app-produksi-debug.apk
 
 # Android debug untuk HP fisik (USB + adb reverse; API lokal tetap 127.0.0.1):
-cd android; .\gradlew.bat :app:assembleDebug "-PalamatDebug=http://127.0.0.1:8080/api/v1/"
-adb install -r app\build\outputs\apk\debug\app-debug.apk
+cd android; .\gradlew.bat :app:assembleProduksiDebug "-PalamatDebug=http://127.0.0.1:8080/api/v1/"
+adb install -r app\build\outputs\apk\produksi\debug\app-produksi-debug.apk
 adb reverse tcp:8080 tcp:8080
 # Wi-Fi tanpa USB: set APP__HOST=0.0.0.0 di backend/.env + izinkan port 8080 di firewall,
 # lalu build dengan -PalamatDebug=http://<ip-pc>:8080/api/v1/.
@@ -141,6 +152,9 @@ cd ..\backend; .\target\debug\fake.exe 16-12-2026 07:30
 
 # Android release bertanda tangan (APK + AAB; butuh android/keystore.properties)
 cd android; .\build-release.bat
+
+# Android release staging (APK signed, server absensi-staging.vinrul.my.id)
+cd android; .\build-staging.bat
 
 # Test backend
 cd backend; cargo test; cargo clippy --all-targets -- -D warnings
@@ -247,12 +261,13 @@ mengirim `client=personel_web` dan menyegarkan sesi lewat cookie httpOnly; iOS m
     - **Pengingat**: `GET /ph/jadwal/status?bulan=&satker_id=` melaporkan jumlah jadwal bulan
       terpilih, jumlah jadwal bulan depan, dan `perlu_susun_bulan_depan`. Dashboard menampilkan
       peringatan agar jadwal bulan depan disusun sebelum tanggal 1.
-    - **Satu jadwal = satu sesi dan satu titik.** Check-in dibuka `jam_mulai − 30 menit` dan
-      ditolak setelah `jam_selesai`; check-out sesi sampai pukul **23:59** hari yang sama.
+    - **Satu jadwal = satu sesi dan satu titik.** Check-in dibuka `jam_mulai − menit_buka_strong_point`
+      (default 30 menit; diatur superuser lewat `PUT /pengaturan/jam-buka`) dan ditolak setelah
+      `jam_selesai`; check-out sesi sampai pukul **23:59** hari yang sama.
       Aturan sesi berulang/2 jam dari versi lama **dihapus**.
     - **Absensi harian memakai state machine check-in/check-out.** `POST /absensi` menentukan
       `checkin`/`checkout` dari catatan terbuka, bukan dari field `jenis` klien. Dinas Kantor
-      dibuka `jam_masuk − 30 menit` s.d. `jam_pulang`; Piket/Shift dan Operasi/Pam dicatat per
+      dibuka `jam_masuk − menit_buka_absensi` (default 30 menit) s.d. `jam_pulang`; Piket/Shift dan Operasi/Pam dicatat per
       siklus tanpa jadwal (check-out otomatis bila selisih ≤ 24 jam + 1 jam); **Dinas Luar wajib
       check-in dan check-out**; Cuti/Izin/Sakit hanya check-in sekali per hari. `GET /absensi/konteks`
       memberi tahu aksi dan sesi strong point yang aktif.
@@ -453,6 +468,106 @@ Titik apel global (`titik_apel`) memakai radius sendiri (default **20 m**), chec
 titik dinas, dan absensi apel tetap berstatus `dinas_kantor` dengan penanda `via_apel`. Server
 memvalidasi kode bila dikirim; mode offline dan klien lama tanpa kode tetap diterima agar
 antrean/rollout tidak macet. Strong point tidak memakai QR.
+41. **Jam buka absensi dan strong point diatur terpisah oleh superuser.** Tabel singleton
+`pengaturan_absensi` (migrasi `0029`) menyimpan `menit_buka_absensi` dan
+`menit_buka_strong_point` (default 30, rentang 0–240). `GET/PUT /pengaturan/jam-buka`
+hanya untuk `admin_sistem` (akun `superuser`); UI ada di menu **Pengaturan → Jam Buka
+Absensi** (`/jam-buka`). Nilai berlaku di `POST /absensi` (`jam_masuk −
+menit_buka_absensi`), `POST /ph/absensi` (`jam_mulai − menit_buka_strong_point`), dan
+`GET /absensi/konteks` (`buka_kantor` serta `bisa_masuk`). Jangan hardcode 30 menit lagi
+di route; klien Android/iOS/web cukup membaca `buka_kantor`/`bisa_masuk` dari server.
+42. **Pendidikan, Piket berdurasi/bebas, dan Lepas Dinas.** `status_kehadiran` mendapat
+nilai `pendidikan` dan `lepas_dinas` (migrasi `0030`, terpisah karena PostgreSQL tidak
+mengizinkan nilai enum baru dipakai di transaksi yang sama); `absensi.piket_jenis`
+enum `delapan_jam|dua_belas_jam|dua_puluh_empat_jam|bebas` (migrasi `0031`, baris piket
+lama diisi `dua_puluh_empat_jam`); `personel.sedang_pendidikan` (migrasi `0032`,
+default false) hanya diubah admin lewat `PATCH /personel/{id}`.
+    - `pendidikan` (hanya bila `personel.sedang_pendidikan=true`) dan `lepas_dinas`:
+      cukup check-in + selfie, tanpa GPS/radius, sekali per hari, dihitung hadir dan bukan
+      TA; skor penilaian 100 bila check-in tercatat.
+    - Piket 8/12/24 jam: check-in wajib radius dan menyertakan `piket_jenis`; check-out
+      diterima sampai durasi + 1 jam (9/13/25 jam). Lewat batas itu catatan dianggap tidak
+      terbuka sehingga scan berikutnya menjadi check-in baru. Check-out lebih cepat tetap
+      diterima dan dihitung pulang cepat terhadap durasi piket. Klien lama tanpa
+      `piket_jenis` dianggap Piket 24 jam.
+    - Piket `bebas`: check-in saja (tanpa radius, tidak membuka check-out), maksimal sekali
+      per hari; personel tetap boleh check-in status lain atau piket berdurasi pada hari
+      yang sama.
+    - Check-out lintas hari tetap memakai tanggal check-in; tanggal check-out otomatis
+      ditandai **lepas dinas** di matriks dan personel tetap boleh check-in status lain di
+      hari tersebut. Jangan menambah aturan lepas dinas manual di route.
+    - `GET /absensi/konteks` mengembalikan `piket_jenis_terkunci` dan `boleh_pendidikan`;
+      Android, web personel, dan iOS menampilkan wizard piket (8/12/24 jam, bebas, lepas
+      dinas) setelah memilih Piket/Shift, dan semuanya wajib selfie.
+43. **Alih status Dinas Kantor → Dinas Luar (DK → DL) — LEGACY/data lama.** Alur ini sudah
+digantikan oleh keputusan #46 (check-out Dinas Kantor di luar kantor, `tugas_luar`). Dulu,
+saat catatan `dinas_kantor` masih terbuka, `POST /absensi` dengan `status_kehadiran=dinas_luar`
+diperlakukan sebagai alih status (bukan check-out DK): server menutup segmen Dinas Kantor
+(baris `pulang` pada grup lama, tanpa cek radius, `perlu_verifikasi=false`) lalu membuat
+check-in Dinas Luar baru (grup baru, selfie + GPS, tanpa radius) dalam satu transaksi
+(`repo::absensi::insert_alih`, kini dihapus). `alih_dari` (`dinas_kantor`) pada
+`AbsensiHarianDto`/`MatriksHariDto` dan label PDF **DK→DL** dipertahankan hanya agar data lama
+tetap terbaca; jangan membuat alur/tombol baru yang mengarah ke DK→DL. `GET /absensi/hari-ini`
+untuk data lama mengembalikan segmen terakhir (masuk DL) dan pasangan pulang pada grup yang
+sama; Android dan web personel wajib memakai nilai server itu saat tersedia dan **tidak**
+fallback mengambil baris `pulang` Dinas Kantor dari riwayat.
+44. **Active liveness tahap 1: tantangan `kedip_tengok` di perangkat.** Klien mengirim metadata
+`liveness_passed`, `liveness_challenge`, `liveness_skor` pada `POST /absensi` (opsional;
+klien lama/offline tanpa metadata tetap diterima dengan `liveness_passed=null` dan
+`perlu_verifikasi=false`). Server memvalidasi `liveness_challenge` ≤ 40 karakter dan
+`liveness_skor` 0..1 (di luar itu 422), menyimpannya di kolom `absensi.liveness_*`
+(migrasi `0033`), dan menandai `perlu_verifikasi=true` bila `liveness_passed=false`
+(termasuk fallback unggah foto web dengan `challenge=unggah_file`). Tantangan seragam:
+kedip (tutup lalu buka) → tengok ke satu sisi → tengok ke sisi sebaliknya; tombol foto
+baru aktif setelah lulus. Landmark: Android MediaPipe Face Landmarker
+(`face_landmarker.task`, ±3,7 MB di assets, `tasks-vision:0.10.35`), iOS Vision
+`VNDetectFaceLandmarksRequest`, web personel `@mediapipe/tasks-vision` WASM
+(`personel/static/mediapipe/` ±17,5 MB: `vision_wasm_internal.{js,wasm}` + model). Ambang
+seragam: rasio mata < 0,16 tertutup / > 0,22 terbuka, offset hidung–pipi > 0,08 (iOS
+0,06 bbox), wajah ≥ 14% bingkai dan di area tengah. Matriks harian membawa
+`liveness_passed` agregat (captured_at terbaru); dashboard menampilkan badge lulus/gagal.
+Strong Point belum mengirim liveness. iOS **belum dikompilasi di Windows** (verifikasi di
+macOS/Xcode).
+45. **Dua lingkungan build: produksi dan staging (Android + iOS).** Produksi memakai
+`https://absensi.jagradewata.id/api/v1/`; staging memakai
+`https://absensi-staging.vinrul.my.id/api/v1/`. Android memakai product flavor
+`produksi`/`staging` (`android/app/build.gradle.kts`): aplikasi staging ber-applicationId
+`id.jagradewata.siapbali.staging`, nama **SIAP Bali Staging**
+(`src/staging/res/values/strings.xml`), dan dapat terpasang berdampingan dengan produksi.
+`BuildConfig.ALAMAT_SERVER` diisi per flavor; `Api.kt` memilih `ALAMAT_DEBUG` saat debug dan
+`ALAMAT_SERVER` saat release. Debug produksi default `10.0.2.2`, debug staging default
+server staging; keduanya dapat ditimpa `-PalamatDebug`. Skrip: `android\build-release.bat`
+(produksi: `assembleProduksiRelease` + `bundleProduksiRelease`) dan
+`android\build-staging.bat` (`assembleStagingRelease`). iOS memakai xcconfig:
+`Shared.xcconfig` (produksi), `Release.xcconfig` (produksi), `Staging.xcconfig` (staging),
+`Debug.xcconfig` (staging); `Info.plist` memakai `$(APP_DISPLAY_NAME)`. Build configuration
+`Staging` (tipe release) di `project.yml` memakai bundle ID
+`id.jagradewata.siapbali.staging` dan scheme `SiapBaliStaging`; scheme `SiapBaliVps` memakai
+config `Release` agar UI test VPS tetap ke produksi. Skrip di macOS: `ios/build-release.sh`
+(archive + IPA produksi) dan `ios/build-staging.sh` (archive + IPA staging) yang menjalankan
+`xcodegen generate` lalu memverifikasi `API_HOST`, bundle ID, dan nama di Info.plist arsip.
+`project.pbxproj` di Windows tidak diedit manual — jalankan `xcodegen generate` di Mac
+setelah menarik perubahan. Untuk upload TestFlight staging perlu App ID/app record terpisah
+untuk bundle ID `.staging`.
+46. **Check-out Dinas Kantor di luar kantor (tugas luar).** Menggantikan alih DK → DL (#43).
+Saat catatan `dinas_kantor` masih terbuka, `POST /absensi` dengan `checkout_luar=true` (atau
+`status_kehadiran=dinas_luar` dari klien lama) dicatat sebagai **check-out Dinas Kantor di
+luar kantor** dalam satu siklus: `status_kehadiran` tetap `dinas_kantor`, `jenis=pulang`,
+`tugas_luar=true` (kolom baru migrasi `0034_absensi_tugas_luar.sql`), tanpa cek radius dan
+tanpa QR, tetapi tetap wajib GPS + selfie dan harus pada hari yang sama (sebelum tengah
+malam); tidak membuat sesi/check-out kedua. `checkout_luar=true` tanpa check-in DK terbuka
+ditolak 422. `GET /absensi/konteks` mengembalikan `bisa_checkout_luar=true` selama DK
+terbuka dengan `status_terkunci=dinas_kantor` (alias lama `bisa_alih_dinas_luar` tetap ada
+dengan nilai sama). Android, web personel, dan iOS menampilkan kartu **Check-out di Luar
+Kantor?** yang mengirim `checkout_luar=true` tanpa `kode_titik`/`kode_apel`; antrean offline
+menyimpan flag tersebut. DTO `AbsensiDto`, `AbsensiHarianDto`, `MatriksHariDto` memuat
+`tugas_luar` (agregat `bool_or` pada rekap harian/matriks). `insert_alih` dihapus; `alih_dari`
+dan label DK→DL hanya untuk data lama. Laporan PDF matriks menambah badge **TL**; dashboard
+menampilkan jam pulang + badge **Tugas Luar** (sel matriks **TL** dengan legenda) dan
+tidak menampilkan badge "Luar"/luar radius untuk tugas luar; web personel menampilkan
+**Tugas luar** di Beranda dan Riwayat. `perlu_verifikasi` tidak diisi untuk check-out tugas
+luar (kebijakan saat ini; bila nanti perlu ditandai, ubah di route, bukan di klien). iOS
+belum dikompilasi di Windows.
 
 ---
 
@@ -658,6 +773,7 @@ GET    /periode           POST /periode           PUT /periode/{id}/bobot
 POST   /periode/{id}/tutup   POST /periode/{id}/buka
 GET    /periode/{id}/kesiapan     POST /periode/{id}/kesiapan/{satker_id}
 GET    /libur              POST /libur             PATCH|DELETE /libur/{id}
+GET|PUT /pengaturan/jam-buka   # superuser: menit buka absensi & strong point
 GET    /penilaian          POST /penilaian/{periode_id}/hitung      # dorman (UI dinonaktifkan)
 GET    /penilaian/personel/{personel_id}          POST /penilaian/{id}/keputusan
 GET    /dashboard/{ringkasan,capaian-indikator,tren,sebaran-kategori,rekap}   # dorman
@@ -673,22 +789,24 @@ GET    /docs              # di luar /api/v1
 
 ## 6. Skema database (ringkas)
 
-`satker` (3 level, +`jam_pulang_sabtu`) · `personel` (+`atasan_id`, `jenis_akun`, `username`; kolom `unit`/`email` lama, tidak diisi UI baru) ·
+`satker` (3 level, +`jam_pulang_sabtu`) · `personel` (+`atasan_id`, `jenis_akun`, `username`, `sedang_pendidikan`; kolom `unit`/`email` lama, tidak diisi UI baru) ·
 `personel_role` (+`scope_satker_id`) · `refresh_token` · `titik_dinas` ·
 `personel_foto_wajah` (banyak foto wajah per personel; PK `id`) ·
-`absensi` (unik personel+tanggal+jenis, `client_uuid` unik) · `strong_point` (+`satker_id` induk
+`absensi` (unik personel+tanggal+jenis, `client_uuid` unik, `piket_jenis` untuk status `piket`) · `strong_point` (+`satker_id` induk
 Polda/Polres) · `penempatan_ph` (unik pasangan `personel_id`+`strong_point_id`) ·
 `jadwal_ph` (+`sesi` pagi/sore, `is_arsip`, `disalin_dari_bulan`) ·
 `jadwal_ph_personel` · `absensi_ph` (+`menit_telat`, `menit_pulang_cepat`) · `rencana_kerja` ·
 `rencana_tahapan` · `hasil_kerja` · `output` · `lampiran` · `periode` · `bobot_indikator` ·
-`periode_satker_kesiapan` · `hari_libur` · `penilaian` (unik personel+periode) ·
+`periode_satker_kesiapan` · `hari_libur` · `pengaturan_absensi` (singleton: `menit_buka_absensi`,
+`menit_buka_strong_point`) · `penilaian` (unik personel+periode) ·
 `penilaian_detail` (jsonb komponen) · `notifikasi` · `audit_log`.
 
 `personel.nrp` hanya wajib untuk `jenis_akun='personel'`; `personel.username` hanya wajib
 untuk `jenis_akun='admin'` (constraint `personel_identitas_check`).
 
-Migrasi: `backend/migrations/0001_init.sql` … `0020_absensi_ph_link.sql` (penempatan tetap,
-fallback bulanan, hapus pola mingguan). Status absensi `libur_nasional` menggantikan nama lama
+Migrasi: `backend/migrations/0001_init.sql` … `0034_absensi_tugas_luar.sql` (penempatan tetap,
+fallback bulanan, hapus pola mingguan, pengaturan jam buka `0029`, enum status & piket `0030`/`0031`,
+`personel.sedang_pendidikan` `0032`, kolom liveness `0033`, `absensi.tugas_luar` `0034`). Status absensi `libur_nasional` menggantikan nama lama
 `ph` (nama `ph` sekarang khusus modul PH).
 Tambah migrasi baru = file `000N_nama.sql` lalu `sqlx migrate run` + `cargo sqlx prepare` bila
 memakai `query!` (saat ini semua runtime query, jadi `.sqlx` belum diperlukan).
@@ -699,15 +817,15 @@ memakai `query!` (saat ini semua runtime query, jadi `.sqlx` belum diperlukan).
 
 | Lapis | Perintah | Cakupan |
 |---|---|---|
-| Unit | `cd backend; cargo test` | geofence, scoring, deteksi berkas, kanal login, policy mock GPS |
+| Unit | `cd backend; cargo test` | geofence, scoring, deteksi berkas, kanal login, policy mock GPS, validasi liveness, status PDF DK tugas luar (58 test) |
 | Lint Rust | `cargo clippy --all-targets -- -D warnings` | — |
-| API e2e | `bun tools/uji/api-smoke.js` (DB `kinerja_test`, API :8091) | RBAC ber-scope, CRUD satker/personel/admin/titik dinas, kesiapan, libur, **penempatan tetap**, **salin jadwal bulanan**, **status & fallback jadwal bulan sebelumnya**, sesi, check-in telat/pulang cepat, rekap rentang, PDF, jam palsu, mock GPS flag, **73 cek** |
+| API e2e | `bun tools/uji/api-smoke.js` (DB `kinerja_test`, API :8091) | RBAC ber-scope, CRUD satker/personel/admin/titik dinas, kesiapan, libur, **penempatan tetap**, **salin jadwal bulanan**, **status & fallback jadwal bulan sebelumnya**, sesi, check-in telat/pulang cepat, rekap rentang, PDF, jam palsu, mock GPS flag, **jam buka superuser**, **status pendidikan/piket 8/12/24 jam/bebas/lepas dinas**, **check-out Dinas Kantor di luar kantor (tugas luar)**, **metadata liveness**. Catatan: sebagian tanggal masih hardcode `2026-11`/`2026-12` sehingga bisa gagal bila dijalankan di bulan lain; blok check-out luar memakai tanggal tetap `2026-09-10`/`2026-09-09` dan lolos 10/10 lewat skrip sementara pada jam palsu `2026-10-15` |
 | OpenAPI | `bun tools/uji/openapi-check.js` | JSON valid + seluruh `$ref` ada |
 | Periode otomatis | `bun tools/uji/periode-auto-check.js` | Hapus periode DB uji → dashboard memicu pembuatan bulan berjalan |
 | Type-check UI | `cd dashboard; bun run check` | 0 error |
 | Type-check web personel | `cd personel; bun run check` | 0 error |
 | Build UI | `bun run build` | SPA statis |
-| Android | `.\gradlew.bat :app:assembleDebug` | APK debug |
+| Android | `.\gradlew.bat :app:assembleProduksiDebug` / `:app:assembleStagingDebug` | APK debug flavor produksi & staging; release diuji dengan `build-release.bat`/`build-staging.bat` |
 | Seed VPS | `cargo run --bin seed -- --reset --vps` (DB uji) | 40 personel, penempatan titik tetap, jadwal PH bulan berjalan, absensi & rekap PH sampai hari ini (maks. 19), status rencana/hasil/output lengkap |
 
 Jangan menjalankan skrip e2e pada `kinerja_db` (data demo untuk uji manual). Skrip men-spawn
@@ -719,6 +837,10 @@ API sendiri di port 8091; pastikan tidak ada `kinerja-api.exe` lain yang mengunc
 
 - `npm install` melewati devDependencies karena `NODE_ENV=production` di shell ini → gunakan
   `bun install` (atau `npm install --include=dev`). `bun.exe` hanya ada di Windows.
+- `tools/uji/api-smoke.js` masih bergantung tanggal hardcode (`2026-11-01`, `2026-12-01`, dst.)
+  yang mengikuti bulan saat seed dijalankan; bila hari sistem sudah berganti bulan, beberapa cek
+  lama gagal sebelum mencapai skenario baru. Verifikasi fitur status/piket bisa memakai jam palsu
+  pada tanggal tetap (seperti data Oktober 2026 di bagian akhir skrip).
 - `sqlx::query_as` menolak `String` dinamis (SqlSafeStr) → SQL harus literal.
 - `ALTER TYPE ... ADD VALUE` tidak boleh satu transaksi dengan pemakaian nilai baru → pisahkan
   ke migrasi berbeda (contoh `0003` menambah nilai, `0004` me-rename `ph` → `libur_nasional`).
