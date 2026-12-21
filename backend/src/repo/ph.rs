@@ -1628,7 +1628,8 @@ pub async fn list_absensi_ph_saya(
           JOIN personel p ON p.id = ap.personel_id
           JOIN strong_point sp ON sp.id = ap.strong_point_id
           JOIN jadwal_ph j ON j.id = ap.jadwal_ph_id
-         WHERE ap.personel_id = $1 AND ap.captured_at::date BETWEEN $2 AND $3
+         WHERE ap.personel_id = $1
+           AND (ap.captured_at AT TIME ZONE 'Asia/Makassar')::date BETWEEN $2 AND $3
            AND NOT j.is_arsip
          ORDER BY ap.captured_at
     "#;

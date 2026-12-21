@@ -93,6 +93,35 @@ final class StrongPointViewModelTests: XCTestCase {
         XCTAssertFalse(status.bisaMasuk)
     }
 
+    func testCheckoutTetapTersediaSetelahJamSesiBerakhir() async {
+        let jadwal = jadwalUji(jamMulai: "07:00", jamSelesai: "09:00")
+        let provider = FakeStrongPointProvider(
+            jadwal: [jadwal],
+            absensi: [
+                absensiUji(
+                    jenis: "masuk",
+                    jam: "06:45",
+                    capturedAt: "2026-12-12T22:45:00Z"
+                )
+            ]
+        )
+        let viewModel = buatViewModel(
+            provider: provider,
+            queue: FakeStrongPointQueue(),
+            sekarang: { self.waktuWITA(9, 1) }
+        )
+
+        await viewModel.muat()
+        let status = viewModel.status(untuk: jadwal)
+
+        XCTAssertTrue(status.adaMasuk)
+        XCTAssertFalse(status.adaPulang)
+        XCTAssertFalse(status.bisaMasuk)
+        XCTAssertTrue(status.bisaPulang)
+        XCTAssertEqual(status.labelStatus, "Sedang bertugas")
+        XCTAssertNil(status.alasan)
+    }
+
     func testRadiusLokalMemakaiToleransiAkurasi() {
         let jadwal = jadwalUji()
         let provider = FakeStrongPointProvider(jadwal: [jadwal], absensi: [])
@@ -211,7 +240,10 @@ final class StrongPointViewModelTests: XCTestCase {
         )
     }
 
-    private func jadwalUji() -> JadwalPhSaya {
+    private func jadwalUji(
+        jamMulai: String = "10:00",
+        jamSelesai: String = "12:00"
+    ) -> JadwalPhSaya {
         JadwalPhSaya(
             id: "jadwal-1",
             satkerId: "satker-1",
@@ -221,8 +253,8 @@ final class StrongPointViewModelTests: XCTestCase {
             longitude: 115.22,
             radiusM: 20,
             tanggal: "2026-12-13",
-            jamMulai: "10:00",
-            jamSelesai: "12:00",
+            jamMulai: jamMulai,
+            jamSelesai: jamSelesai,
             sesi: "pagi",
             regu: "A",
             peran: "Anggota"

@@ -60,7 +60,7 @@ xcodebuild -exportArchive \
 
 Hasil yang sudah diverifikasi:
 
-- Unit test: **91/91 lulus** di simulator iPhone 15 Pro iOS 17.2 dengan deployment target 16.0 (21 Des 2026; arsip `1.0.0 (1)` sebelumnya dibuat dengan target 17.0).
+- Unit test: **92/92 lulus** di simulator iPhone 15 Pro iOS 17.2 dengan deployment target 16.0 (22 Des 2026; arsip `1.0.0 (1)` sebelumnya dibuat dengan target 17.0).
 - Archive: `ios/DerivedData/Archives/SiapBali-1.0.0.xcarchive`
 - IPA: `ios/DerivedData/Export/SiapBali.ipa`
 - Signature IPA: **Apple Distribution: Nur Widyastomo (NNLKN2Q54M)**

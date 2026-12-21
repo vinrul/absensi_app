@@ -4,7 +4,7 @@
 > (status → QR → lokasi/radius → selfie → kirim), QR titik/apel, Strong Point,
 > antrean offline dengan hapus per item, profil (ubah data/foto/password/logout),
 > serta riwayat absensi + strong point. **21 Desember 2026:** deployment target
-> diturunkan ke **iOS 16.0**; build dan 91 unit test lulus di simulator iPhone 15 Pro
+> diturunkan ke **iOS 16.0**; build dan 92 unit test lulus di simulator iPhone 15 Pro
 > iOS 17.2. Uji kamera/QR/GPS/liveness di iPhone fisik dan TestFlight belum dilakukan
 > pada sesi ini.
 > Dokumen ini adalah sumber kebenaran untuk agent yang mengerjakan aplikasi iOS di
@@ -64,7 +64,7 @@ Backend produksi: `https://absensi.jagradewata.id/api/v1/`.
   Strong Point, antrean offline (termasuk hapus per item), profil (ubah data/foto/
   ganti password/logout), dan riwayat absensi + strong point. Selfie dipotong ke area
   wajah lalu diperkecil ke maksimal 640 px JPEG; ikon aplikasi memakai `siap_bali_rev.png`
-  tanpa alpha. 91 unit test lulus pada build target iOS 16.0 (21 Desember 2026).
+  tanpa alpha. 92 unit test lulus pada build target iOS 16.0 (22 Desember 2026).
 - **Uji perangkat:** simulator iPhone 15 Pro iOS 17.2 lulus build/test dengan deployment target 16.0 (runtime iOS 16 belum terpasang); build Debug
   terbaru sudah terpasang dan berjalan di **iPhone 13 fisik**. Mode gelap dipaksa
   `Light` agar teks input tetap terbaca. Kamera, QR, dan GPS perlu uji manual lanjutan.

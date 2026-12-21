@@ -844,6 +844,87 @@ try {
 	const rekapPh = await panggil(adminToken, `/ph/rekap?dari=2026-11-01&sampai=${hariIni}`);
 	cek("rekap PH memuat personel uji", rekapPh.status === 200 && rekapPh.data.data.some((r) => r.personel_id === personel.user.id));
 
+	// ------------------------------------------------------------ regresi pagi WITA
+	// Check-in pukul 06.45 WITA tersimpan sebagai 22.45 UTC hari sebelumnya.
+	const kemarin = new Date(Date.parse(`${hariIni}T00:00:00Z`) - 86400000)
+		.toISOString()
+		.slice(0, 10);
+	const jadwalPagi = await panggil(adminToken, "/ph/jadwal", {
+		method: "POST",
+		body: {
+			satker_id: detailPersonel.data.satker_id,
+			tanggal: hariIni,
+			jam_mulai: "07:00",
+			jam_selesai: "09:00",
+			catatan: "Uji E2E pagi",
+			personel: [{ personel_id: personel.user.id, peran: "Anggota" }]
+		}
+	});
+	cek("admin membuat jadwal PH pagi hari ini", jadwalPagi.status === 200, JSON.stringify(jadwalPagi.data));
+	const masukPagi = await panggil(personel.access_token, "/ph/absensi", {
+		method: "POST",
+		body: {
+			client_uuid: crypto.randomUUID(),
+			jadwal_ph_id: jadwalPagi.data.id,
+			jenis: "masuk",
+			captured_at: `${kemarin}T22:45:00Z`,
+			latitude: sp.latitude,
+			longitude: sp.longitude,
+			akurasi_m: 5,
+			foto_base64: FOTO_PNG
+		}
+	});
+	cek(
+		"check-in PH pukul 06.45 WITA berhasil",
+		masukPagi.status === 200 &&
+			masukPagi.data?.jam === "06:45" &&
+			masukPagi.data?.captured_at?.startsWith(`${kemarin}T22:45`),
+		JSON.stringify(masukPagi.data)
+	);
+	const konteksPagi = await panggil(personel.access_token, "/absensi/konteks");
+	const sesiPagi = konteksPagi.data?.jadwal_strong?.find(
+		(item) => item.jadwal_ph_id === jadwalPagi.data.id
+	);
+	cek(
+		"konteks strong point melihat check-in pagi tetap terbuka",
+		konteksPagi.status === 200 &&
+			sesiPagi?.sudah_masuk === true &&
+			sesiPagi?.bisa_pulang === true,
+		JSON.stringify(sesiPagi)
+	);
+	const absensiPagi = await panggil(
+		personel.access_token,
+		`/ph/absensi/saya?dari=${hariIni}&sampai=${hariIni}`
+	);
+	cek(
+		"riwayat PH hari ini memuat check-in sebelum pukul 08.00 WITA",
+		absensiPagi.status === 200 &&
+			absensiPagi.data?.some(
+				(item) =>
+					item.jadwal_ph_id === jadwalPagi.data.id &&
+					item.jenis === "masuk" &&
+					item.jam === "06:45"
+			),
+		JSON.stringify(absensiPagi.data?.filter((item) => item.jadwal_ph_id === jadwalPagi.data.id))
+	);
+	const pulangPagi = await panggil(personel.access_token, "/ph/absensi", {
+		method: "POST",
+		body: {
+			client_uuid: crypto.randomUUID(),
+			jadwal_ph_id: jadwalPagi.data.id,
+			jenis: "pulang",
+			captured_at: `${hariIni}T01:01:00Z`,
+			latitude: sp.latitude,
+			longitude: sp.longitude,
+			akurasi_m: 5
+		}
+	});
+	cek(
+		"check-out strong point pukul 09.01 WITA tetap diterima",
+		pulangPagi.status === 200 && pulangPagi.data?.jenis === "pulang",
+		JSON.stringify(pulangPagi.data)
+	);
+
 	// ------------------------------------------------------------ jam palsu dev
 	const fakeSet = await fetch(`${BASE}/dev/waktu`, {
 		method: "POST",
