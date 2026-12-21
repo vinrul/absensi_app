@@ -1,10 +1,9 @@
+import Combine
 import Foundation
-import Observation
 
 /// Status dan aksi sesi yang mengatur layar root.
 @MainActor
-@Observable
-final class AppSession {
+final class AppSession: ObservableObject {
     enum Status: Equatable {
         case memuat
         case belumLogin
@@ -21,11 +20,11 @@ final class AppSession {
     private let strongPointQueue: StrongPointQueueService?
     private var sudahDipulihkan = false
 
-    private(set) var status: Status = .memuat
-    private(set) var pengguna: User?
-    private(set) var memuat = false
-    var galat: String?
-    var info: String?
+    @Published private(set) var status: Status = .memuat
+    @Published private(set) var pengguna: User?
+    @Published private(set) var memuat = false
+    @Published var galat: String?
+    @Published var info: String?
 
     init(
         authRepository: AuthRepository,

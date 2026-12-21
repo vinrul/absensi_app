@@ -4,7 +4,7 @@ import UIKit
 import UserNotifications
 
 struct PermissionWizardView: View {
-    @Bindable var session: AppSession
+    @ObservedObject var session: AppSession
 
     @State private var halaman = 0
     @State private var lokasi: CLAuthorizationStatus = .notDetermined

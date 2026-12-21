@@ -1,18 +1,17 @@
+import Combine
 import Foundation
-import Observation
 
 @MainActor
-@Observable
-final class HomeViewModel {
+final class HomeViewModel: ObservableObject {
     private let absensi: any AbsensiProviding
     private let sinkronJam: () async -> Void
 
-    private(set) var hariIni: AbsensiHariIni?
-    private(set) var konteks: KonteksAbsensi?
-    private(set) var memuat = false
-    private(set) var galatHariIni: String?
-    private(set) var galatKonteks: String?
-    private(set) var offline = false
+    @Published private(set) var hariIni: AbsensiHariIni?
+    @Published private(set) var konteks: KonteksAbsensi?
+    @Published private(set) var memuat = false
+    @Published private(set) var galatHariIni: String?
+    @Published private(set) var galatKonteks: String?
+    @Published private(set) var offline = false
 
     init(
         absensi: any AbsensiProviding,

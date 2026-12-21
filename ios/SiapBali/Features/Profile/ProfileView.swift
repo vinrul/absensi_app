@@ -2,7 +2,7 @@ import PhotosUI
 import SwiftUI
 
 struct ProfileView: View {
-    @Environment(AppEnvironment.self) private var environment
+    @EnvironmentObject private var environment: AppEnvironment
 
     @State private var viewModel: ProfileViewModel?
     @State private var galatInisialisasi: String?
@@ -62,8 +62,8 @@ struct ProfileView: View {
 }
 
 private struct ProfileContent: View {
-    @Environment(AppEnvironment.self) private var environment
-    @Bindable var viewModel: ProfileViewModel
+    @EnvironmentObject private var environment: AppEnvironment
+    @ObservedObject var viewModel: ProfileViewModel
 
     @State private var pilihanFoto: PhotosPickerItem?
     @State private var tampilGantiPassword = false
@@ -93,7 +93,7 @@ private struct ProfileContent: View {
                 ProfileChangePasswordView()
             }
         }
-        .onChange(of: pilihanFoto) { _, item in
+        .onChange(of: pilihanFoto) { item in
             guard let item else { return }
             Task {
                 await unggah(item)
@@ -117,7 +117,8 @@ private struct ProfileContent: View {
     }
 
     private var kartuIdentitas: some View {
-        Kartu {
+        let mengunggah = viewModel.mengunggah
+        return Kartu {
             HStack(spacing: 14) {
                 if viewModel.pengguna.fotoUrl != nil {
                     AuthenticatedImage(
@@ -153,18 +154,18 @@ private struct ProfileContent: View {
             HStack(spacing: 8) {
                 PhotosPicker(selection: $pilihanFoto, matching: .images) {
                     HStack(spacing: 6) {
-                        if viewModel.mengunggah {
+                        if mengunggah {
                             ProgressView()
                                 .tint(Warna.brandTua)
                         } else {
                             Image(systemName: "photo")
                         }
-                        Text(viewModel.mengunggah ? "Mengunggah…" : "Ganti Foto")
+                        Text(mengunggah ? "Mengunggah…" : "Ganti Foto")
                             .font(Tipografi.kecil)
                     }
                     .foregroundStyle(Warna.brandTua)
                 }
-                .disabled(viewModel.mengunggah || viewModel.menyimpan)
+                .disabled(mengunggah || viewModel.menyimpan)
 
                 Spacer()
             }

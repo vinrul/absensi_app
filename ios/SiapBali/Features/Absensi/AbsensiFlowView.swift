@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 
 struct AbsensiFlowView: View {
-    @Environment(AppEnvironment.self) private var environment
+    @EnvironmentObject private var environment: AppEnvironment
 
     let onSelesai: () -> Void
     let onBukaStrong: () -> Void
@@ -18,7 +18,14 @@ struct AbsensiFlowView: View {
     var body: some View {
         Group {
             if let viewModel {
-                konten(viewModel)
+                AbsensiKonten(
+                    viewModel: viewModel,
+                    kodeManual: $kodeManual,
+                    apelManual: $apelManual,
+                    bukaScanner: bukaScanner,
+                    bukaKamera: bukaKamera,
+                    ambilLokasi: ambilLokasi
+                )
             } else {
                 ProgressView("Menyiapkan absensi…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -61,49 +68,6 @@ struct AbsensiFlowView: View {
                     tampilKamera = false
                 }
             )
-        }
-    }
-
-    @ViewBuilder
-    private func konten(_ viewModel: AbsensiViewModel) -> some View {
-        switch viewModel.halaman {
-        case .beranda:
-            AbsensiBeranda(
-                viewModel: viewModel,
-                mulai: {
-                    Task {
-                        await viewModel.mulai()
-                    }
-                },
-                muatUlang: {
-                    Task {
-                        await viewModel.muatKonteks()
-                    }
-                }
-            )
-        case .status:
-            AbsensiStatusView(viewModel: viewModel)
-        case .piket:
-            AbsensiPiketView(viewModel: viewModel)
-        case .scan:
-            AbsensiScanView(
-                viewModel: viewModel,
-                kodeManual: $kodeManual,
-                apelManual: $apelManual,
-                bukaScanner: bukaScanner
-            )
-        case .lokasi:
-            AbsensiLokasiView(
-                viewModel: viewModel,
-                ambilLokasi: ambilLokasi
-            )
-        case .selfie:
-            AbsensiSelfieView(
-                viewModel: viewModel,
-                bukaKamera: bukaKamera
-            )
-        case .selesai:
-            AbsensiSelesaiView(viewModel: viewModel)
         }
     }
 
@@ -158,8 +122,59 @@ struct AbsensiFlowView: View {
 
 // MARK: - Beranda
 
+private struct AbsensiKonten: View {
+    @ObservedObject var viewModel: AbsensiViewModel
+    @Binding var kodeManual: String
+    @Binding var apelManual: Bool
+    let bukaScanner: () -> Void
+    let bukaKamera: () -> Void
+    let ambilLokasi: () -> Void
+
+    var body: some View {
+        switch viewModel.halaman {
+        case .beranda:
+            AbsensiBeranda(
+                viewModel: viewModel,
+                mulai: {
+                    Task {
+                        await viewModel.mulai()
+                    }
+                },
+                muatUlang: {
+                    Task {
+                        await viewModel.muatKonteks()
+                    }
+                }
+            )
+        case .status:
+            AbsensiStatusView(viewModel: viewModel)
+        case .piket:
+            AbsensiPiketView(viewModel: viewModel)
+        case .scan:
+            AbsensiScanView(
+                viewModel: viewModel,
+                kodeManual: $kodeManual,
+                apelManual: $apelManual,
+                bukaScanner: bukaScanner
+            )
+        case .lokasi:
+            AbsensiLokasiView(
+                viewModel: viewModel,
+                ambilLokasi: ambilLokasi
+            )
+        case .selfie:
+            AbsensiSelfieView(
+                viewModel: viewModel,
+                bukaKamera: bukaKamera
+            )
+        case .selesai:
+            AbsensiSelesaiView(viewModel: viewModel)
+        }
+    }
+}
+
 private struct AbsensiBeranda: View {
-    let viewModel: AbsensiViewModel
+    @ObservedObject var viewModel: AbsensiViewModel
     let mulai: () -> Void
     let muatUlang: () -> Void
 
@@ -299,7 +314,7 @@ private struct AbsensiBeranda: View {
 // MARK: - Status
 
 private struct AbsensiStatusView: View {
-    let viewModel: AbsensiViewModel
+    @ObservedObject var viewModel: AbsensiViewModel
 
     private let kolom = [
         GridItem(.flexible(), spacing: 10),
@@ -388,7 +403,7 @@ private struct AbsensiStatusView: View {
 // MARK: - Piket
 
 private struct AbsensiPiketView: View {
-    let viewModel: AbsensiViewModel
+    @ObservedObject var viewModel: AbsensiViewModel
 
     private let kolom = [
         GridItem(.flexible(), spacing: 10),
@@ -460,7 +475,7 @@ private struct AbsensiPiketView: View {
 // MARK: - Scan QR
 
 private struct AbsensiScanView: View {
-    let viewModel: AbsensiViewModel
+    @ObservedObject var viewModel: AbsensiViewModel
     @Binding var kodeManual: String
     @Binding var apelManual: Bool
     let bukaScanner: () -> Void
@@ -587,7 +602,7 @@ private struct AbsensiScanView: View {
 // MARK: - Lokasi
 
 private struct AbsensiLokasiView: View {
-    let viewModel: AbsensiViewModel
+    @ObservedObject var viewModel: AbsensiViewModel
     let ambilLokasi: () -> Void
 
     var body: some View {
@@ -779,7 +794,7 @@ private struct AbsensiLokasiView: View {
 // MARK: - Selfie dan kirim
 
 private struct AbsensiSelfieView: View {
-    let viewModel: AbsensiViewModel
+    @ObservedObject var viewModel: AbsensiViewModel
     let bukaKamera: () -> Void
 
     var body: some View {
@@ -896,17 +911,7 @@ private struct AbsensiSelfieView: View {
                     }
                 )
 
-                TombolKedua(
-                    teks: "Simpan Offline",
-                    aktif: viewModel.bolehKirim,
-                    aksi: {
-                        Task {
-                            await viewModel.simpanOffline()
-                        }
-                    }
-                )
-
-                Text("Absensi offline disimpan di perangkat dan dikirim saat jaringan tersedia.")
+                Text("Bila jaringan terputus, absensi disimpan otomatis di perangkat dan dikirim saat koneksi tersedia.")
                     .font(Tipografi.kecil)
                     .foregroundStyle(Warna.tintaLembut)
             }
@@ -941,7 +946,7 @@ private struct AbsensiSelfieView: View {
 // MARK: - Selesai
 
 private struct AbsensiSelesaiView: View {
-    let viewModel: AbsensiViewModel
+    @ObservedObject var viewModel: AbsensiViewModel
 
     var body: some View {
         VStack(spacing: 18) {

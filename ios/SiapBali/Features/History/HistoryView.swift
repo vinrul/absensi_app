@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct HistoryView: View {
-    @Environment(AppEnvironment.self) private var environment
+    @EnvironmentObject private var environment: AppEnvironment
 
     @State private var viewModel: HistoryViewModel?
     @State private var dari = Date()
@@ -11,51 +11,22 @@ struct HistoryView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                kartuFilter
-
-                if let galatRentang {
-                    KotakPesan(galatRentang, jenis: .galat)
-                }
-                if let galat = viewModel?.galat {
-                    KotakPesan(galat, jenis: .galat)
-                }
-                if viewModel?.offline == true {
-                    KotakPesan(
-                        "Sebagian data riwayat tidak dapat dimuat. Periksa jaringan lalu muat ulang.",
-                        jenis: .info
-                    )
-                }
-
-                if let viewModel {
-                    kartuRingkasan(viewModel)
-                    if viewModel.memuat && viewModel.harian.isEmpty {
-                        ProgressView("Memuat riwayat…")
-                            .frame(maxWidth: .infinity)
-                            .padding()
-                    } else if viewModel.harian.isEmpty {
-                        Kartu {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text("Belum Ada Riwayat")
-                                    .font(Tipografi.judulKecil)
-                                    .foregroundStyle(Warna.tinta)
-                                Text("Tidak ada absensi pada rentang tanggal ini.")
-                                    .font(Tipografi.badan)
-                                    .foregroundStyle(Warna.tintaLembut)
-                            }
-                        }
-                    } else {
-                        ForEach(viewModel.harian) { hari in
-                            kartuHarian(hari)
-                        }
+            if let viewModel {
+                HistoryContent(
+                    viewModel: viewModel,
+                    dari: $dari,
+                    sampai: $sampai,
+                    galatRentang: galatRentang,
+                    tampilkanBulanIni: pilihBulanIni,
+                    muatUlang: {
+                        Task { await muat() }
                     }
-                } else {
-                    ProgressView("Menyiapkan riwayat…")
-                        .frame(maxWidth: .infinity)
-                        .padding()
-                }
+                )
+            } else {
+                ProgressView("Menyiapkan riwayat…")
+                    .frame(maxWidth: .infinity)
+                    .padding()
             }
-            .padding(16)
         }
         .background(Warna.latar)
         .navigationTitle("Riwayat Absensi")
@@ -80,6 +51,85 @@ struct HistoryView: View {
         }
     }
 
+    private var waktuAcuan: Date {
+        environment.serverClock.tersinkron
+            ? environment.serverClock.sekarang
+            : Date()
+    }
+
+    private func pilihBulanIni() {
+        let acuan = waktuAcuan
+        let mulai = FormatTanggal.awalBulan(acuan)
+        dari = mulai
+        sampai = acuan
+        Task { await muat(dari: mulai, sampai: acuan) }
+    }
+
+    private func muat(dari nilaiDari: Date? = nil, sampai nilaiSampai: Date? = nil) async {
+        guard let viewModel else { return }
+        let mulai = nilaiDari ?? dari
+        let akhir = nilaiSampai ?? sampai
+        let dariQuery = FormatTanggal.queryString(mulai)
+        let sampaiQuery = FormatTanggal.queryString(akhir)
+        guard dariQuery <= sampaiQuery else {
+            galatRentang = "Tanggal mulai harus sebelum atau sama dengan tanggal selesai."
+            return
+        }
+        galatRentang = nil
+        await viewModel.muat(dari: dariQuery, sampai: sampaiQuery)
+    }
+}
+
+private struct HistoryContent: View {
+    @ObservedObject var viewModel: HistoryViewModel
+    @Binding var dari: Date
+    @Binding var sampai: Date
+    let galatRentang: String?
+    let tampilkanBulanIni: () -> Void
+    let muatUlang: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            kartuFilter
+
+            if let galatRentang {
+                KotakPesan(galatRentang, jenis: .galat)
+            }
+            if let galat = viewModel.galat {
+                KotakPesan(galat, jenis: .galat)
+            }
+            if viewModel.offline {
+                KotakPesan(
+                    "Sebagian data riwayat tidak dapat dimuat. Periksa jaringan lalu muat ulang.",
+                    jenis: .info
+                )
+            }
+
+            kartuRingkasan
+            if viewModel.memuat && viewModel.harian.isEmpty {
+                ProgressView("Memuat riwayat…")
+                    .frame(maxWidth: .infinity)
+                    .padding()
+            } else if viewModel.harian.isEmpty {
+                Kartu {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Belum Ada Riwayat")
+                            .font(Tipografi.judulKecil)
+                            .foregroundStyle(Warna.tinta)
+                        Text("Tidak ada absensi pada rentang tanggal ini.")
+                            .font(Tipografi.badan)
+                            .foregroundStyle(Warna.tintaLembut)
+                    }
+                }
+            } else {
+                ForEach(viewModel.harian) { hari in
+                    kartuHarian(hari)
+                }
+            }
+        }
+        .padding(16)
+    }
+
     private var kartuFilter: some View {
         Kartu {
             VStack(alignment: .leading, spacing: 10) {
@@ -94,20 +144,17 @@ struct HistoryView: View {
 
                 HStack(spacing: 8) {
                     TombolKedua(teks: "Bulan Ini") {
-                        let acuan = waktuAcuan
-                        dari = FormatTanggal.awalBulan(acuan)
-                        sampai = acuan
-                        Task { await muat() }
+                        tampilkanBulanIni()
                     }
                     TombolKedua(teks: "Tampilkan") {
-                        Task { await muat() }
+                        muatUlang()
                     }
                 }
             }
         }
     }
 
-    private func kartuRingkasan(_ viewModel: HistoryViewModel) -> some View {
+    private var kartuRingkasan: some View {
         Kartu {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 3) {
@@ -200,24 +247,6 @@ struct HistoryView: View {
             teks += " · belum check-out"
         }
         return teks
-    }
-
-    private var waktuAcuan: Date {
-        environment.serverClock.tersinkron
-            ? environment.serverClock.sekarang
-            : Date()
-    }
-
-    private func muat() async {
-        guard let viewModel else { return }
-        let dariQuery = FormatTanggal.queryString(dari)
-        let sampaiQuery = FormatTanggal.queryString(sampai)
-        guard dariQuery <= sampaiQuery else {
-            galatRentang = "Tanggal mulai harus sebelum atau sama dengan tanggal selesai."
-            return
-        }
-        galatRentang = nil
-        await viewModel.muat(dari: dariQuery, sampai: sampaiQuery)
     }
 }
 

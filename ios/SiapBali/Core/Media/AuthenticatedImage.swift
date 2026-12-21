@@ -3,7 +3,7 @@ import UIKit
 
 /// Foto profil yang membutuhkan bearer token.
 struct AuthenticatedImage: View {
-    @Environment(AppEnvironment.self) private var environment
+    @EnvironmentObject private var environment: AppEnvironment
 
     let personelId: String
     let versi: String

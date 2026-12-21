@@ -4,7 +4,7 @@ import UIKit
 // MARK: - Lokasi
 
 struct StrongPointLokasiView: View {
-    let viewModel: StrongPointViewModel
+    @ObservedObject var viewModel: StrongPointViewModel
     let ambilLokasi: () -> Void
 
     var body: some View {
@@ -164,7 +164,7 @@ struct StrongPointLokasiView: View {
 // MARK: - Selfie dan kirim
 
 struct StrongPointSelfieView: View {
-    let viewModel: StrongPointViewModel
+    @ObservedObject var viewModel: StrongPointViewModel
     let bukaKamera: () -> Void
 
     var body: some View {
@@ -275,17 +275,7 @@ struct StrongPointSelfieView: View {
                     }
                 )
 
-                TombolKedua(
-                    teks: "Simpan Offline",
-                    aktif: viewModel.bolehKirim,
-                    aksi: {
-                        Task {
-                            await viewModel.simpanOffline()
-                        }
-                    }
-                )
-
-                Text("Data strong point offline disimpan di perangkat dan dikirim saat jaringan tersedia.")
+                Text("Bila jaringan terputus, data strong point disimpan otomatis di perangkat dan dikirim saat koneksi tersedia.")
                     .font(Tipografi.kecil)
                     .foregroundStyle(Warna.tintaLembut)
             }
@@ -320,7 +310,7 @@ struct StrongPointSelfieView: View {
 // MARK: - Selesai
 
 struct StrongPointSelesaiView: View {
-    let viewModel: StrongPointViewModel
+    @ObservedObject var viewModel: StrongPointViewModel
 
     var body: some View {
         VStack(spacing: 18) {

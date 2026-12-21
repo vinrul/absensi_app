@@ -1,5 +1,5 @@
+import Combine
 import Foundation
-import Observation
 
 struct OpsiStatusAbsensi: Identifiable, Equatable {
     let kode: String
@@ -11,8 +11,7 @@ struct OpsiStatusAbsensi: Identifiable, Equatable {
 }
 
 @MainActor
-@Observable
-final class AbsensiViewModel {
+final class AbsensiViewModel: ObservableObject {
     enum Halaman: Equatable {
         case beranda
         case status
@@ -116,35 +115,35 @@ final class AbsensiViewModel {
 
     let locationService = LocationService()
 
-    private(set) var halaman: Halaman = .beranda
-    private(set) var konteks: KonteksAbsensi?
-    private(set) var memuatKonteks = false
-    private(set) var status: String?
-    private(set) var piketJenis: String?
-    private(set) var checkoutLuar = false
-    private(set) var checkout = false
-    private(set) var jenis = "masuk"
-    private(set) var kodeQr: String?
-    private(set) var jenisQr: String?
-    private(set) var titikApel: TitikApel?
-    private(set) var apelOffline = false
-    private(set) var mencariApel = false
-    private(set) var lat: Double?
-    private(set) var lng: Double?
-    private(set) var akurasi: Double?
-    private(set) var titikTerdekat: TitikTerdekatResponse?
-    private(set) var mengambilLokasi = false
-    private(set) var offlineLokasi = false
-    private(set) var fotoBase64: String?
-    private(set) var ukuranFotoKb: Int?
-    private(set) var liveness: HasilLiveness?
-    private(set) var mengirim = false
-    private(set) var pesanSukses: String?
+    @Published private(set) var halaman: Halaman = .beranda
+    @Published private(set) var konteks: KonteksAbsensi?
+    @Published private(set) var memuatKonteks = false
+    @Published private(set) var status: String?
+    @Published private(set) var piketJenis: String?
+    @Published private(set) var checkoutLuar = false
+    @Published private(set) var checkout = false
+    @Published private(set) var jenis = "masuk"
+    @Published private(set) var kodeQr: String?
+    @Published private(set) var jenisQr: String?
+    @Published private(set) var titikApel: TitikApel?
+    @Published private(set) var apelOffline = false
+    @Published private(set) var mencariApel = false
+    @Published private(set) var lat: Double?
+    @Published private(set) var lng: Double?
+    @Published private(set) var akurasi: Double?
+    @Published private(set) var titikTerdekat: TitikTerdekatResponse?
+    @Published private(set) var mengambilLokasi = false
+    @Published private(set) var offlineLokasi = false
+    @Published private(set) var fotoBase64: String?
+    @Published private(set) var ukuranFotoKb: Int?
+    @Published private(set) var liveness: HasilLiveness?
+    @Published private(set) var mengirim = false
+    @Published private(set) var pesanSukses: String?
 
-    var galat: String?
-    var galatQr: String?
-    var galatLokasi: String?
-    var galatFoto: String?
+    @Published var galat: String?
+    @Published var galatQr: String?
+    @Published var galatLokasi: String?
+    @Published var galatFoto: String?
 
     init(
         absensi: any AbsensiProviding,
@@ -451,14 +450,6 @@ final class AbsensiViewModel {
         } catch {
             galat = error.localizedDescription
         }
-    }
-
-    func simpanOffline() async {
-        guard bolehKirim,
-              let request = await buatRequest(isOffline: true) else {
-            return
-        }
-        await simpanKeAntrean(request)
     }
 
     func selesai() {

@@ -1,24 +1,23 @@
+import Combine
 import Foundation
-import Observation
 
 /// Jam server WITA yang berdetak lokal.
 ///
 /// Offset dihitung dari `GET /waktu` memakai titik tengah latensi request,
 /// lalu jam diperbarui tiap detik. Resync dilakukan tiap 5 menit dan saat app aktif.
 @MainActor
-@Observable
-final class ServerClock {
+final class ServerClock: ObservableObject {
     private let api: ApiClient
     private var tugas: Task<Void, Never>?
     private var sedangSinkron = false
 
-    private(set) var offset: TimeInterval = 0
-    private(set) var tanggalServer = ""
-    private(set) var jamServer = ""
-    private(set) var zona = "Asia/Makassar"
-    private(set) var palsu = false
-    private(set) var sekarang = Date()
-    private(set) var tersinkron = false
+    @Published private(set) var offset: TimeInterval = 0
+    @Published private(set) var tanggalServer = ""
+    @Published private(set) var jamServer = ""
+    @Published private(set) var zona = "Asia/Makassar"
+    @Published private(set) var palsu = false
+    @Published private(set) var sekarang = Date()
+    @Published private(set) var tersinkron = false
 
     init(api: ApiClient) {
         self.api = api

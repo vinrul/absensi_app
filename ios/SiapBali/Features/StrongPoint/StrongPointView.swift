@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 
 struct StrongPointView: View {
-    @Environment(AppEnvironment.self) private var environment
+    @EnvironmentObject private var environment: AppEnvironment
 
     let refreshToken: Int
     let onSelesai: () -> Void
@@ -23,7 +23,11 @@ struct StrongPointView: View {
     var body: some View {
         Group {
             if let viewModel {
-                konten(viewModel)
+                StrongPointKonten(
+                    viewModel: viewModel,
+                    ambilLokasi: ambilLokasi,
+                    bukaKamera: bukaKamera
+                )
             } else {
                 ProgressView("Menyiapkan strong point…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -44,7 +48,7 @@ struct StrongPointView: View {
             await viewModel?.muat()
             await viewModel?.sinkronkanAntrean()
         }
-        .onChange(of: refreshToken) { _, _ in
+        .onChange(of: refreshToken) { _ in
             Task {
                 await viewModel?.muat()
             }
@@ -59,33 +63,6 @@ struct StrongPointView: View {
                     tampilKamera = false
                 }
             )
-        }
-    }
-
-    @ViewBuilder
-    private func konten(_ viewModel: StrongPointViewModel) -> some View {
-        switch viewModel.halaman {
-        case .daftar:
-            StrongPointDaftarView(
-                viewModel: viewModel,
-                sinkronAntrean: {
-                    Task {
-                        await viewModel.sinkronkanAntrean()
-                    }
-                }
-            )
-        case .lokasi:
-            StrongPointLokasiView(
-                viewModel: viewModel,
-                ambilLokasi: ambilLokasi
-            )
-        case .selfie:
-            StrongPointSelfieView(
-                viewModel: viewModel,
-                bukaKamera: bukaKamera
-            )
-        case .selesai:
-            StrongPointSelesaiView(viewModel: viewModel)
         }
     }
 
@@ -126,8 +103,40 @@ struct StrongPointView: View {
 
 // MARK: - Daftar sesi
 
+private struct StrongPointKonten: View {
+    @ObservedObject var viewModel: StrongPointViewModel
+    let ambilLokasi: () -> Void
+    let bukaKamera: () -> Void
+
+    var body: some View {
+        switch viewModel.halaman {
+        case .daftar:
+            StrongPointDaftarView(
+                viewModel: viewModel,
+                sinkronAntrean: {
+                    Task {
+                        await viewModel.sinkronkanAntrean()
+                    }
+                }
+            )
+        case .lokasi:
+            StrongPointLokasiView(
+                viewModel: viewModel,
+                ambilLokasi: ambilLokasi
+            )
+        case .selfie:
+            StrongPointSelfieView(
+                viewModel: viewModel,
+                bukaKamera: bukaKamera
+            )
+        case .selesai:
+            StrongPointSelesaiView(viewModel: viewModel)
+        }
+    }
+}
+
 private struct StrongPointDaftarView: View {
-    let viewModel: StrongPointViewModel
+    @ObservedObject var viewModel: StrongPointViewModel
     let sinkronAntrean: () -> Void
 
     var body: some View {

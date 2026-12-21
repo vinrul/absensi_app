@@ -1,5 +1,5 @@
+import Combine
 import Foundation
-import Observation
 
 struct StatusRiwayat: Identifiable, Equatable {
     let kode: String
@@ -133,18 +133,17 @@ enum RiwayatBuilder {
 }
 
 @MainActor
-@Observable
-final class HistoryViewModel {
+final class HistoryViewModel: ObservableObject {
     private let absensi: any AbsensiProviding
     private let strongPoint: any StrongPointProviding
 
-    private(set) var daftarAbsensi: [Absensi] = []
-    private(set) var jadwalPh: [JadwalPhSaya] = []
-    private(set) var absensiPh: [AbsensiPh] = []
-    private(set) var memuat = false
-    private(set) var offline = false
+    @Published private(set) var daftarAbsensi: [Absensi] = []
+    @Published private(set) var jadwalPh: [JadwalPhSaya] = []
+    @Published private(set) var absensiPh: [AbsensiPh] = []
+    @Published private(set) var memuat = false
+    @Published private(set) var offline = false
 
-    var galat: String?
+    @Published var galat: String?
 
     init(
         absensi: any AbsensiProviding,

@@ -1,7 +1,8 @@
 import SwiftUI
 
 struct HomeView: View {
-    @Environment(AppEnvironment.self) private var environment
+    @EnvironmentObject private var environment: AppEnvironment
+    @EnvironmentObject private var appSession: AppSession
 
     let refreshToken: Int
     let onBukaAbsensi: () -> Void
@@ -23,7 +24,7 @@ struct HomeView: View {
             if let viewModel {
                 HomeContent(
                     viewModel: viewModel,
-                    pengguna: environment.appSession.pengguna,
+                    pengguna: appSession.pengguna,
                     clock: environment.serverClock,
                     jumlahAntrean: jumlahAntrean,
                     aksiAbsen: onBukaAbsensi,
@@ -83,7 +84,7 @@ struct HomeView: View {
                 jumlahAntrean = await hitungAntrean()
             }
         }
-        .onChange(of: refreshToken) { _, _ in
+        .onChange(of: refreshToken) { _ in
             Task {
                 await viewModel?.muat()
                 jumlahAntrean = await hitungAntrean()
@@ -96,7 +97,7 @@ struct HomeView: View {
         ) {
             Button("Keluar", role: .destructive) {
                 Task {
-                    await environment.appSession.logout()
+                    await appSession.logout()
                 }
             }
             Button("Batal", role: .cancel) {}
@@ -122,9 +123,9 @@ struct HomeView: View {
 }
 
 private struct HomeContent: View {
-    let viewModel: HomeViewModel
+    @ObservedObject var viewModel: HomeViewModel
     let pengguna: User?
-    let clock: ServerClock
+    @ObservedObject var clock: ServerClock
     let jumlahAntrean: Int
     let aksiAbsen: () -> Void
     let sinkronAntrean: () -> Void

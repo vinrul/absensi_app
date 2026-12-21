@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct ChangePasswordView: View {
-    @Bindable var session: AppSession
+    @ObservedObject var session: AppSession
 
     @State private var passwordLama = ""
     @State private var passwordBaru = ""
@@ -79,13 +79,13 @@ struct ChangePasswordView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Warna.latar)
-        .onChange(of: passwordLama) { _, _ in
+        .onChange(of: passwordLama) { _ in
             session.galat = nil
         }
-        .onChange(of: passwordBaru) { _, _ in
+        .onChange(of: passwordBaru) { _ in
             session.galat = nil
         }
-        .onChange(of: konfirmasi) { _, _ in
+        .onChange(of: konfirmasi) { _ in
             session.galat = nil
         }
     }

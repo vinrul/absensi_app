@@ -1,5 +1,5 @@
+import Combine
 import Foundation
-import Observation
 
 /// Ringkasan satu sesi strong point untuk ditampilkan di daftar.
 struct SesiStrongPointHariIni: Identifiable, Equatable {
@@ -39,8 +39,7 @@ struct SesiStrongPointHariIni: Identifiable, Equatable {
 }
 
 @MainActor
-@Observable
-final class StrongPointViewModel {
+final class StrongPointViewModel: ObservableObject {
     enum Halaman: Equatable {
         case daftar
         case lokasi
@@ -56,27 +55,27 @@ final class StrongPointViewModel {
 
     let locationService = LocationService()
 
-    private(set) var jadwal: [JadwalPhSaya] = []
-    private(set) var absensi: [AbsensiPh] = []
-    private(set) var antrean: [AbsensiPhAntrean] = []
-    private(set) var memuat = false
-    private(set) var offline = false
-    private(set) var halaman: Halaman = .daftar
-    private(set) var sesiDipilih: JadwalPhSaya?
-    private(set) var jenis = "masuk"
-    private(set) var lat: Double?
-    private(set) var lng: Double?
-    private(set) var akurasi: Double?
-    private(set) var mengambilLokasi = false
-    private(set) var fotoBase64: String?
-    private(set) var ukuranFotoKb: Int?
-    private(set) var mengirim = false
-    private(set) var pesanSukses: String?
-    private(set) var pesanAntrean: String?
+    @Published private(set) var jadwal: [JadwalPhSaya] = []
+    @Published private(set) var absensi: [AbsensiPh] = []
+    @Published private(set) var antrean: [AbsensiPhAntrean] = []
+    @Published private(set) var memuat = false
+    @Published private(set) var offline = false
+    @Published private(set) var halaman: Halaman = .daftar
+    @Published private(set) var sesiDipilih: JadwalPhSaya?
+    @Published private(set) var jenis = "masuk"
+    @Published private(set) var lat: Double?
+    @Published private(set) var lng: Double?
+    @Published private(set) var akurasi: Double?
+    @Published private(set) var mengambilLokasi = false
+    @Published private(set) var fotoBase64: String?
+    @Published private(set) var ukuranFotoKb: Int?
+    @Published private(set) var mengirim = false
+    @Published private(set) var pesanSukses: String?
+    @Published private(set) var pesanAntrean: String?
 
-    var galat: String?
-    var galatLokasi: String?
-    var galatFoto: String?
+    @Published var galat: String?
+    @Published var galatLokasi: String?
+    @Published var galatFoto: String?
 
     init(
         strongPoint: any StrongPointProviding,
@@ -332,13 +331,6 @@ final class StrongPointViewModel {
         } catch {
             galat = error.localizedDescription
         }
-    }
-
-    func simpanOffline() async {
-        guard bolehKirim, let request = buatRequest(isOffline: true) else {
-            return
-        }
-        await simpanKeAntrean(request)
     }
 
     func kembali() {

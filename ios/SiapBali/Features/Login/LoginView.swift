@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct LoginView: View {
-    @Bindable var session: AppSession
+    @ObservedObject var session: AppSession
 
     @State private var nrp = ""
     @State private var password = ""
@@ -91,10 +91,10 @@ struct LoginView: View {
                 }
             }
         }
-        .onChange(of: nrp) { _, _ in
+        .onChange(of: nrp) { _ in
             session.galat = nil
         }
-        .onChange(of: password) { _, _ in
+        .onChange(of: password) { _ in
             session.galat = nil
         }
     }

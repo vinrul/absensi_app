@@ -2,33 +2,34 @@ import SwiftUI
 
 /// Root yang memilih layar sesuai status sesi.
 struct RootView: View {
-    @Environment(AppEnvironment.self) private var environment
+    @EnvironmentObject private var environment: AppEnvironment
+    @EnvironmentObject private var appSession: AppSession
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
-            switch environment.appSession.status {
+            switch appSession.status {
             case .memuat:
                 SplashView()
             case .belumLogin:
-                LoginView(session: environment.appSession)
+                LoginView(session: appSession)
             case .harusGantiPassword:
-                ChangePasswordView(session: environment.appSession)
+                ChangePasswordView(session: appSession)
             case .wizardIzin:
-                PermissionWizardView(session: environment.appSession)
+                PermissionWizardView(session: appSession)
             case .siap:
                 MainTabView()
             }
         }
         .task {
             environment.serverClock.mulai()
-            await environment.appSession.restore()
+            await appSession.restore()
         }
-        .onChange(of: scenePhase) { _, fase in
+        .onChange(of: scenePhase) { fase in
             guard fase == .active else { return }
             Task {
                 await environment.serverClock.sinkron()
-                if environment.appSession.status == .siap {
+                if appSession.status == .siap {
                     _ = await environment.absensiQueue.sinkronkan()
                     _ = await environment.strongPointQueue.sinkronkan()
                 }

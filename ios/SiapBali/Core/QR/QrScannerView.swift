@@ -1,12 +1,11 @@
 import AVFoundation
-import Observation
+import Combine
 import SwiftUI
 import UIKit
 
 @MainActor
-@Observable
-final class QrScannerModel {
-    var galat: String?
+final class QrScannerModel: ObservableObject {
+    @Published var galat: String?
     var kodeTerbaca = false
     weak var controller: QrScannerController?
     var onHasil: ((String) -> Void)?
@@ -135,7 +134,7 @@ struct QrPreview: UIViewControllerRepresentable {
 }
 
 struct QrScannerView: View {
-    @State private var model = QrScannerModel()
+    @StateObject private var model = QrScannerModel()
 
     let onHasil: (String) -> Void
     let onBatal: () -> Void

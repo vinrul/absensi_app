@@ -87,16 +87,21 @@ sisi**, (3) **tengok ke sisi sebaliknya**.
 
 Ambang yang dipakai bersama (MediaPipe Face Mesh; iOS memakai landmark Vision):
 
-- **Kedip:** rasio tinggi/lebar mata < `0,16` dianggap tertutup dan > `0,22` dianggap
-  terbuka; kedua mata dirata-rata. Urutan tutup lalu buka harus terdeteksi. Indeks
-  MediaPipe: 33/133/159/145 dan 362/263/386/374.
-- **Tengok:** ujung hidung (indeks 1) bergeser terhadap tengah pipi (234/454) lebih dari
-  `0,08 × lebar pipi` ke salah satu sisi; iOS memakai rata-rata X hidung − 0,5 pada
-  bounding box dengan ambang `0,06`. Arah pertama harus diikuti arah sebaliknya.
+- **Kedip:** Android dan web memakai rasio tinggi/lebar mata < `0,16` tertutup dan
+  > `0,22` terbuka; kedua mata dirata-rata. Indeks MediaPipe:
+  33/133/159/145 dan 362/263/386/374. iOS (Vision) memakai ambang adaptif terhadap
+  median 9 sampel terakhir: tertutup bila rasio < `60%` median, terbuka kembali bila
+  > `80%` median (minimal 3 sampel untuk kalibrasi), sehingga tetap bekerja untuk bentuk
+  mata dan kacamata berbeda. Urutan tutup lalu buka harus terdeteksi.
+- **Tengok:** Android/web memakai ujung hidung (indeks 1) yang bergeser terhadap tengah
+  pipi (234/454) lebih dari `0,08 × lebar pipi` ke salah satu sisi. iOS memakai yaw
+  wajah Vision (`VNFaceObservation.yaw`) dengan ambang ±`0,30` rad (±17°); bila yaw
+  tidak tersedia, fallback ke rata-rata X hidung − 0,5 pada bounding box dengan ambang
+  `0,06`. Arah pertama harus diikuti arah sebaliknya.
 - **Kualitas:** wajah minimal `14%` bingkai dan berada di area tengah (0,15–0,85);
   sampel tanpa wajah atau wajah kecil diabaikan tanpa mereset langkah.
-- Frekuensi analisis: web tiap ≥ 90 ms, iOS tiap 0,2 detik, Android pada analyzer kamera
-  pratinjau.
+- Frekuensi analisis: web tiap ≥ 90 ms, iOS tiap ≥ 50 ms (sesi kamera selfie memakai
+  preset `.high`), Android pada analyzer kamera pratinjau.
 
 Klien mengirim metadata pada `POST /api/v1/absensi`:
 

@@ -1,5 +1,5 @@
+import Combine
 import Foundation
-import Observation
 
 enum PangkatSemua {
     static let polri = [
@@ -34,24 +34,23 @@ enum PangkatSemua {
 }
 
 @MainActor
-@Observable
-final class ProfileViewModel {
+final class ProfileViewModel: ObservableObject {
     private let auth: AuthRepository
     private let onPengguna: (User) -> Void
 
-    private(set) var pengguna: User
-    private(set) var memuat = false
-    private(set) var menyimpan = false
-    private(set) var mengunggah = false
-    private(set) var fotoVersi = UUID().uuidString
-    var galat: String?
-    var info: String?
+    @Published private(set) var pengguna: User
+    @Published private(set) var memuat = false
+    @Published private(set) var menyimpan = false
+    @Published private(set) var mengunggah = false
+    @Published private(set) var fotoVersi = UUID().uuidString
+    @Published var galat: String?
+    @Published var info: String?
 
-    var nama: String
-    var pangkat: String
-    var jabatan: String
-    var phone: String
-    var email: String
+    @Published var nama: String
+    @Published var pangkat: String
+    @Published var jabatan: String
+    @Published var phone: String
+    @Published var email: String
 
     init(
         auth: AuthRepository,

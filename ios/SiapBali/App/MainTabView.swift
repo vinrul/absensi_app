@@ -51,7 +51,7 @@ struct MainTabView: View {
             .tag(2)
         }
         .tint(Warna.brand)
-        .onChange(of: pilihanTab) { _, tab in
+        .onChange(of: pilihanTab) { tab in
             if tab == 2 {
                 refreshStrong += 1
             }

@@ -2,12 +2,14 @@ import SwiftUI
 
 @main
 struct SiapBaliApp: App {
-    @State private var environment = AppEnvironment()
+    @StateObject private var environment = AppEnvironment()
 
     var body: some Scene {
         WindowGroup {
             RootView()
-                .environment(environment)
+                .environmentObject(environment)
+                .environmentObject(environment.appSession)
+                .environmentObject(environment.serverClock)
         }
     }
 }

@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct ProfileChangePasswordView: View {
-    @Environment(AppEnvironment.self) private var environment
+    @EnvironmentObject private var appSession: AppSession
     @Environment(\.dismiss) private var dismiss
 
     @State private var passwordLama = ""
@@ -35,7 +35,7 @@ struct ProfileChangePasswordView: View {
                                 jenis: .galat
                             )
                         }
-                        if let galat = environment.appSession.galat {
+                        if let galat = appSession.galat {
                             KotakPesan(galat, jenis: .galat)
                         }
 
@@ -46,7 +46,7 @@ struct ProfileChangePasswordView: View {
 
                         TombolUtama(
                             teks: "Simpan Password",
-                            memuat: environment.appSession.memuat,
+                            memuat: appSession.memuat,
                             aktif: bisaSimpan,
                             aksi: simpan
                         )
@@ -64,14 +64,14 @@ struct ProfileChangePasswordView: View {
                 Button("Batal") { dismiss() }
             }
         }
-        .onChange(of: passwordLama) { _, _ in
-            environment.appSession.galat = nil
+        .onChange(of: passwordLama) { _ in
+            appSession.galat = nil
         }
-        .onChange(of: passwordBaru) { _, _ in
-            environment.appSession.galat = nil
+        .onChange(of: passwordBaru) { _ in
+            appSession.galat = nil
         }
-        .onChange(of: konfirmasi) { _, _ in
-            environment.appSession.galat = nil
+        .onChange(of: konfirmasi) { _ in
+            appSession.galat = nil
         }
     }
 
@@ -80,17 +80,17 @@ struct ProfileChangePasswordView: View {
             && !passwordBaru.isEmpty
             && passwordBaru == konfirmasi
             && passwordBaru != passwordLama
-            && !environment.appSession.memuat
+            && !appSession.memuat
     }
 
     private func simpan() {
         guard bisaSimpan else { return }
         Task {
-            await environment.appSession.gantiPassword(
+            await appSession.gantiPassword(
                 lama: passwordLama,
                 baru: passwordBaru
             )
-            if environment.appSession.status == .belumLogin {
+            if appSession.status == .belumLogin {
                 dismiss()
             }
         }

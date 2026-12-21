@@ -196,28 +196,6 @@ final class StrongPointViewModelTests: XCTestCase {
         XCTAssertEqual(item.first?.fotoBase64, "abc")
     }
 
-    func testSimpanOfflineTidakMemanggilServer() async {
-        let jadwal = jadwalUji()
-        let provider = FakeStrongPointProvider(jadwal: [jadwal], absensi: [])
-        let queue = FakeStrongPointQueue()
-        let viewModel = buatViewModel(
-            provider: provider,
-            queue: queue,
-            sekarang: { self.waktuWITA(10, 0) }
-        )
-
-        viewModel.pilihSesi(jadwal, jenis: "masuk")
-        viewModel.perbaruiLokasi(latitude: -8.65, longitude: 115.22, akurasi: 5)
-        viewModel.terimaSelfie(HasilSelfie(base64: "abc", ukuranKb: 1))
-        await viewModel.simpanOffline()
-
-        let permintaan = await provider.permintaan
-        let item = await queue.daftar()
-        XCTAssertTrue(permintaan.isEmpty)
-        XCTAssertEqual(item.count, 1)
-        XCTAssertEqual(viewModel.halaman, .selesai)
-    }
-
     // MARK: - Helper
 
     private func buatViewModel(

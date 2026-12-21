@@ -1,10 +1,9 @@
+import Combine
 import Foundation
-import Observation
 
 /// Titik pusat dependensi aplikasi.
 @MainActor
-@Observable
-final class AppEnvironment {
+final class AppEnvironment: ObservableObject {
     let configuration: APIConfiguration
     let sessionStore: SessionStore
     let apiClient: ApiClient

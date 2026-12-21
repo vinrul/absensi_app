@@ -3,8 +3,10 @@
 > **Status:** Tahap 5 selesai (13 Desember 2026): alur absensi lengkap
 > (status → QR → lokasi/radius → selfie → kirim), QR titik/apel, Strong Point,
 > antrean offline dengan hapus per item, profil (ubah data/foto/password/logout),
-> serta riwayat absensi + strong point. 79 unit test lulus. Uji kamera/QR/GPS di
-> iPhone fisik dan TestFlight belum dilakukan pada sesi ini.
+> serta riwayat absensi + strong point. **21 Desember 2026:** deployment target
+> diturunkan ke **iOS 16.0**; build dan 91 unit test lulus di simulator iPhone 15 Pro
+> iOS 17.2. Uji kamera/QR/GPS/liveness di iPhone fisik dan TestFlight belum dilakukan
+> pada sesi ini.
 > Dokumen ini adalah sumber kebenaran untuk agent yang mengerjakan aplikasi iOS di
 > MacBook Air.
 >
@@ -23,7 +25,7 @@
 | Backend | Memakai API yang sama (`/api/v1`), tanpa backend terpisah |
 | Background tracking | **Tidak wajib di v1**; arsitektur disiapkan agar bisa ditambah nanti |
 | Bahasa | UI, pesan error, komentar, dan dokumentasi **Bahasa Indonesia** |
-| Target minimum | **iOS 17+** (sesuaikan dengan iPhone uji dan kebijakan perangkat personel) |
+| Target minimum | **iOS 16+** (turun dari iOS 17; UI memakai `ObservableObject`/`@Published` dan `MKMapView` agar tetap kompatibel) |
 | Perangkat | iPhone saja, portrait |
 | Bundle ID | `id.jagradewata.siapbali` — cek ketersediaan di Apple Developer/App Store Connect; jika bentrok, pakai `id.jagradewata.siapbali.ios` |
 | Nama tampilan | **SIAP Bali** |
@@ -62,8 +64,8 @@ Backend produksi: `https://absensi.jagradewata.id/api/v1/`.
   Strong Point, antrean offline (termasuk hapus per item), profil (ubah data/foto/
   ganti password/logout), dan riwayat absensi + strong point. Selfie dipotong ke area
   wajah lalu diperkecil ke maksimal 640 px JPEG; ikon aplikasi memakai `siap_bali_rev.png`
-  tanpa alpha. 79 unit test lulus.
-- **Uji perangkat:** simulator iPhone 15 Pro iOS 17.2 lulus build/test; build Debug
+  tanpa alpha. 91 unit test lulus pada build target iOS 16.0 (21 Desember 2026).
+- **Uji perangkat:** simulator iPhone 15 Pro iOS 17.2 lulus build/test dengan deployment target 16.0 (runtime iOS 16 belum terpasang); build Debug
   terbaru sudah terpasang dan berjalan di **iPhone 13 fisik**. Mode gelap dipaksa
   `Light` agar teks input tetap terbaca. Kamera, QR, dan GPS perlu uji manual lanjutan.
 - **App Review:** archive Release + export IPA App Store sukses. App record **SIAP Bali**
@@ -140,6 +142,8 @@ Kondisi mesin saat ini (13 Desember 2026):
 - macOS 26.7.3 (25G342), MacBook Air M1, 8 GB RAM.
 - Xcode 27.2 (27B52), Swift 6.4.2, iOS SDK 27.2.
 - Runtime simulator iOS 17.2 dan iOS 27.2; build/test memakai iPhone 15 Pro (iOS 17.2).
+  Runtime iOS 16 belum terpasang; untuk uji runtime iOS 16 perlu unduh runtime tersebut
+  atau gunakan perangkat fisik iOS 16.
 - Project digenerate dengan **XcodeGen 2.49.1** dari `ios/project.yml`.
 
 ### 4.2 iPhone fisik
@@ -306,7 +310,9 @@ dan `Features/Offline/OfflineQueueView.swift`.
 
 ### 5.2 Pola
 
-- **SwiftUI + MVVM ringan**: View + `@Observable` ViewModel (iOS 17+).
+- **SwiftUI + MVVM ringan**: View + `ObservableObject`/`@Published` (iOS 16+), dengan
+  `@EnvironmentObject` untuk `AppEnvironment`/`AppSession`/`ServerClock` dan `@ObservedObject`
+  untuk view model layar. Peta memakai `MKMapView` lewat `UIViewRepresentable`.
 - **async/await** untuk API, lokasi, dan kamera.
 - **Actor** untuk token refresh dan antrean offline agar tidak ada race.
 - **Dependency injection** lewat `AppEnvironment` agar mudah diuji.
@@ -637,7 +643,8 @@ Aturan aktif:
 - Kompresi: crop area wajah dengan margin 45% lebar dan 55% tinggi, sisi maksimal
   640 px, JPEG kualitas ~0.8, base64 tanpa prefix.
 - Ringkasan: aksi, status, titik, QR, koordinat.
-- Tombol **Kirim Absensi**; tombol **Simpan Offline** saat server tidak terjangkau.
+- Tombol **Kirim Absensi**; bila jaringan gagal, absensi disimpan otomatis ke antrean offline
+  (tanpa tombol **Simpan Offline** manual di iOS).
 - Setelah sukses: kembali ke beranda, muat ulang `hari-ini`/`konteks`, tampilkan pesan
   jam absensi.
 
@@ -649,8 +656,8 @@ Aturan aktif:
   area wajah dengan margin 45% horizontal/55% vertikal seperti Android, resize
   maksimal 640 px, JPEG 0.8.
 - Antrean offline absensi harian dan Strong Point disimpan di dua file terpisah;
-  item disimpan otomatis saat pengiriman gagal karena jaringan, atau lewat tombol
-  **Simpan Offline**. Sinkron dilakukan saat app aktif dan lewat tombol di Beranda/tab Strong.
+  item disimpan otomatis saat pengiriman gagal karena jaringan (tanpa tombol manual di iOS).
+  Sinkron dilakukan saat app aktif dan lewat tombol di Beranda/tab Strong.
 - iOS tidak memiliki API publik fake GPS; `is_mock_suspect` selalu `false`.
 
 ### 8.5 Strong Point
@@ -888,7 +895,7 @@ ios/fastlane/test_output/
 3. Di Xcode:
    - target → Signing & Capabilities → pilih team,
    - automatic signing,
-   - deployment target iOS 17,
+   - deployment target iOS 16,
    - device family iPhone,
    - version `1.0.0`, build `1`,
    - App Icons 1024×1024.
@@ -1027,7 +1034,7 @@ Sebutkan risiko dan pertanyaan yang belum terjawab. Berhenti setelah rencana.
 ### Prompt 1 — setup project & core
 
 ```text
-Lanjutkan dari rencana. Buat project Xcode `ios/SiapBali.xcodeproj` (SwiftUI, iOS 17+,
+Lanjutkan dari rencana. Buat project Xcode `ios/SiapBali.xcodeproj` (SwiftUI, iOS 16+,
 iPhone, portrait). Tambahkan struktur folder di docs/ios/README.md §5.1.
 Implementasikan:
 - AppEnvironment + konfigurasi API_BASE_URL Debug/Release
@@ -1139,8 +1146,10 @@ Laporkan hasil. Jangan ubah perilaku kanal lain.
 5. **Face detection** — Vision hanya mendeteksi wajah, bukan identitas; face matching
    belum tersedia di backend.
 6. **Fake GPS** — tidak ada API publik iOS; kirim `is_mock_suspect=false`.
-7. **Deployment target** — sesuaikan dengan iPhone personel; iOS 17+ mungkin terlalu
-   tinggi bila banyak perangkat lama.
+7. **Deployment target** — saat ini **iOS 16+** (turun dari 17.0 pada 21 Des 2026).
+   Turun ke iOS 15 masih dimungkinkan toolchain (SDK 27.2 minimum 15.0), tetapi perlu
+   refactor `NavigationStack` → `NavigationView`, `PhotosPicker` → `PHPickerViewController`,
+   dan `scrollDismissesKeyboard`, lalu diuji pada runtime/perangkat iOS 15.
 8. **Bundle ID** — cek ketersediaan; jangan ubah setelah upload pertama.
 9. **Review kepolisian** — siapkan akun demo, privacy policy, dan surat kewenangan.
 10. **MacBook Air M1** — pastikan macOS/Xcode kompatibel dan ruang disk cukup

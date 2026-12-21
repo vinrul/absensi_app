@@ -1,17 +1,16 @@
 import AVFoundation
-import Observation
+import Combine
 import QuartzCore
 import SwiftUI
 import UIKit
 
 @MainActor
-@Observable
-final class SelfieCameraModel {
-    var wajahTerdeteksi = false
-    var langkahLiveness = 0
-    var livenessLulus = false
-    var galat: String?
-    var memproses = false
+final class SelfieCameraModel: ObservableObject {
+    @Published var wajahTerdeteksi = false
+    @Published var langkahLiveness = 0
+    @Published var livenessLulus = false
+    @Published var galat: String?
+    @Published var memproses = false
     weak var controller: SelfieCameraController?
     var onHasil: ((HasilSelfie, HasilLiveness) -> Void)?
 
@@ -124,7 +123,7 @@ final class SelfieCameraController: UIViewController,
         }
 
         session.beginConfiguration()
-        session.sessionPreset = .photo
+        session.sessionPreset = .high
         if session.canAddInput(input) {
             session.addInput(input)
         }
@@ -146,15 +145,15 @@ final class SelfieCameraController: UIViewController,
         session.commitConfiguration()
 
         if let connection = videoOutput?.connection(with: .video),
-           connection.isVideoRotationAngleSupported(90) {
-            connection.videoRotationAngle = 90
+           connection.isVideoOrientationSupported {
+            connection.videoOrientation = .portrait
         }
 
         let preview = AVCaptureVideoPreviewLayer(session: session)
         preview.videoGravity = .resizeAspectFill
         if let connection = preview.connection,
-           connection.isVideoRotationAngleSupported(90) {
-            connection.videoRotationAngle = 90
+           connection.isVideoOrientationSupported {
+            connection.videoOrientation = .portrait
         }
         view.layer.addSublayer(preview)
         previewLayer = preview
@@ -184,12 +183,17 @@ final class SelfieCameraController: UIViewController,
         from connection: AVCaptureConnection
     ) {
         let sekarang = CACurrentMediaTime()
-        guard sekarang - cekTerakhir >= 0.2 else { return }
+        guard sekarang - cekTerakhir >= 0.05 else { return }
         cekTerakhir = sekarang
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else {
             return
         }
-        let sampel = FaceDetector.analisisLiveness(pada: pixelBuffer)
+        let sampel: SampelLiveness
+        if pelacak.langkah == 0 {
+            sampel = FaceDetector.analisisKedip(pada: pixelBuffer)
+        } else {
+            sampel = FaceDetector.analisisTengok(pada: pixelBuffer)
+        }
         let ada = sampel.adaWajah && sampel.cukup
         if ada && !pelacak.selesai {
             pelacak.proses(sampel)
@@ -236,7 +240,7 @@ struct SelfiePreview: UIViewControllerRepresentable {
 }
 
 struct SelfieCameraView: View {
-    @State private var model = SelfieCameraModel()
+    @StateObject private var model = SelfieCameraModel()
 
     let onHasil: (HasilSelfie, HasilLiveness) -> Void
     let onBatal: () -> Void

@@ -13,7 +13,7 @@ Dokumen ini adalah runbook rilis iOS. Status terakhir: **13 Desember 2026, 17.37
 | Bundle ID | `id.jagradewata.siapbali` |
 | Bundle ID staging | `id.jagradewata.siapbali.staging` (nama **SIAP Bali Staging**) |
 | Version / Build | `1.0.0` / `1` |
-| Deployment target | iOS 17.0 |
+| Deployment target | iOS 16.0 di source (build `1.0.0 (1)` yang sudah diunggah masih iOS 17.0) |
 | Perangkat | iPhone, portrait |
 | Server produksi | `https://absensi.jagradewata.id/api/v1/` |
 | Server staging | `https://absensi-staging.vinrul.my.id/api/v1/` |
@@ -60,7 +60,7 @@ xcodebuild -exportArchive \
 
 Hasil yang sudah diverifikasi:
 
-- Unit test: **79/79 lulus** di simulator iPhone 15 Pro iOS 17.2.
+- Unit test: **91/91 lulus** di simulator iPhone 15 Pro iOS 17.2 dengan deployment target 16.0 (21 Des 2026; arsip `1.0.0 (1)` sebelumnya dibuat dengan target 17.0).
 - Archive: `ios/DerivedData/Archives/SiapBali-1.0.0.xcarchive`
 - IPA: `ios/DerivedData/Export/SiapBali.ipa`
 - Signature IPA: **Apple Distribution: Nur Widyastomo (NNLKN2Q54M)**

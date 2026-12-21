@@ -18,6 +18,7 @@
 		14E63798D878E5A228794767 /* OfflineQueueView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F71862EADB432F3E3A2C2A27 /* OfflineQueueView.swift */; };
 		1AD5BDE138BDA17D1FE72C32 /* WaktuISO.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CEEAB74DF2A475D5B66626B /* WaktuISO.swift */; };
 		2436304A2267D2DB27860B0F /* StrongPointRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 005301A480ECAEBCD8E2CE48 /* StrongPointRepository.swift */; };
+		2AB877660F87B66811B93CD9 /* Liveness.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D60D372F0CFF6C039F9A9F6 /* Liveness.swift */; };
 		2BA623C2B4359D0EAE5FD46B /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 75F8A676C021914724272459 /* PrivacyInfo.xcprivacy */; };
 		2C869B69BB52F28292071571 /* AbsensiRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E90BB8E176A0DACE3C6A190 /* AbsensiRepository.swift */; };
 		31E34A4302013C6A21E1AE38 /* AppSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59D9C070D7D314C93F8B489E /* AppSession.swift */; };
@@ -26,6 +27,7 @@
 		38BD4F8D6CBF9D07D02F19CB /* Labels.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE8110BD8123396800F17896 /* Labels.swift */; };
 		3A77A6C7C863E03737625AB4 /* HistoryViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56E9E96681F106B5CD3E366A /* HistoryViewModel.swift */; };
 		3A8E145830B8CF8B3513320B /* SiapBaliApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6499F477A554B1F01CCAE3A7 /* SiapBaliApp.swift */; };
+		3D8F6C65A0BF6A50E6E4B6F7 /* LivenessTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01D254073E012E075A7C74C8 /* LivenessTests.swift */; };
 		3F572A0A3B77A45832464C2A /* AuthRepositoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08A367371F480C06D377927D /* AuthRepositoryTests.swift */; };
 		46111357654145CAC91BFB46 /* SplashView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C98BEA578CC8A687B7F48718 /* SplashView.swift */; };
 		46F5068077B068E39054EF2B /* Colors.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8B98B428783472BC6462F5E /* Colors.swift */; };
@@ -105,11 +107,13 @@
 
 /* Begin PBXFileReference section */
 		005301A480ECAEBCD8E2CE48 /* StrongPointRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StrongPointRepository.swift; sourceTree = "<group>"; };
+		01D254073E012E075A7C74C8 /* LivenessTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LivenessTests.swift; sourceTree = "<group>"; };
 		02F9776816D0B13E626F4404 /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
 		08A367371F480C06D377927D /* AuthRepositoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthRepositoryTests.swift; sourceTree = "<group>"; };
 		0A553BD8D07B24CB8963309C /* HomeViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeViewModel.swift; sourceTree = "<group>"; };
 		0ABAA751394268A778F306E3 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
 		0D064211800A4B8C972A1403 /* AuthRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthRepository.swift; sourceTree = "<group>"; };
+		0D60D372F0CFF6C039F9A9F6 /* Liveness.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Liveness.swift; sourceTree = "<group>"; };
 		103A335B2583D1A7C49F7ACF /* FakeSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FakeSession.swift; sourceTree = "<group>"; };
 		13A547305BCEB93BE0117AAA /* SiapBali.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = SiapBali.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		23F687FE051BE61046FF3D8C /* PermissionWizardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionWizardView.swift; sourceTree = "<group>"; };
@@ -129,6 +133,7 @@
 		6499F477A554B1F01CCAE3A7 /* SiapBaliApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiapBaliApp.swift; sourceTree = "<group>"; };
 		64E7D041BFE9D2CEF123BE62 /* QrParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QrParserTests.swift; sourceTree = "<group>"; };
 		6AAEB6940D7D1966FDEE0E1D /* APIConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIConfiguration.swift; sourceTree = "<group>"; };
+		74DBDB8105DAACCB990EFE5B /* Staging.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Staging.xcconfig; sourceTree = "<group>"; };
 		75F8A676C021914724272459 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		78356FCF5C24CE57C3283E84 /* SessionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStore.swift; sourceTree = "<group>"; };
 		7D7C82178105977714F3097C /* AbsensiDto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AbsensiDto.swift; sourceTree = "<group>"; };
@@ -214,6 +219,7 @@
 			children = (
 				9640429A68B5F44249A0EAED /* Debug.xcconfig */,
 				02F9776816D0B13E626F4404 /* Release.xcconfig */,
+				74DBDB8105DAACCB990EFE5B /* Staging.xcconfig */,
 			);
 			path = Config;
 			sourceTree = "<group>";
@@ -245,6 +251,7 @@
 				EC61800B524ABF9A42B1D57C /* GeoMathTests.swift */,
 				89B9820692B0CCCD002AC3FC /* HistoryViewModelTests.swift */,
 				B2CDEE98A165995F2BB904B4 /* HomeViewModelTests.swift */,
+				01D254073E012E075A7C74C8 /* LivenessTests.swift */,
 				D640A756BF6659C2B1CE15FA /* ProfileViewModelTests.swift */,
 				64E7D041BFE9D2CEF123BE62 /* QrParserTests.swift */,
 				803E0BF9B1A62705EED64091 /* SelfieCropTests.swift */,
@@ -487,6 +494,7 @@
 			isa = PBXGroup;
 			children = (
 				D594B7597EAED42E77DB5D21 /* FaceDetector.swift */,
+				0D60D372F0CFF6C039F9A9F6 /* Liveness.swift */,
 				D39FF6F293307323B52B73FD /* SelfieCameraView.swift */,
 				F7E93986A9968A540CA8F432 /* SelfieProcessor.swift */,
 			);
@@ -677,6 +685,7 @@
 				8C2723954FB4DB6FB7D6646C /* GeoMathTests.swift in Sources */,
 				D2D3EDC873FA8149DF395E9C /* HistoryViewModelTests.swift in Sources */,
 				8431555CC0F503A443BE392F /* HomeViewModelTests.swift in Sources */,
+				3D8F6C65A0BF6A50E6E4B6F7 /* LivenessTests.swift in Sources */,
 				D1003C3C9E5E35F62882B4C0 /* ProfileViewModelTests.swift in Sources */,
 				BA34A375FFF961D6D0BB3345 /* QrParserTests.swift in Sources */,
 				D6E79FED34C2CB6625E6E210 /* SelfieCropTests.swift in Sources */,
@@ -718,6 +727,7 @@
 				142509664026797190E743EC /* HomeView.swift in Sources */,
 				B3BB044DD99EA5DBDF7CA04D /* HomeViewModel.swift in Sources */,
 				38BD4F8D6CBF9D07D02F19CB /* Labels.swift in Sources */,
+				2AB877660F87B66811B93CD9 /* Liveness.swift in Sources */,
 				6D6F5951A9EF5282131E5A4C /* LocationPermissionRequester.swift in Sources */,
 				FC30979669C3B6EEF204603F /* LocationService.swift in Sources */,
 				E95C5ACE7D5A2D252310F3E4 /* LoginView.swift in Sources */,
@@ -778,7 +788,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -790,6 +800,26 @@
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SiapBali.app/SiapBali";
 			};
 			name = Debug;
+		};
+		0F121F130ED151D1637BB06C /* Staging */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 74DBDB8105DAACCB990EFE5B /* Staging.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = SiapBali/Resources/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = id.jagradewata.siapbali.staging;
+				PRODUCT_NAME = SiapBali;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Staging;
 		};
 		220F22FFE9A7272CB9AFCA7B /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -846,7 +876,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				GENERATE_INFOPLIST_FILE = NO;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				MARKETING_VERSION = 1.0.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
@@ -867,7 +897,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -880,12 +910,94 @@
 			};
 			name = Release;
 		};
+		7001A6917BDC8373776BB274 /* Staging */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = NNLKN2Q54M;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Staging;
+		};
+		72E14CCAC7854639544A4A54 /* Staging */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = id.jagradewata.siapbali.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SiapBali.app/SiapBali";
+			};
+			name = Staging;
+		};
 		864C44FD86F79DF1F2384C5C /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -947,7 +1059,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				GENERATE_INFOPLIST_FILE = NO;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				MARKETING_VERSION = 1.0.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
@@ -970,7 +1082,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				INFOPLIST_FILE = SiapBali/Resources/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -987,7 +1099,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -1000,6 +1112,24 @@
 			};
 			name = Release;
 		};
+		D1529427FF1BCC7047BE45DD /* Staging */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = id.jagradewata.siapbali.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = SiapBali;
+			};
+			name = Staging;
+		};
 		E5270FA7F07D2B54E5A7E12C /* Release */ = {
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 02F9776816D0B13E626F4404 /* Release.xcconfig */;
@@ -1008,7 +1138,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				INFOPLIST_FILE = SiapBali/Resources/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -1028,6 +1158,7 @@
 			buildConfigurations = (
 				A5A575AFBC4EA24B9F2C5514 /* Debug */,
 				E5270FA7F07D2B54E5A7E12C /* Release */,
+				0F121F130ED151D1637BB06C /* Staging */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
@@ -1037,6 +1168,7 @@
 			buildConfigurations = (
 				04BAEFF26AEFA464ACD23FF4 /* Debug */,
 				6EC6F8886A5BF7392962E430 /* Release */,
+				72E14CCAC7854639544A4A54 /* Staging */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
@@ -1046,6 +1178,7 @@
 			buildConfigurations = (
 				864C44FD86F79DF1F2384C5C /* Debug */,
 				A805352090661A0C27331114 /* Release */,
+				D1529427FF1BCC7047BE45DD /* Staging */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
@@ -1055,6 +1188,7 @@
 			buildConfigurations = (
 				220F22FFE9A7272CB9AFCA7B /* Debug */,
 				94A9A556D98961E99949400D /* Release */,
+				7001A6917BDC8373776BB274 /* Staging */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

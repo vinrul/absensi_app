@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct OfflineQueueView: View {
-    @Environment(AppEnvironment.self) private var environment
+    @EnvironmentObject private var environment: AppEnvironment
 
     @State private var antreanAbsensi: [AbsensiAntrean] = []
     @State private var antreanStrongPoint: [AbsensiPhAntrean] = []
