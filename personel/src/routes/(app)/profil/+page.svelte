@@ -31,6 +31,8 @@
 	const MAKS_FOTO_WAJAH = 20;
 	const MAKS_UNGGAH_WAJAH = 10;
 
+	type StatusIzin = 'granted' | 'denied' | 'prompt' | 'unsupported';
+
 	let memproses = $state(false);
 	let pesan = $state<string | null>(null);
 	let galat = $state<string | null>(null);
@@ -42,6 +44,11 @@
 	let infoWajah = $state<string | null>(null);
 	let galatWajah = $state<string | null>(null);
 	let kameraWajahTerbuka = $state(false);
+	let izinKamera = $state<StatusIzin>('prompt');
+	let izinLokasi = $state<StatusIzin>('prompt');
+	let izinNotifikasi = $state<StatusIzin>('prompt');
+	let bukaPengaturanIzin = $state(false);
+	let lepasPemantauIzin: (() => void) | null = null;
 
 	let bukaEdit = $state(false);
 	let bukaPassword = $state(false);
@@ -73,6 +80,66 @@
 	async function segarkanAvatarSetelahWajah() {
 		await muatProfil();
 		segarkanAvatar();
+	}
+
+	async function bacaStatusIzin() {
+		if (typeof navigator === 'undefined') return;
+
+		if (!navigator.mediaDevices?.getUserMedia) {
+			izinKamera = 'unsupported';
+		} else if (navigator.permissions?.query) {
+			try {
+				const hasil = await navigator.permissions.query({ name: 'camera' as PermissionName });
+				izinKamera = hasil.state as StatusIzin;
+			} catch {
+				izinKamera = 'prompt';
+			}
+		} else {
+			izinKamera = 'prompt';
+		}
+
+		if (typeof navigator.geolocation === 'undefined') {
+			izinLokasi = 'unsupported';
+		} else if (navigator.permissions?.query) {
+			try {
+				const hasil = await navigator.permissions.query({ name: 'geolocation' });
+				izinLokasi = hasil.state as StatusIzin;
+			} catch {
+				izinLokasi = 'prompt';
+			}
+		} else {
+			izinLokasi = 'prompt';
+		}
+
+		if (typeof Notification === 'undefined') {
+			izinNotifikasi = 'unsupported';
+		} else {
+			izinNotifikasi =
+				Notification.permission === 'granted'
+					? 'granted'
+					: Notification.permission === 'denied'
+						? 'denied'
+						: 'prompt';
+		}
+	}
+
+	function labelIzin(status: StatusIzin) {
+		if (status === 'granted') return 'Diizinkan';
+		if (status === 'denied') return 'Ditolak';
+		if (status === 'unsupported') return 'Tidak tersedia';
+		return 'Belum diminta';
+	}
+
+	function warnaIzin(status: StatusIzin) {
+		if (status === 'granted') return 'text-emerald-600';
+		if (status === 'denied') return 'text-rose-600';
+		if (status === 'unsupported') return 'text-ink-400';
+		return 'text-amber-600';
+	}
+
+	function bukaPenjelasanIzin() {
+		bukaPengaturanIzin = false;
+		window.dispatchEvent(new CustomEvent('personel:buka-penjelasan-izin'));
 	}
 
 	function lepasUrlFotoWajah() {
@@ -290,10 +357,22 @@
 		isiForm(session.user);
 		void muatProfil();
 		void muatFotoWajah();
+		void bacaStatusIzin();
+		const segarkanIzin = () => {
+			if (document.visibilityState === 'visible') void bacaStatusIzin();
+		};
+		window.addEventListener('focus', segarkanIzin);
+		document.addEventListener('visibilitychange', segarkanIzin);
+		lepasPemantauIzin = () => {
+			window.removeEventListener('focus', segarkanIzin);
+			document.removeEventListener('visibilitychange', segarkanIzin);
+		};
 	});
 
 	onDestroy(() => {
 		lepasUrlFotoWajah();
+		lepasPemantauIzin?.();
+		lepasPemantauIzin = null;
 	});
 </script>
 
@@ -325,6 +404,79 @@
 		<div class="mt-3">
 			<button class="btn btn-kedua w-full" onclick={bukaFormEdit}>
 				<Icon name="edit" size={16} /> Edit Profil
+			</button>
+		</div>
+	</section>
+
+	<section class="kartu px-4 py-3">
+		<p class="text-[11px] leading-relaxed text-ink-500">
+			Foto profil mengikuti foto wajah pertama yang diunggah.
+		</p>
+	</section>
+
+	<section class="kartu p-4">
+		<p class="judul-bagian">Izin Aplikasi</p>
+		<p class="mt-1 text-[11px] leading-relaxed text-ink-500">
+			Kamera dipakai untuk selfie absensi, pemindai QR, dan foto wajah. Lokasi dipakai saat
+			absensi. Notifikasi untuk pengingat Strong Point.
+		</p>
+
+		<div class="mt-3 space-y-2">
+			<div class="flex items-center gap-2.5">
+				<span class={warnaIzin(izinKamera)}><Icon name="camera" size={17} /></span>
+				<span class="text-sm font-medium text-ink-900">Kamera</span>
+				<span class="ml-auto text-xs font-medium {warnaIzin(izinKamera)}">
+					{labelIzin(izinKamera)}
+				</span>
+			</div>
+			<div class="h-px bg-ink-100"></div>
+			<div class="flex items-center gap-2.5">
+				<span class={warnaIzin(izinLokasi)}><Icon name="pin" size={17} /></span>
+				<span class="text-sm font-medium text-ink-900">Lokasi</span>
+				<span class="ml-auto text-xs font-medium {warnaIzin(izinLokasi)}">
+					{labelIzin(izinLokasi)}
+				</span>
+			</div>
+			<div class="h-px bg-ink-100"></div>
+			<div class="flex items-center gap-2.5">
+				<span class={warnaIzin(izinNotifikasi)}><Icon name="bell" size={17} /></span>
+				<span class="text-sm font-medium text-ink-900">Notifikasi</span>
+				<span class="ml-auto text-xs font-medium {warnaIzin(izinNotifikasi)}">
+					{labelIzin(izinNotifikasi)}
+				</span>
+			</div>
+		</div>
+
+		{#if izinKamera === 'denied' || izinLokasi === 'denied' || izinNotifikasi === 'denied'}
+			<Pesan
+				jenis="galat"
+				pesan="Ada izin yang ditolak. Buka Pengaturan Browser lalu aktifkan izin yang diperlukan agar kamera, lokasi, dan notifikasi berfungsi."
+				class="mt-3"
+			/>
+		{:else if izinKamera !== 'granted'}
+			<Pesan
+				jenis="info"
+				pesan="Kamera belum diizinkan. Izinkan lewat tombol di bawah atau buka penjelasan izin."
+				class="mt-3"
+			/>
+		{:else if izinLokasi !== 'granted' || izinNotifikasi !== 'granted'}
+			<Pesan
+				jenis="info"
+				pesan="Lokasi atau notifikasi belum diizinkan. Buka pengaturan browser bila diperlukan."
+				class="mt-3"
+			/>
+		{/if}
+
+		<div class="mt-3 space-y-2">
+			<button
+				type="button"
+				class="btn btn-kedua w-full"
+				onclick={() => (bukaPengaturanIzin = true)}
+			>
+				<Icon name="info" size={16} /> Buka Pengaturan Browser
+			</button>
+			<button type="button" class="btn btn-kedua w-full" onclick={bukaPenjelasanIzin}>
+				<Icon name="shield" size={16} /> Lihat Penjelasan Izin
 			</button>
 		</div>
 	</section>
@@ -509,6 +661,42 @@
 				</button>
 			</div>
 		{/snippet}
+	</Sheet>
+{/if}
+
+{#if bukaPengaturanIzin}
+	<Sheet
+		judul="Pengaturan Izin Browser"
+		onTutup={() => {
+			bukaPengaturanIzin = false;
+			void bacaStatusIzin();
+		}}
+	>
+		<div class="space-y-3 text-sm text-ink-700">
+			<p>
+				Buka ikon gembok atau menu browser di bilah alamat, lalu pilih
+				<strong>Izin situs</strong> / <strong>Pengaturan situs</strong>.
+			</p>
+			<ol class="list-decimal space-y-1 pl-5 text-xs leading-relaxed">
+				<li>Aktifkan <strong>Kamera</strong> untuk selfie, pemindai QR, dan foto wajah.</li>
+				<li>Aktifkan <strong>Lokasi</strong> untuk validasi radius absensi.</li>
+				<li>Aktifkan <strong>Notifikasi</strong> untuk pengingat Strong Point.</li>
+			</ol>
+			<p class="rounded-xl bg-brand-50 p-3 text-xs leading-relaxed text-brand-900">
+				Di Chrome Android: ketuk ikon gembok di kiri alamat → <strong>Izin</strong> → aktifkan izin
+				yang dibutuhkan. Setelah kembali ke halaman ini, status izin diperbarui otomatis.
+			</p>
+			<button
+				type="button"
+				class="btn btn-kedua w-full"
+				onclick={() => {
+					bukaPengaturanIzin = false;
+					void bacaStatusIzin();
+				}}
+			>
+				Tutup &amp; Perbarui Status
+			</button>
+		</div>
 	</Sheet>
 {/if}
 
