@@ -29,11 +29,12 @@ fun bacaFirebase(berkas: File): Map<String, String> {
     val akar = runCatching { JsonSlurper().parse(berkas) as? Map<*, *> }.getOrNull() ?: return emptyMap()
     val info = akar["project_info"] as? Map<*, *> ?: emptyMap<String, Any>()
     val klien = (akar["client"] as? List<*>)?.firstOrNull() as? Map<*, *> ?: emptyMap<String, Any>()
+    val infoKlien = klien["client_info"] as? Map<*, *> ?: emptyMap<String, Any>()
     val apiKey = ((klien["api_key"] as? List<*>)?.firstOrNull() as? Map<*, *>)
         ?.get("current_key") as? String ?: ""
     return mapOf(
         "apiKey" to apiKey,
-        "appId" to (klien["mobilesdk_app_id"] as? String ?: ""),
+        "appId" to (infoKlien["mobilesdk_app_id"] as? String ?: ""),
         "senderId" to (info["project_number"] as? String ?: ""),
         "projectId" to (info["project_id"] as? String ?: "")
     )
