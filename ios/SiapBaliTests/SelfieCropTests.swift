@@ -38,4 +38,33 @@ final class SelfieCropTests: XCTestCase {
             .zero
         )
     }
+
+    func testPerkecilMenghasilkanPikselSesuaiMaksSisi() {
+        let gambar = gambarUji(lebar: 1_920, tinggi: 1_440)
+        let kecil = gambar.diperkecil(maksSisi: 640)
+
+        XCTAssertEqual(kecil.cgImage?.width, 640)
+        XCTAssertEqual(kecil.cgImage?.height, 480)
+    }
+
+    func testNormalisasiTidakMemperbesarDimensiPiksel() {
+        let gambar = gambarUji(lebar: 300, tinggi: 200)
+        let normal = gambar.dinormalisasiDanDicerminkan()
+
+        XCTAssertEqual(normal.cgImage?.width, 300)
+        XCTAssertEqual(normal.cgImage?.height, 200)
+    }
+
+    private func gambarUji(lebar: Int, tinggi: Int) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let renderer = UIGraphicsImageRenderer(
+            size: CGSize(width: lebar, height: tinggi),
+            format: format
+        )
+        return renderer.image { konteks in
+            UIColor.systemBlue.setFill()
+            konteks.fill(CGRect(x: 0, y: 0, width: lebar, height: tinggi))
+        }
+    }
 }

@@ -214,11 +214,17 @@ enum SelfieCrop {
     }
 }
 
-private extension UIImage {
+extension UIImage {
+    private func perenderGambar(ukuran: CGSize, skala: CGFloat) -> UIGraphicsImageRenderer {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = skala
+        return UIGraphicsImageRenderer(size: ukuran, format: format)
+    }
+
     func dinormalisasiTanpaCermin() -> UIImage {
         if imageOrientation == .up { return self }
         let ukuran = size
-        let renderer = UIGraphicsImageRenderer(size: ukuran)
+        let renderer = perenderGambar(ukuran: ukuran, skala: scale)
         return renderer.image { _ in
             draw(in: CGRect(origin: .zero, size: ukuran))
         }
@@ -226,7 +232,7 @@ private extension UIImage {
 
     func dinormalisasiDanDicerminkan() -> UIImage {
         let ukuran = size
-        let renderer = UIGraphicsImageRenderer(size: ukuran)
+        let renderer = perenderGambar(ukuran: ukuran, skala: scale)
         return renderer.image { konteks in
             konteks.cgContext.translateBy(x: ukuran.width, y: 0)
             konteks.cgContext.scaleBy(x: -1, y: 1)
@@ -244,7 +250,7 @@ private extension UIImage {
             width: max(1, size.width * skala),
             height: max(1, size.height * skala)
         )
-        let renderer = UIGraphicsImageRenderer(size: ukuranBaru)
+        let renderer = perenderGambar(ukuran: ukuranBaru, skala: 1)
         return renderer.image { _ in
             draw(in: CGRect(origin: .zero, size: ukuranBaru))
         }

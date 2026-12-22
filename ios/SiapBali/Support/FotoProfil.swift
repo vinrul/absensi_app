@@ -47,7 +47,9 @@ enum FotoProfil {
             width: max(1, gambar.size.width * skala),
             height: max(1, gambar.size.height * skala)
         )
-        let renderer = UIGraphicsImageRenderer(size: ukuran)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let renderer = UIGraphicsImageRenderer(size: ukuran, format: format)
         return renderer.image { _ in
             gambar.draw(in: CGRect(origin: .zero, size: ukuran))
         }

@@ -246,81 +246,106 @@ struct SelfieCameraView: View {
     let onBatal: () -> Void
 
     var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            SelfiePreview(model: model)
-                .ignoresSafeArea()
+        GeometryReader { geo in
+            ZStack {
+                Color.black.ignoresSafeArea()
+                SelfiePreview(model: model)
+                    .ignoresSafeArea()
 
-            VStack(spacing: 16) {
-                HStack {
+                Ellipse()
+                    .stroke(warnaPanduanWajah, lineWidth: 3)
+                    .frame(
+                        width: geo.size.width * 0.62,
+                        height: (geo.size.width * 0.62) / 0.78
+                    )
+                    .position(
+                        x: geo.size.width / 2,
+                        y: geo.size.height / 2 - 40
+                    )
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+
+                VStack(spacing: 16) {
+                    HStack {
+                        Button {
+                            onBatal()
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundStyle(.white)
+                                .padding(12)
+                                .background(.black.opacity(0.45))
+                                .clipShape(Circle())
+                        }
+                        Spacer()
+                    }
+                    .padding(.top, 16)
+                    .padding(.horizontal, 16)
+
+                    Spacer()
+
+                    HStack(spacing: 6) {
+                        ForEach(0..<3, id: \.self) { indeks in
+                            Circle()
+                                .fill(indeks < model.langkahLiveness ? Warna.brand : .white.opacity(0.3))
+                                .frame(width: 8, height: 8)
+                        }
+                    }
+
+                    Text(teksPetunjuk)
+                        .font(Tipografi.kecil)
+                        .foregroundStyle(.white)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .background(.black.opacity(0.45))
+                        .clipShape(Capsule())
+
                     Button {
-                        onBatal()
+                        model.ambilFoto()
                     } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(.white)
-                            .padding(12)
-                            .background(.black.opacity(0.45))
-                            .clipShape(Circle())
+                        ZStack {
+                            Circle()
+                                .stroke(.white, lineWidth: 4)
+                                .frame(width: 78, height: 78)
+                            Circle()
+                                .fill(model.livenessLulus ? Warna.brand : .gray)
+                                .frame(width: 62, height: 62)
+                        }
                     }
-                    Spacer()
-                }
-                .padding(.top, 16)
-                .padding(.horizontal, 16)
-
-                Spacer()
-
-                HStack(spacing: 6) {
-                    ForEach(0..<3, id: \.self) { indeks in
-                        Circle()
-                            .fill(indeks < model.langkahLiveness ? Warna.brand : .white.opacity(0.3))
-                            .frame(width: 8, height: 8)
-                    }
+                    .disabled(!model.livenessLulus || model.memproses)
+                    .padding(.bottom, 26)
                 }
 
-                Text(teksPetunjuk)
-                .font(Tipografi.kecil)
-                .foregroundStyle(.white)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 9)
-                .background(.black.opacity(0.45))
-                .clipShape(Capsule())
-
-                Button {
-                    model.ambilFoto()
-                } label: {
-                    ZStack {
-                        Circle()
-                            .stroke(.white, lineWidth: 4)
-                            .frame(width: 78, height: 78)
-                        Circle()
-                            .fill(model.livenessLulus ? Warna.brand : .gray)
-                            .frame(width: 62, height: 62)
-                    }
+                if model.memproses {
+                    ProgressView("Memeriksa wajah…")
+                        .padding(18)
+                        .background(.regularMaterial)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
                 }
-                .disabled(!model.livenessLulus || model.memproses)
-                .padding(.bottom, 26)
-            }
 
-            if model.memproses {
-                ProgressView("Memeriksa wajah…")
-                    .padding(18)
-                    .background(.regularMaterial)
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
-            }
-
-            if let galat = model.galat {
-                VStack {
-                    Spacer()
-                    KotakPesan(galat, jenis: .galat)
-                        .padding(20)
+                if let galat = model.galat {
+                    VStack {
+                        Spacer()
+                        KotakPesan(galat, jenis: .galat)
+                            .padding(20)
+                    }
                 }
             }
         }
         .onAppear {
             model.onHasil = onHasil
         }
+    }
+
+    private var warnaPanduanWajah: Color {
+        if model.livenessLulus {
+            return Color(red: 126.0 / 255.0, green: 226.0 / 255.0, blue: 184.0 / 255.0)
+        }
+        if model.wajahTerdeteksi {
+            return Color(red: 253.0 / 255.0, green: 230.0 / 255.0, blue: 138.0 / 255.0)
+        }
+        return .white.opacity(0.75)
     }
 
     private var teksPetunjuk: String {
