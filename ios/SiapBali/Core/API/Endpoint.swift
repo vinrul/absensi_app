@@ -29,15 +29,17 @@ enum Endpoint: Sendable {
     case phJadwalSaya(dari: String, sampai: String)
     case phAbsensiSaya(dari: String, sampai: String)
     case phAbsensi
+    case pushToken
+    case hapusPushToken
 
     var method: String {
         switch self {
         case .login, .refresh, .logout, .changePassword, .absensi, .phAbsensi,
-             .unggahFotoWajah:
+             .unggahFotoWajah, .pushToken:
             return "POST"
         case .ubahProfil:
             return "PATCH"
-        case .hapusFotoWajah:
+        case .hapusFotoWajah, .hapusPushToken:
             return "DELETE"
         case .me, .waktu, .absensiHariIni, .absensiKonteks, .absensiSaya,
              .absensiTitikTerdekat, .titikApelKode, .fotoProfil,
@@ -88,6 +90,8 @@ enum Endpoint: Sendable {
             return "ph/absensi/saya"
         case .phAbsensi:
             return "ph/absensi"
+        case .pushToken, .hapusPushToken:
+            return "push/token"
         }
     }
 

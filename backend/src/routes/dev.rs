@@ -16,6 +16,7 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/waktu", get(status).post(set_waktu))
         .route("/waktu/reset", post(reset_waktu))
+        .route("/push/jalankan", post(jalankan_push))
 }
 
 #[derive(Debug, Deserialize)]
@@ -115,4 +116,12 @@ pub async fn reset_waktu(State(state): State<AppState>) -> AppResult<Json<Value>
         "utc": sekarang.to_rfc3339(),
         "pesan": "Waktu server kembali memakai jam sistem.",
     })))
+}
+
+/// Jalankan satu putaran penjadwal pengingat FCM secara manual (development).
+/// Berguna bersama jam palsu untuk menguji pengingat tanpa menunggu tick.
+pub async fn jalankan_push(State(state): State<AppState>) -> AppResult<Json<Value>> {
+    pastikan_dev(&state)?;
+    let ringkasan = crate::service::push::jalankan_sekali(&state).await?;
+    Ok(Json(json!(ringkasan)))
 }

@@ -45,6 +45,7 @@ pub fn build(state: AppState) -> Router {
         .nest("/dashboard", routes::dashboard::routes())
         .nest("/laporan", routes::laporan::routes())
         .nest("/notifikasi", routes::notifikasi::routes())
+        .nest("/push", routes::push::routes())
         .nest("/audit", routes::audit::routes())
         .route("/waktu", get(routes::waktu::sekarang));
 

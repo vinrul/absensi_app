@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "557495090037",
+    "project_id": "siap-bali-release",
+    "storage_bucket": "siap-bali-release.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:557495090037:android:400bffed506c2cf5bc313c",
+        "android_client_info": {
+          "package_name": "id.jagradewata.siapbali"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC4r3_euwQFnDEbEJSb3JPVdgXhulmfZ5c"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

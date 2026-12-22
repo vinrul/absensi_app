@@ -1,4 +1,5 @@
 import { api, ApiError, hapusToken, simpanToken } from '#lib/api/client';
+import { hapusPush } from '#lib/push';
 import type { LoginResponse, Pengguna } from '#lib/types';
 
 const KUNCI_PENGGUNA = 'personel.pengguna';
@@ -89,6 +90,11 @@ export function hapusSesiLokal() {
 }
 
 export async function logout() {
+	try {
+		await hapusPush();
+	} catch {
+		// abaikan: token lokal tetap dibersihkan di bawah
+	}
 	try {
 		await api('/auth/logout', { method: 'POST', retry: false });
 	} catch {

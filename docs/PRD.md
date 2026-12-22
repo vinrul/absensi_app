@@ -770,6 +770,39 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
   tanggal, personel, satker/unit, check-in, check-out, durasi, titik operasi terdekat, jarak, dan
   status radius.
 
+- Kedua rekap menyediakan **Export PDF** (A4 landscape, kop Polda Bali) berisi kolom nomor,
+  tanggal, personel, satker/unit, check-in, check-out, durasi, titik operasi terdekat, jarak, dan
+  status radius.
+
+### FR-26 Pengingat push (Firebase Cloud Messaging)
+- Android, iOS, dan web personel mendaftarkan token perangkat lewat `POST /api/v1/push/token`
+  (`platform`: `android`/`ios`/`web`, `device_id` opsional) setelah login; token dinonaktifkan
+  lewat `DELETE /api/v1/push/token` saat logout atau ganti password. Token yang ditolak FCM
+  (`UNREGISTERED`/tidak valid) otomatis ditandai nonaktif tanpa menghapus baris.
+- Backend memakai **FCM HTTP v1** dengan service account (tanpa Cloud Functions/Blaze).
+  Penjadwal latar belakang (`APP__PUSH_INTERVAL_DETIK`, default 300 detik) mengirim pengingat:
+  1. **Jadwal strong point**: H-1 pukul 19:00 WITA, pukul 07:00 untuk jadwal sepanjang hari,
+     dan 60 menit sebelum jam mulai.
+  2. **Belum check-in**: pada `jam_masuk` satker untuk hari kerja aktif, melewati hari libur
+     (nasional/khusus satker) serta personel yang sudah memiliki absensi atau absensi strong
+     point hari itu.
+  3. **Belum check-out**: pukul 17:00 WITA atau 1 jam setelah `jam_pulang` satker (Sabtu
+     memakai `jam_pulang_sabtu` bila ada), hanya untuk check-in terbuka berstatus Dinas
+     Kantor/Dinas Luar/Operasi.
+  4. **Piket 8/12/24 jam**: saat durasi piket selesai dihitung dari waktu check-in (batas
+     check-out tetap 1 jam setelahnya). Piket bebas tidak diingatkan check-out.
+- Pengingat idempoten: setiap pengiriman dikunci unik di `push_terkirim`
+  (`personel_id`, `jenis`, `acuan`) sehingga penjadwal dapat berjalan berulang atau beberapa
+  instance tanpa notifikasi ganda. Pesan juga dicatat ke tabel `notifikasi` aplikasi.
+- Konfigurasi lingkungan: `APP__PUSH_ENABLED`, `APP__PUSH_DRY_RUN`,
+  `APP__PUSH_INTERVAL_DETIK`, `APP__FCM_PROJECT_ID`, `APP__FCM_SERVICE_ACCOUNT_PATH`.
+  Project Firebase produksi (`siap-bali-release`) dan staging (`siap-bali-staging`) terpisah
+  sepenuhnya, termasuk token klien, service account, APNs key, dan VAPID key web.
+- Pengingat lokal WorkManager jadwal strong point di Android dihapus agar tidak dobel dengan
+  push; kanal notifikasi Android `pengingat`. Web personel memakai service worker
+  `firebase-messaging-sw.js` dengan konfigurasi Firebase dipilih menurut hostname/lingkungan.
+- Detail operasional dan pengujian: [`deploy-vps.md`](deploy-vps.md) dan [`HANDOFF.md`](HANDOFF.md).
+
 ## 6. Kebutuhan non-fungsional
 
 | Aspek | Target |

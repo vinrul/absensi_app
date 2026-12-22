@@ -5,6 +5,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import JamServer from '#lib/components/JamServer.svelte';
+	import { daftarkanPush } from '#lib/push';
 	import { avatarVersi, hapusSesiLokal, pulihkanSesi, session } from '#lib/stores/session.svelte';
 
 	let { children } = $props();
@@ -105,6 +106,9 @@
 			// abaikan
 		}
 		izinSelesai = true;
+		if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+			void daftarkanPush();
+		}
 	}
 
 	async function mintaLokasi() {
@@ -130,6 +134,7 @@
 		try {
 			const hasil = await Notification.requestPermission();
 			izinNotif = hasil === 'granted';
+			if (izinNotif) void daftarkanPush();
 		} catch {
 			// abaikan
 		}
@@ -175,7 +180,13 @@
 			hapusSesiLokal();
 			void goto('/login', { replaceState: true });
 		};
+		const bukaPenjelasanIzin = () => {
+			langkahIzin = 0;
+			izinSelesai = false;
+			periksaIzin();
+		};
 		window.addEventListener('personel:sesi-berakhir', tanganiSesi);
+		window.addEventListener('personel:buka-penjelasan-izin', bukaPenjelasanIzin);
 
 		void (async () => {
 			const masuk = await pulihkanSesi();
@@ -190,9 +201,13 @@
 			}
 			periksaIzin();
 			siap = true;
+			if (session.user && izinNotif) void daftarkanPush();
 		})();
 
-		return () => window.removeEventListener('personel:sesi-berakhir', tanganiSesi);
+		return () => {
+			window.removeEventListener('personel:sesi-berakhir', tanganiSesi);
+			window.removeEventListener('personel:buka-penjelasan-izin', bukaPenjelasanIzin);
+		};
 	});
 </script>
 

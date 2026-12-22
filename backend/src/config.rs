@@ -52,6 +52,16 @@ pub struct Settings {
     /// Strong Point. Default `false` untuk kompatibilitas aplikasi lama; set
     /// `true` lewat `APP__STRONG_POINT_REQUIRE_LIVENESS=true`.
     pub strong_point_require_liveness: bool,
+    /// Aktifkan penjadwal pengingat Firebase Cloud Messaging.
+    pub push_enabled: bool,
+    /// Mode uji tanpa menghubungi FCM: pengingat tetap dicatat ke database.
+    pub push_dry_run: bool,
+    /// Selang penjadwal pengingat (detik). Default 300 detik (5 menit).
+    pub push_interval_detik: u64,
+    /// Project ID Firebase (opsional bila service account memuat `project_id`).
+    pub fcm_project_id: Option<String>,
+    /// Path berkas service account Firebase (rahasia, jangan di-commit).
+    pub fcm_service_account_path: Option<PathBuf>,
 }
 
 fn var(key: &str) -> Option<String> {
@@ -120,6 +130,16 @@ impl Settings {
             rate_limit_enabled: flag_var("RATE_LIMIT_ENABLED", false),
             absensi_require_liveness: flag_var("ABSENSI_REQUIRE_LIVENESS", false),
             strong_point_require_liveness: flag_var("STRONG_POINT_REQUIRE_LIVENESS", false),
+            push_enabled: flag_var("PUSH_ENABLED", false),
+            push_dry_run: flag_var("PUSH_DRY_RUN", false),
+            push_interval_detik: var("PUSH_INTERVAL_DETIK")
+                .map(|v| v.parse::<u64>())
+                .transpose()
+                .map_err(|_| "APP__PUSH_INTERVAL_DETIK harus berupa angka".to_string())?
+                .unwrap_or(300)
+                .max(30),
+            fcm_project_id: var("FCM_PROJECT_ID"),
+            fcm_service_account_path: var("FCM_SERVICE_ACCOUNT_PATH").map(PathBuf::from),
         })
     }
 }

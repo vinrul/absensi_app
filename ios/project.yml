@@ -5,6 +5,11 @@ options:
   deploymentTarget:
     iOS: "16.0"
 
+packages:
+  Firebase:
+    url: https://github.com/firebase/firebase-ios-sdk
+    from: "12.0.0"
+
 configs:
   Debug: debug
   Release: release
@@ -32,6 +37,12 @@ targets:
       - path: SiapBali
         excludes:
           - Resources/Info.plist
+          - Resources/SiapBaliDebug.entitlements
+          - Resources/SiapBaliRelease.entitlements
+      - path: GoogleService-Info.plist
+        buildPhase: resources
+      - path: Staging-GoogleService-Info.plist
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: id.jagradewata.siapbali
@@ -40,7 +51,10 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_ENTITLEMENTS: SiapBali/Resources/SiapBaliRelease.entitlements
       configs:
+        Debug:
+          CODE_SIGN_ENTITLEMENTS: SiapBali/Resources/SiapBaliDebug.entitlements
         Staging:
           PRODUCT_BUNDLE_IDENTIFIER: id.jagradewata.siapbali.staging
     configFiles:
@@ -49,6 +63,10 @@ targets:
       Staging: Config/Staging.xcconfig
     dependencies:
       - sdk: Security.framework
+      - package: Firebase
+        product: FirebaseCore
+      - package: Firebase
+        product: FirebaseMessaging
 
   SiapBaliTests:
     type: bundle.unit-test

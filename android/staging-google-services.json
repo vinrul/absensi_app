@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "494569485927",
+    "project_id": "siap-bali-staging",
+    "storage_bucket": "siap-bali-staging.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:494569485927:android:339e698b6fa732bfa206c2",
+        "android_client_info": {
+          "package_name": "id.jagradewata.siapbali.staging"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCv-CV3MoOs3hIkdo8cqXVd_pPjJvgBNvU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

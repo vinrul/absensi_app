@@ -20,6 +20,7 @@
 /personel/.svelte-kit/
 /personel/.env
 /personel/.env.*
+!/personel/.env.example
 /personel/dev.log
 /personel/preview.log
 /personel/uji-*.png

@@ -94,7 +94,12 @@ class Api(private val sesi: PenyimpananSesi) {
             "POST" -> pembangun.post((bodyJson ?: "").toRequestBody(mediaJson))
             "PUT" -> pembangun.put((bodyJson ?: "").toRequestBody(mediaJson))
             "PATCH" -> pembangun.patch((bodyJson ?: "").toRequestBody(mediaJson))
-            "DELETE" -> pembangun.delete()
+            "DELETE" -> if (bodyJson != null) {
+                pembangun.delete(bodyJson.toRequestBody(mediaJson))
+            } else {
+                pembangun.delete()
+            }
+
             else -> pembangun.method(metode, bodyJson?.toRequestBody(mediaJson))
         }
 

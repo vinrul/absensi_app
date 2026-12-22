@@ -39,8 +39,8 @@ import id.polri.poldabali.kinerja.data.UbahProfilRequest
 import id.polri.poldabali.kinerja.data.UbahRencanaRequest
 import id.polri.poldabali.kinerja.data.VerifikasiHasilRequest
 import id.polri.poldabali.kinerja.data.VerifikasiOutputRequest
+import id.polri.poldabali.kinerja.push.PushToken
 import id.polri.poldabali.kinerja.sync.PelacakStrongPoint
-import id.polri.poldabali.kinerja.sync.Pengingat
 import id.polri.poldabali.kinerja.sync.SesiPelacakan
 import id.polri.poldabali.kinerja.sync.Sinkronisasi
 import id.polri.poldabali.kinerja.util.HasilLiveness
@@ -203,7 +203,10 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
             pengguna = repo.penggunaTersimpan()
             wizardIzinSelesai = runCatching { repo.wizardIzinSelesai() }.getOrDefault(false)
             memuatSesi = false
-            if (pengguna != null) muatSemua()
+            if (pengguna != null) {
+                muatSemua()
+                runCatching { PushToken.daftarkan(getApplication()) }
+            }
         }
     }
 
@@ -313,6 +316,7 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
             pengguna = repo.login(nrp, password)
             sinkronJamSekarang()
             muatSemuaLangsung()
+            viewModelScope.launch { runCatching { PushToken.daftarkan(getApplication()) } }
             selesai()
         }
     }
@@ -325,6 +329,7 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
     fun keluar(selesai: () -> Unit) {
         viewModelScope.launch {
             PelacakStrongPoint.hentikan(getApplication())
+            runCatching { PushToken.hapus(getApplication()) }
             repo.keluar()
             bersihkanDataSesi()
             selesai()
@@ -371,6 +376,7 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
 
     fun gantiPassword(lama: String, baru: String, selesai: () -> Unit) {
         jalankan {
+            runCatching { PushToken.hapus(getApplication()) }
             repo.ubahPassword(lama, baru)
             bersihkanDataSesi()
             pesan = "Password berhasil diubah, silakan login kembali"
@@ -1110,7 +1116,6 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
         jadwalPh = repo.jadwalPhSaya(dari, sampai)
         absensiPh = repo.absensiPhSaya(dari, sampai)
         antreanPh = repo.daftarAntreanPh()
-        Pengingat.jadwalkan(getApplication(), jadwalPh)
     }
 
     fun muatPh() {

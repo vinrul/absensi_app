@@ -1,0 +1,8 @@
+const firebaseConfig = {
+    apiKey: "AIzaSyAvRdGL9RJjg9gF2KIFF_0kynyZ8MlTRvU",
+    authDomain: "siap-bali-release.firebaseapp.com",
+    projectId: "siap-bali-release",
+    storageBucket: "siap-bali-release.firebasestorage.app",
+    messagingSenderId: "557495090037",
+    appId: "1:557495090037:web:2ea2dfab494203c6bc313c"
+  };

@@ -27,6 +27,7 @@
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.5.0",
+    "firebase": "^13.5.1",
     "jsqr": "^1.4.0",
     "leaflet": "^1.9.4"
   }

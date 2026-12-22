@@ -184,6 +184,11 @@ APP__STRONG_POINT_REQUIRE_LIVENESS=false
 APP__RATE_LIMIT_ENABLED=false
 APP__CORS_ORIGINS=https://absensi.jagradewata.id,https://personel.jagradewata.id
 APP__CHROME_PATH=/usr/bin/google-chrome
+APP__PUSH_ENABLED=false
+APP__PUSH_DRY_RUN=false
+APP__PUSH_INTERVAL_DETIK=300
+APP__FCM_PROJECT_ID=
+APP__FCM_SERVICE_ACCOUNT_PATH=
 EOF
 
 sudo chown root:absensi /etc/absensi/absensi.env
@@ -217,6 +222,28 @@ Catatan:
 - `APP__CORS_ORIGINS` tidak dipakai browser pada deployment ini karena SPA memanggil `/api`
   satu domain lewat nginx; nilai ini berguna bila nanti ada klien lintas origin.
 - `APP__CHROME_PATH` hanya diperlukan bila lokasi Chrome tidak terdeteksi otomatis.
+- **Push FCM** (`APP__PUSH_ENABLED=true`): unduh *service account* JSON dari
+  Firebase Console → Project Settings → Service accounts → **Generate new private key**
+  untuk project yang sesuai (`siap-bali-release` untuk produksi, `siap-bali-staging` untuk
+  staging — jangan dicampur), simpan di `/etc/absensi/firebase-service-account.json` dengan
+  pemilik `root:absensi` dan mode `640`. Isi `APP__FCM_SERVICE_ACCOUNT_PATH` dengan path
+  tersebut; `APP__FCM_PROJECT_ID` boleh dikosongkan karena diambil dari `project_id` di
+  berkas service account. `APP__PUSH_INTERVAL_DETIK` default 300 detik (5 menit); penjadwal
+  memeriksa jendela waktu tersebut sehingga pengingat jatuh tepat waktu tanpa query tiap
+  detik. Set `APP__PUSH_DRY_RUN=true` (dengan `APP__PUSH_ENABLED=true`) untuk menguji
+  pengumpulan pengingat tanpa mengirim ke FCM — hasilnya tetap tercatat di tabel
+  `push_terkirim` dan `notifikasi`. Pengingat yang dijadwalkan: strong point H-1 19:00,
+  07:00 untuk jadwal sepanjang hari, dan 60 menit sebelum jam mulai; belum check-in saat
+  `jam_masuk` satker; check-out pukul 17:00 atau 1 jam setelah `jam_pulang` (Sabtu memakai
+  `jam_pulang_sabtu`); piket 8/12/24 jam saat durasi selesai. Pengingat lokal WorkManager
+  jadwal PH di Android sudah dihapus agar tidak ganda.
+- **Web personel push**: isi `VITE_FCM_VAPID_PRODUKSI` dan `VITE_FCM_VAPID_STAGING` (dari
+  Firebase Console → Cloud Messaging → Web Push certificates) saat `bun run build` di
+  `personel/`. Tanpa VAPID key, pendaftaran push web dilewati dan pengingat tetap tersedia
+  di aplikasi. Pastikan `firebase-messaging-sw.js` (disalin otomatis ke root `build/`) dapat
+  diakses di root domain web personel. Domain `https://personel-staging.vinrul.my.id` otomatis
+  memakai konfigurasi Firebase staging, sedangkan `https://personel.jagradewata.id` memakai
+  produksi; kedua VAPID key di-embed saat build lalu dipilih menurut hostname.
 
 ---
 

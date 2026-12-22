@@ -34,7 +34,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let listener = TcpListener::bind(&addr).await?;
     tracing::info!("API berjalan di http://{addr}");
 
-    let app = router::build(AppState::new(pool, settings));
+    let state = AppState::new(pool, settings);
+    if state.settings.push_enabled {
+        if state.push.siap() {
+            kinerja_api::service::push::mulai_scheduler(state.clone());
+            tracing::info!(
+                interval_detik = state.settings.push_interval_detik,
+                dry_run = state.settings.push_dry_run,
+                "penjadwal pengingat FCM berjalan"
+            );
+        } else {
+            tracing::warn!(
+                "APP__PUSH_ENABLED=true tetapi konfigurasi FCM belum lengkap; penjadwal tidak dijalankan"
+            );
+        }
+    }
+
+    let app = router::build(state);
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
         .await?;

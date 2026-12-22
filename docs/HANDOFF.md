@@ -3,9 +3,10 @@
 Dokumen ini merangkum kondisi proyek, keputusan teknis, konvensi, dan pekerjaan yang tersisa.
 Baca ini dulu sebelum mengubah kode.
 
-Terakhir diverifikasi: 21 Desember 2026 (59 unit test backend + clippy; `bun run check`/`build`
+Terakhir diverifikasi: 22 Desember 2026 (68 unit test backend + clippy; `bun run check`/`build`
 dashboard & web personel; `gradlew :app:assembleDebug`, `assembleProduksiRelease`,
-`assembleStagingRelease`, `bundleProduksiRelease`; `openapi-check` 111 path; skenario
+`assembleStagingRelease`, `bundleProduksiRelease`; `openapi-check` 122 path; FCM dry-run
+dengan jam palsu: checkin, ph_h1, ph_60, checkout, piket_8, idempotensi; skenario
 status pendidikan, piket 8/12/24 jam/bebas, lepas dinas, jam buka superuser, **check-out Dinas
 Kantor di luar kantor (tugas luar)**, **lanjutan setelah strong point pagi (DK/DL/selesai dan
 auto-close sesi sore)**, dan metadata liveness lulus lewat API dengan jam palsu — 6 cek
@@ -73,7 +74,7 @@ Rencana dan status aplikasi iOS (SwiftUI, unlisted App Store): [`ios/README.md`]
 | Absensi PH check-in/out wajib lokasi + rekap PH | e2e: GPS kosong 422, di luar radius 422; check-in/check-out ganda 409; rekap menandai tidak strong point / hanya check-in serta total telat & pulang cepat |
 | Aplikasi Android dua tab + riwayat harian | bottom nav **Beranda / Absensi** (tab Strong dihapus); wizard status → lokasi → selfie → kirim; riwayat bulan berjalan memakai **filter tanggal mulai/selesai** (default tanggal 1 s.d. akhir bulan) dan menggabungkan absensi masuk/pulang, status, serta sesi strong point (jadwal + realisasi) dalam satu baris per tanggal |
 | Selfie absensi & Strong Point | Selfie wajib untuk status presensi, dideteksi MediaPipe/Vision di perangkat lalu diperkecil; Strong Point web personel, Android, dan iOS mewajibkan selfie dengan active liveness untuk check-in dan check-out (fallback unggah hanya web). Unggahan base64 disimpan sebagai `foto_path`; galeri dashboard lewat `/absensi/foto` dan `/ph/foto`; berkas `/api/v1/files/{key}` dengan cek pemilik/cakupan satker |
-| Pengingat jadwal PH tanpa FCM (WorkManager) | `sync/Pengingat.kt`, H-1 19:00; jadwal tanpa jam diingatkan pagi hari, jadwal berjam tetap 60 menit sebelum |
+| **Pengingat push FCM (Android/iOS/web personel)** | Tabel `personel_push_token` + `push_terkirim` (migrasi `0039_push_notifikasi.sql`); `POST/DELETE /api/v1/push/token` (khusus akun personel); modul `service/push.rs` mengirim **FCM HTTP v1** dengan service account (cache token OAuth, retry 429/5xx, nonaktifkan token `UNREGISTERED`) dan penjadwal latar belakang (`APP__PUSH_INTERVAL_DETIK` default 300 detik) yang idempoten via unique `(personel_id, jenis, acuan)`: strong point H-1 19:00, 07:00 jadwal sepanjang hari, 60 menit sebelum mulai; belum check-in pada `jam_masuk` satker (hari kerja, bukan libur, belum ada absensi/absensi_ph); belum check-out 17:00 atau 1 jam setelah `jam_pulang` (Sabtu `jam_pulang_sabtu`); piket 8/12/24 jam saat durasi selesai. Pesan juga masuk tabel `notifikasi`. Android: Firebase Messaging 26 + inisialisasi manual dari BuildConfig per flavor (`google-services.json`/`staging-google-services.json`), layanan `LayananPush`, kanal `pengingat`, registrasi token saat login dan hapus saat logout/ganti password; pengingat lokal WorkManager `Pengingat.kt` dihapus. iOS: Swift Package FirebaseCore/FirebaseMessaging (project.yml, xcodegen di Mac), plist produksi/staging dipilih lewat `FIREBASE_PLIST_NAME`, entitlements Debug/Release, `PushNotificationManager.swift` + `AppDelegate.swift`; belum dikompilasi di Windows. Web personel: `firebase` 13.5.1, `src/lib/push.ts`, service worker `static/firebase-messaging-sw.js`, konfigurasi dipilih dari hostname/`VITE_FIREBASE_PROJECT_ID`, VAPID lewat env. Verifikasi backend: `cargo clippy --all-targets -- -D warnings`, 68 test, `openapi-check` 122 path, uji API dry-run + jam palsu (checkin, ph_h1, ph_60, checkout, piket_8) + idempotensi + hapus token lulus; `bun run check/build` personel; Android `:app:compileProduksiDebugKotlin` + `:app:compileStagingDebugKotlin` lulus |
 | Logo **SIAP Bali** di dashboard, cetak/PDF, web personel, Android (login terpusat), favicon, dan ikon launcher | logo transparan tanpa kotak putih di login/sidebar/top bar; judul **SIAP Bali** dengan subjudul **Sistem Informasi Absensi Parame Bali**; web personel memakai `personel/static/siap_bali_rev.png` (berikut favicon 64×64 dan apple-touch-icon 180×180), judul halaman juga **SIAP Bali**, bukan Absensi Kinerja; password dapat ditampilkan/disembunyikan; nama aplikasi Android `SIAP Bali` (`app_name`); alamat server Android otomatis per build (flavor produksi: debug `10.0.2.2`, release `absensi.jagradewata.id`; flavor staging: `absensi-staging.vinrul.my.id`) |
 | Publikasi Google Play | AAB release bertanda tangan + aset store (`store/play/`) + kebijakan privasi/hapus data + akun peninjau produksi; panduan lengkap `docs/play-store.md` |
 | Auth (JWT + refresh rotasi), RBAC per satker | cek e2e: personel hanya melihat data sendiri, dashboard 403; login dashboard hanya role admin/pimpinan (atasan/personel ditolak 403) |
@@ -674,6 +675,28 @@ mengiris `dari.max(tanggal_mulai)..sampai.min(tanggal_selesai)`. Hak kelola (`/o
 POST/PATCH/DELETE, `/titik-operasi`*) hanya `admin_sistem`, `admin_polda`, `admin_polres`; daftar/rekap
 (`GET /operasi`, rekap + ekspor) untuk atasan, pimpinan, dan admin. PDF memakai jalur
 `service::laporan` + `service::pdf` (Chrome/Edge headless) yang sama dengan rekap lain.
+52. **Pengingat push memakai FCM HTTP v1 dari backend, bukan Cloud Functions/Blaze.**
+`service/push.rs` membaca service account JSON (`APP__FCM_SERVICE_ACCOUNT_PATH`), membuat
+JWT OAuth RS256 dengan `jsonwebtoken`, menyimpan token akses di memori, lalu mengirim
+`POST /v1/projects/{project}/messages:send` (payload `notification` + `data`, channel
+Android `pengingat`, APNs `sound`, Web Push). Penjadwal `mulai_scheduler` dijalankan dari
+`main.rs` hanya bila `APP__PUSH_ENABLED=true` dan konfigurasi lengkap (`APP__PUSH_DRY_RUN=true`
+untuk uji tanpa FCM). Jendela waktu = `APP__PUSH_INTERVAL_DETIK` (default 300 detik, minimal
+30 detik); target pengingat: PH H-1 pukul 19:00 WITA, PH sepanjang hari pukul 07:00, PH 60
+menit sebelum `jam_mulai`, check-in pada `jam_masuk` satker, check-out `max(17:00,
+jam_pulang+1 jam)` (Sabtu `jam_pulang_sabtu`), piket 8/12/24 jam saat `captured_at + durasi`.
+Idempotensi memakai `INSERT ... ON CONFLICT DO NOTHING` ke `push_terkirim` sebelum kirim;
+token `UNREGISTERED`/404/400 registration token dinonaktifkan (`is_active=false`), bukan
+dihapus. Project Firebase produksi (`siap-bali-release`) dan staging (`siap-bali-staging`)
+wajib terpisah; service account, APNs key, VAPID key, dan token klien tidak boleh dicampur.
+Android tidak memakai plugin google-services (agar build `.debug` tetap jalan) melainkan
+`FirebaseOptions` dari `BuildConfig.FIREBASE_*` per flavor; `Pengingat.kt` WorkManager
+dihapus. iOS memilih `GoogleService-Info.plist` vs `Staging-GoogleService-Info.plist` lewat
+`FIREBASE_PLIST_NAME` di xcconfig/Info.plist, entitlements Debug (`development`) dan
+Release/Staging (`production`); APNs Push Notifications harus aktif di App ID kedua bundle.
+Web personel memilih config Firebase berdasarkan hostname (staging/localhost → staging)
+atau `VITE_FIREBASE_PROJECT_ID`; VAPID wajib diisi lewat env `VITE_FCM_VAPID_*` agar token
+web terdaftar.
 
 ---
 
@@ -921,10 +944,11 @@ Polda/Polres) · `penempatan_ph` (unik pasangan `personel_id`+`strong_point_id`)
 `personel.nrp` hanya wajib untuk `jenis_akun='personel'`; `personel.username` hanya wajib
 untuk `jenis_akun='admin'` (constraint `personel_identitas_check`).
 
-Migrasi: `backend/migrations/0001_init.sql` … `0038_absensi_ph_liveness.sql` (penempatan tetap,
+Migrasi: `backend/migrations/0001_init.sql` … `0039_push_notifikasi.sql` (penempatan tetap,
 fallback bulanan, hapus pola mingguan, pengaturan jam buka `0029`, enum status & piket `0030`/`0031`,
 `personel.sedang_pendidikan` `0032`, kolom liveness `0033`, `absensi.tugas_luar` `0034`, kolom lanjutan strong point `0035`, kolom `kanal` audit `0036`,
-tabel modul Operasi `0037`, kolom liveness `absensi_ph` `0038`). Status absensi `libur_nasional` menggantikan nama lama
+tabel modul Operasi `0037`, kolom liveness `absensi_ph` `0038`, tabel token push `personel_push_token`
+dan log `push_terkirim` `0039`). Status absensi `libur_nasional` menggantikan nama lama
 `ph` (nama `ph` sekarang khusus modul PH).
 Tambah migrasi baru = file `000N_nama.sql` lalu `sqlx migrate run` + `cargo sqlx prepare` bila
 memakai `query!` (saat ini semua runtime query, jadi `.sqlx` belum diperlukan).
@@ -947,6 +971,7 @@ memakai `query!` (saat ini semua runtime query, jadi `.sqlx` belum diperlukan).
 | Type-check web personel | `cd personel; bun run check` | 0 error |
 | Liveness Strong Point | `cd personel; bun run check; bun run build` + `cd android; .\gradlew.bat :app:compileProduksiDebugKotlin` | Web, Android (`KameraSelfieScreen` + `Selfie.proses`, termasuk jalur PH di `AbsensiScreen`), dan iOS (`SelfieCameraView` + `HasilLiveness`) memakai tantangan `kedip_tengok` untuk check-in/check-out dan mengirim `liveness_*`; web fallback unggah ditandai perlu verifikasi; `POST /ph/absensi` menyimpan metadata (migrasi `0038`) dan cek validasi skor 0..1. iOS belum dikompilasi di Windows |
 | Build UI | `bun run build` | SPA statis |
+| Push FCM | `cargo test`; uji API dry-run + jam palsu (`POST /dev/waktu`, `POST /dev/push/jalankan`); `bun run check`/`build` personel; `gradlew :app:compileProduksiDebugKotlin` + `:app:compileStagingDebugKotlin` | 68 test backend; endpoint token, checkin, ph_h1, ph_60, checkout, piket_8, idempotensi, hapus token lulus via API + DB uji; web personel check/build lulus; Android kedua flavor debug kompilasi lulus. iOS belum dikompilasi di Windows; uji FCM iOS di iPhone fisik (APNs) dan web di HTTPS + VAPID key |
 | Android | `.\gradlew.bat :app:assembleProduksiDebug` / `:app:assembleStagingDebug` | APK debug flavor produksi & staging; release diuji dengan `build-release.bat`/`build-staging.bat` |
 | Seed VPS | `cargo run --bin seed -- --reset --vps` (DB uji) | 40 personel, penempatan titik tetap, jadwal PH bulan berjalan, absensi & rekap PH sampai hari ini (maks. 19), status rencana/hasil/output lengkap |
 
@@ -1113,6 +1138,16 @@ API sendiri di port 8091; pastikan tidak ada `kinerja-api.exe` lain yang mengunc
   dihapus dan dihitung `ditolak`, sedangkan kegagalan lain dipertahankan. `adb emu geo fix`
   bukan mock provider dan cocok untuk jalur normal. Jangan memblokir hanya karena
   Developer Options aktif.
+- **Push FCM:** jangan menjalankan `cargo run` dengan biner lama setelah menambah migrasi
+  (muncul `VersionMissing`); rebuild dulu. `APP__PUSH_DRY_RUN=true` tidak mengirim ke FCM.
+  Jangan mencampur service account/plist/VAPID produksi dengan staging. Token yang gagal
+  (`UNREGISTERED`) hanya dinonaktifkan; saat pengguna login ulang di perangkat yang sama,
+  `ON CONFLICT (token)` mengaktifkannya kembali dan memindahkan kepemilikan. Pengingat
+  lokal WorkManager lama sengaja dihapus — jangan menambah pengingat lokal kedua untuk
+  jadwal yang sama. `APP__PUSH_INTERVAL_DETIK` mengatur lebar jendela waktu sekaligus selang
+  tick; jangan mengubahnya menjadi sangat besar tanpa memahami bahwa pengingat bisa
+  tertunda selama jendela itu. iOS tidak dapat dikompilasi di Windows; perubahan
+  `project.yml`/Swift harus dijalankan `xcodegen generate` di Mac.
 
 ---
 

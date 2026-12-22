@@ -179,6 +179,21 @@ di App Store Connect.
 nama **SIAP Bali Staging**, server staging. Build produksi: `bash ios/build-release.sh` —
 bundle ID `id.jagradewata.siapbali`, nama **SIAP Bali**, server produksi.
 
+**Push notification (FCM):**
+- `project.yml` mengimpor Swift Package `firebase-ios-sdk` (product `FirebaseCore` dan
+`FirebaseMessaging`); jalankan `xcodegen generate` di Mac setelah menarik perubahan.
+- `ios/GoogleService-Info.plist` (produksi) dan `ios/Staging-GoogleService-Info.plist`
+(staging) disalin sebagai resource ke bundel; `FIREBASE_PLIST_NAME` di xcconfig diisi ke
+`Info.plist` (`FirebaseConfigName`) lalu `SiapBaliApp` memilih `FirebaseOptions` sesuai
+build. Jangan menaruh kedua plist dengan nama berkas yang sama.
+- Aktifkan capability **Push Notifications** pada App ID `id.jagradewata.siapbali` dan
+`id.jagradewata.siapbali.staging`, lalu unggah **APNs Auth Key (.p8)** ke project Firebase
+masing-masing (`siap-bali-release` dan `siap-bali-staging`). Entitlements Debug memakai
+`aps-environment=development`; Release/Staging memakai `production`.
+- Token FCM didaftarkan otomatis setelah login + wizard izin selesai (`PushNotificationManager`
+→ `POST /push/token`) dan dinonaktifkan sebelum logout/ganti password. Uji push di
+**iPhone fisik** (simulator tidak menerima APNs).
+
 Backend lokal (opsional, hanya bila perlu mengubah server):
 
 - Jalankan backend di Mac: `cd backend && cargo run --bin kinerja-api` (butuh PostgreSQL

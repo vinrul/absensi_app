@@ -349,6 +349,9 @@ struct PermissionWizardView: View {
             notifikasi = await UNUserNotificationCenter.current()
                 .notificationSettings()
                 .authorizationStatus
+            if notifikasi == .authorized || notifikasi == .provisional {
+                UIApplication.shared.registerForRemoteNotifications()
+            }
             memintaNotifikasi = false
         }
     }

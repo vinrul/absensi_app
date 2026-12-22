@@ -4,3 +4,4 @@
 
 API_HOST = absensi-staging.vinrul.my.id
 APP_DISPLAY_NAME = SIAP Bali Staging
+FIREBASE_PLIST_NAME = Staging-GoogleService-Info

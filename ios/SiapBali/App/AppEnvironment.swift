@@ -54,5 +54,9 @@ final class AppEnvironment: ObservableObject {
             absensiQueue: absensiQueue,
             strongPointQueue: strongPointQueue
         )
+        PushNotificationManager.shared.konfigurasi(
+            api: apiClient,
+            sessionStore: sessionStore
+        )
     }
 }

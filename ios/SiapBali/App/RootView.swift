@@ -27,6 +27,10 @@ struct RootView: View {
             environment.serverClock.mulai()
             await appSession.restore()
         }
+        .task(id: appSession.status) {
+            guard appSession.status == .siap else { return }
+            await PushNotificationManager.shared.sinkronkan()
+        }
         .task {
             await pembaruan.periksaSekali()
         }
@@ -57,6 +61,7 @@ struct RootView: View {
                 if appSession.status == .siap {
                     _ = await environment.absensiQueue.sinkronkan()
                     _ = await environment.strongPointQueue.sinkronkan()
+                    await PushNotificationManager.shared.sinkronkan()
                 }
             }
         }

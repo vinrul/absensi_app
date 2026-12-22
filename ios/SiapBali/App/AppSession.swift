@@ -124,6 +124,7 @@ final class AppSession: ObservableObject {
         defer { memuat = false }
 
         do {
+            await PushNotificationManager.shared.hapusToken()
             try await authRepository.changePassword(
                 oldPassword: lama,
                 newPassword: baru
@@ -141,6 +142,7 @@ final class AppSession: ObservableObject {
     func logout() async {
         memuat = true
         defer { memuat = false }
+        await PushNotificationManager.shared.hapusToken()
         await authRepository.logout()
         await absensiQueue?.kosongkan()
         await strongPointQueue?.kosongkan()

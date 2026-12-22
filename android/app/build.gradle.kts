@@ -1,3 +1,5 @@
+import groovy.json.JsonSlurper
+import java.io.File
 import java.io.FileInputStream
 import java.util.Properties
 
@@ -16,6 +18,32 @@ val keystoreProperties = Properties().apply {
         FileInputStream(keystorePropertiesFile).use { load(it) }
     }
 }
+
+// Konfigurasi Firebase per lingkungan dibaca dari berkas google-services.json
+// yang sudah disediakan (produksi: google-services.json, staging:
+// staging-google-services.json). Nilainya dimasukkan ke BuildConfig agar
+// Firebase diinisialisasi manual tanpa plugin google-services (build debug
+// memakai applicationId .debug yang tidak terdaftar di Firebase).
+fun bacaFirebase(berkas: File): Map<String, String> {
+    if (!berkas.exists()) return emptyMap()
+    val akar = runCatching { JsonSlurper().parse(berkas) as? Map<*, *> }.getOrNull() ?: return emptyMap()
+    val info = akar["project_info"] as? Map<*, *> ?: emptyMap<String, Any>()
+    val klien = (akar["client"] as? List<*>)?.firstOrNull() as? Map<*, *> ?: emptyMap<String, Any>()
+    val apiKey = ((klien["api_key"] as? List<*>)?.firstOrNull() as? Map<*, *>)
+        ?.get("current_key") as? String ?: ""
+    return mapOf(
+        "apiKey" to apiKey,
+        "appId" to (klien["mobilesdk_app_id"] as? String ?: ""),
+        "senderId" to (info["project_number"] as? String ?: ""),
+        "projectId" to (info["project_id"] as? String ?: "")
+    )
+}
+
+fun teksBuildConfig(nilai: String?): String =
+    "\"" + nilai.orEmpty().replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
+val firebaseProduksi = bacaFirebase(rootProject.file("google-services.json"))
+val firebaseStaging = bacaFirebase(rootProject.file("staging-google-services.json"))
 
 if (keystorePropertiesFile.exists()) {
     val wajib = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
@@ -62,6 +90,10 @@ android {
                 "ALAMAT_DEBUG",
                 "\"${alamatDebugProperti ?: "http://10.0.2.2:8080/api/v1/"}\""
             )
+            buildConfigField("String", "FIREBASE_API_KEY", teksBuildConfig(firebaseProduksi["apiKey"]))
+            buildConfigField("String", "FIREBASE_APP_ID", teksBuildConfig(firebaseProduksi["appId"]))
+            buildConfigField("String", "FIREBASE_SENDER_ID", teksBuildConfig(firebaseProduksi["senderId"]))
+            buildConfigField("String", "FIREBASE_PROJECT_ID", teksBuildConfig(firebaseProduksi["projectId"]))
         }
         create("staging") {
             dimension = "lingkungan"
@@ -77,6 +109,10 @@ android {
                 "ALAMAT_DEBUG",
                 "\"${alamatDebugProperti ?: "https://absensi-staging.vinrul.my.id/api/v1/"}\""
             )
+            buildConfigField("String", "FIREBASE_API_KEY", teksBuildConfig(firebaseStaging["apiKey"]))
+            buildConfigField("String", "FIREBASE_APP_ID", teksBuildConfig(firebaseStaging["appId"]))
+            buildConfigField("String", "FIREBASE_SENDER_ID", teksBuildConfig(firebaseStaging["senderId"]))
+            buildConfigField("String", "FIREBASE_PROJECT_ID", teksBuildConfig(firebaseStaging["projectId"]))
         }
     }
 
@@ -161,4 +197,5 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
     implementation(libs.play.app.update)
+    implementation(libs.firebase.messaging)
 }
