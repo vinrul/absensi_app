@@ -73,6 +73,7 @@
 		D65D9BCEEDE9F55A8ACBE138 /* AttendanceMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3D91F5612CA6833DC05DE40 /* AttendanceMapView.swift */; };
 		D6E79FED34C2CB6625E6E210 /* SelfieCropTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 803E0BF9B1A62705EED64091 /* SelfieCropTests.swift */; };
 		DB75374DC4CDD1E4B1FBAA0E /* AuthDto.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD264B05C5A07DC26864DE18 /* AuthDto.swift */; };
+		DF64EC8F2F40583585A53F30 /* PembaruanAplikasiTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A5D3695DDFB5796D3F28EC /* PembaruanAplikasiTests.swift */; };
 		DFA96475FECD9239FA3DF139 /* SelfieCameraView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D39FF6F293307323B52B73FD /* SelfieCameraView.swift */; };
 		DFFE230BAC741A74B6F591B2 /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9C2F76F37078BFA9B50D664D /* Security.framework */; };
 		E17FD2E22320E91CEE49AC3E /* StrongPointViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FB17A67482D6AFF0C807814 /* StrongPointViewModelTests.swift */; };
@@ -83,6 +84,7 @@
 		EBF9CF7B6C664D2B42582D1E /* ChangePasswordView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33D7CEBCC5EC22E07A77ACC5 /* ChangePasswordView.swift */; };
 		EF16880FBC718C90F7965A94 /* Typography.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6FDA1300570410B24B63779 /* Typography.swift */; };
 		F4646BBC59736DB3D76D84A3 /* QrParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = B017A22B925D7F5AFAAD57A5 /* QrParser.swift */; };
+		F5B3F6F058D3789DB1FA8753 /* PembaruanAplikasi.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D4BE96A4744A0413FB5854A /* PembaruanAplikasi.swift */; };
 		F67BE113E8A0068343AD9212 /* ApiClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 612EEFEF3D4476DBFA1389BD /* ApiClient.swift */; };
 		FC30979669C3B6EEF204603F /* LocationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93A874E6C273C1B9674F6664 /* LocationService.swift */; };
 		FEC4B0E8539D1C518BA016D1 /* ServerClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DCA3DF632E2A82199B0F596 /* ServerClock.swift */; };
@@ -128,6 +130,7 @@
 		57DB099C7114E9E12093B93C /* GeoMath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeoMath.swift; sourceTree = "<group>"; };
 		59B65A42A45590C1E65BEFA9 /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileView.swift; sourceTree = "<group>"; };
 		59D9C070D7D314C93F8B489E /* AppSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSession.swift; sourceTree = "<group>"; };
+		5D4BE96A4744A0413FB5854A /* PembaruanAplikasi.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PembaruanAplikasi.swift; sourceTree = "<group>"; };
 		5E93C06DAAAB84009949DB3D /* .gitkeep */ = {isa = PBXFileReference; path = .gitkeep; sourceTree = "<group>"; };
 		612EEFEF3D4476DBFA1389BD /* ApiClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApiClient.swift; sourceTree = "<group>"; };
 		6499F477A554B1F01CCAE3A7 /* SiapBaliApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiapBaliApp.swift; sourceTree = "<group>"; };
@@ -166,6 +169,7 @@
 		BD264B05C5A07DC26864DE18 /* AuthDto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthDto.swift; sourceTree = "<group>"; };
 		BF95C4C2DCFABF9AC58D6332 /* LocationPermissionRequester.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationPermissionRequester.swift; sourceTree = "<group>"; };
 		C0D57096D655510EF55E691E /* StrongPointViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StrongPointViewModel.swift; sourceTree = "<group>"; };
+		C1A5D3695DDFB5796D3F28EC /* PembaruanAplikasiTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PembaruanAplikasiTests.swift; sourceTree = "<group>"; };
 		C1BFD4BF282429A7477C8B54 /* ApiError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApiError.swift; sourceTree = "<group>"; };
 		C98BEA578CC8A687B7F48718 /* SplashView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplashView.swift; sourceTree = "<group>"; };
 		CC25BAA847B004F2EE30D241 /* ProfileViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileViewModel.swift; sourceTree = "<group>"; };
@@ -252,6 +256,7 @@
 				89B9820692B0CCCD002AC3FC /* HistoryViewModelTests.swift */,
 				B2CDEE98A165995F2BB904B4 /* HomeViewModelTests.swift */,
 				01D254073E012E075A7C74C8 /* LivenessTests.swift */,
+				C1A5D3695DDFB5796D3F28EC /* PembaruanAplikasiTests.swift */,
 				D640A756BF6659C2B1CE15FA /* ProfileViewModelTests.swift */,
 				64E7D041BFE9D2CEF123BE62 /* QrParserTests.swift */,
 				803E0BF9B1A62705EED64091 /* SelfieCropTests.swift */,
@@ -375,6 +380,14 @@
 				C98BEA578CC8A687B7F48718 /* SplashView.swift */,
 			);
 			path = App;
+			sourceTree = "<group>";
+		};
+		89EBA32498BFCA1A31DEE6C4 /* Update */ = {
+			isa = PBXGroup;
+			children = (
+				5D4BE96A4744A0413FB5854A /* PembaruanAplikasi.swift */,
+			);
+			path = Update;
 			sourceTree = "<group>";
 		};
 		8DD23FF62C7001E85850E9D9 = {
@@ -525,6 +538,7 @@
 				3895E73F1D30308C517E935C /* QR */,
 				E11B8EF7CB14232D71D3AA94 /* Selfie */,
 				D71419D354AA54211ABF5E97 /* StrongPoint */,
+				89EBA32498BFCA1A31DEE6C4 /* Update */,
 			);
 			path = Core;
 			sourceTree = "<group>";
@@ -686,6 +700,7 @@
 				D2D3EDC873FA8149DF395E9C /* HistoryViewModelTests.swift in Sources */,
 				8431555CC0F503A443BE392F /* HomeViewModelTests.swift in Sources */,
 				3D8F6C65A0BF6A50E6E4B6F7 /* LivenessTests.swift in Sources */,
+				DF64EC8F2F40583585A53F30 /* PembaruanAplikasiTests.swift in Sources */,
 				D1003C3C9E5E35F62882B4C0 /* ProfileViewModelTests.swift in Sources */,
 				BA34A375FFF961D6D0BB3345 /* QrParserTests.swift in Sources */,
 				D6E79FED34C2CB6625E6E210 /* SelfieCropTests.swift in Sources */,
@@ -733,6 +748,7 @@
 				E95C5ACE7D5A2D252310F3E4 /* LoginView.swift in Sources */,
 				0E81A68711ACCCDBFBA2B090 /* MainTabView.swift in Sources */,
 				14E63798D878E5A228794767 /* OfflineQueueView.swift in Sources */,
+				F5B3F6F058D3789DB1FA8753 /* PembaruanAplikasi.swift in Sources */,
 				E38E2CEEBB689439240BB393 /* PermissionWizardView.swift in Sources */,
 				B59307C902FF17A57E58DB73 /* ProfileChangePasswordView.swift in Sources */,
 				BDB40B4AADF64501BC481E32 /* ProfileView.swift in Sources */,

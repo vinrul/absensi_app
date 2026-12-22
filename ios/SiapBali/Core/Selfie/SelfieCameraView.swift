@@ -106,7 +106,7 @@ final class SelfieCameraController: UIViewController,
     private func konfigurasiSesi() {
         guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized else {
             Task { @MainActor in
-                model.galat = "Izin kamera belum diberikan."
+                model.galat = "Izin kamera ditolak atau belum diberikan. Buka Profil → Izin Aplikasi untuk mengaktifkan kamera."
             }
             return
         }
@@ -455,7 +455,7 @@ final class FotoWajahCameraController: UIViewController,
     private func konfigurasiSesi() {
         guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized else {
             Task { @MainActor in
-                model.galat = "Izin kamera belum diberikan."
+                model.galat = "Izin kamera ditolak atau belum diberikan. Buka Profil → Izin Aplikasi untuk mengaktifkan kamera."
             }
             return
         }

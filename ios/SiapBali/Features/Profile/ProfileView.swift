@@ -1,5 +1,9 @@
+import AVFoundation
+import CoreLocation
 import PhotosUI
 import SwiftUI
+import UIKit
+import UserNotifications
 
 struct ProfileView: View {
     @EnvironmentObject private var environment: AppEnvironment
@@ -63,12 +67,18 @@ struct ProfileView: View {
 
 private struct ProfileContent: View {
     @EnvironmentObject private var environment: AppEnvironment
+    @Environment(\.scenePhase) private var scenePhase
     @ObservedObject var viewModel: ProfileViewModel
 
     @State private var pilihanFotoWajah: [PhotosPickerItem] = []
     @State private var tampilKameraWajah = false
     @State private var tampilGantiPassword = false
+    @State private var tampilWizardIzin = false
     @State private var konfirmasiKeluar = false
+    @State private var permintaanLokasi = LocationPermissionRequester()
+    @State private var kamera: AVAuthorizationStatus = .notDetermined
+    @State private var lokasi: CLAuthorizationStatus = .notDetermined
+    @State private var notifikasi: UNAuthorizationStatus = .notDetermined
 
     var body: some View {
         ScrollView {
@@ -82,6 +92,7 @@ private struct ProfileContent: View {
                     KotakPesan(galat, jenis: .galat)
                 }
 
+                kartuIzin
                 kartuFotoWajah
                 kartuForm
                 kartuAkun
@@ -103,6 +114,23 @@ private struct ProfileContent: View {
                 },
                 onBatal: { tampilKameraWajah = false }
             )
+        }
+        .fullScreenCover(
+            isPresented: $tampilWizardIzin,
+            onDismiss: {
+                Task { await segarkanStatusIzin() }
+            }
+        ) {
+            PermissionWizardView(session: environment.appSession) {
+                tampilWizardIzin = false
+            }
+        }
+        .task {
+            await segarkanStatusIzin()
+        }
+        .onChange(of: scenePhase) { fase in
+            guard fase == .active else { return }
+            Task { await segarkanStatusIzin() }
         }
 
         .onChange(of: pilihanFotoWajah) { items in
@@ -166,6 +194,81 @@ private struct ProfileContent: View {
                 .font(Tipografi.kecil)
                 .foregroundStyle(Warna.tintaLembut)
                 .padding(.top, 4)
+        }
+    }
+
+    private var kartuIzin: some View {
+        Kartu {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Izin Aplikasi")
+                    .font(Tipografi.judulKecil)
+                    .foregroundStyle(Warna.tinta)
+
+                Text("Kamera dipakai untuk selfie absensi, pemindai QR, dan foto wajah. Lokasi dipakai saat absensi. Notifikasi untuk pengingat Strong Point.")
+                    .font(Tipografi.kecil)
+                    .foregroundStyle(Warna.tintaLembut)
+
+                barisIzin(
+                    ikon: "camera.fill",
+                    judul: "Kamera",
+                    nilai: teksKamera,
+                    warna: warnaKamera
+                )
+                Divider()
+                barisIzin(
+                    ikon: "location.fill",
+                    judul: "Lokasi",
+                    nilai: teksLokasi,
+                    warna: warnaLokasi
+                )
+                Divider()
+                barisIzin(
+                    ikon: "bell.fill",
+                    judul: "Notifikasi",
+                    nilai: teksNotifikasi,
+                    warna: warnaNotifikasi
+                )
+
+                if izinDitolak {
+                    KotakPesan(
+                        "Ada izin yang ditolak. Buka Pengaturan iOS lalu aktifkan izin yang diperlukan agar kamera, lokasi, dan notifikasi berfungsi.",
+                        jenis: .galat
+                    )
+                } else if kamera != .authorized {
+                    KotakPesan(
+                        "Kamera belum diizinkan. Izinkan lewat tombol di bawah atau buka penjelasan izin.",
+                        jenis: .info
+                    )
+                }
+
+                TombolKedua(teks: "Buka Pengaturan iOS") {
+                    bukaPengaturan()
+                }
+                TombolKedua(teks: "Lihat Penjelasan Izin") {
+                    tampilWizardIzin = true
+                }
+            }
+        }
+    }
+
+    private func barisIzin(
+        ikon: String,
+        judul: String,
+        nilai: String,
+        warna: Color
+    ) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: ikon)
+                .font(.system(size: 15))
+                .foregroundStyle(warna)
+                .frame(width: 22)
+            Text(judul)
+                .font(Tipografi.label)
+                .foregroundStyle(Warna.tinta)
+            Spacer()
+            Text(nilai)
+                .font(Tipografi.kecil)
+                .foregroundStyle(warna)
         }
     }
 
@@ -400,6 +503,109 @@ private struct ProfileContent: View {
         }
     }
 
+
+    private var izinDitolak: Bool {
+        kamera == .denied || kamera == .restricted
+            || lokasi == .denied || lokasi == .restricted
+            || notifikasi == .denied
+    }
+
+    private var teksKamera: String {
+        switch kamera {
+        case .notDetermined:
+            return "Belum diminta"
+        case .restricted:
+            return "Dibatasi"
+        case .denied:
+            return "Ditolak"
+        case .authorized:
+            return "Diizinkan"
+        @unknown default:
+            return "Tidak diketahui"
+        }
+    }
+
+    private var teksLokasi: String {
+        switch lokasi {
+        case .notDetermined:
+            return "Belum diminta"
+        case .restricted:
+            return "Dibatasi"
+        case .denied:
+            return "Ditolak"
+        case .authorizedAlways:
+            return "Diizinkan (selalu)"
+        case .authorizedWhenInUse:
+            return "Diizinkan saat dipakai"
+        @unknown default:
+            return "Tidak diketahui"
+        }
+    }
+
+    private var teksNotifikasi: String {
+        switch notifikasi {
+        case .notDetermined:
+            return "Belum diminta"
+        case .denied:
+            return "Ditolak"
+        case .authorized:
+            return "Diizinkan"
+        case .provisional:
+            return "Diizinkan sementara"
+        case .ephemeral:
+            return "Sementara"
+        @unknown default:
+            return "Tidak diketahui"
+        }
+    }
+
+    private var warnaKamera: Color {
+        switch kamera {
+        case .authorized:
+            return Warna.sukses
+        case .denied, .restricted:
+            return Warna.galat
+        default:
+            return Warna.peringatan
+        }
+    }
+
+    private var warnaLokasi: Color {
+        switch lokasi {
+        case .authorizedAlways, .authorizedWhenInUse:
+            return Warna.sukses
+        case .denied, .restricted:
+            return Warna.galat
+        default:
+            return Warna.peringatan
+        }
+    }
+
+    private var warnaNotifikasi: Color {
+        switch notifikasi {
+        case .authorized, .provisional:
+            return Warna.sukses
+        case .denied:
+            return Warna.galat
+        default:
+            return Warna.peringatan
+        }
+    }
+
+    private func segarkanStatusIzin() async {
+        kamera = AVCaptureDevice.authorizationStatus(for: .video)
+        lokasi = permintaanLokasi.status
+        notifikasi = await UNUserNotificationCenter.current()
+            .notificationSettings()
+            .authorizationStatus
+    }
+
+    private func bukaPengaturan() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else {
+            return
+        }
+        UIApplication.shared.open(url)
+    }
 
     private func unggahFotoWajah(_ items: [PhotosPickerItem]) async {
         let sisa = 20 - viewModel.fotoWajah.count

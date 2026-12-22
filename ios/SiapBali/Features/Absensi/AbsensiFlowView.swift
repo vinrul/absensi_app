@@ -96,7 +96,7 @@ struct AbsensiFlowView: View {
                 }
             }
         default:
-            viewModel.galatQr = "Izin kamera ditolak. Gunakan input kode manual."
+            viewModel.galatQr = "Izin kamera ditolak. Buka Profil → Izin Aplikasi atau gunakan input kode manual."
         }
     }
 

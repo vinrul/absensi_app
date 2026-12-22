@@ -1,18 +1,28 @@
+import AVFoundation
 import CoreLocation
 import SwiftUI
 import UIKit
 import UserNotifications
 
 struct PermissionWizardView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @ObservedObject var session: AppSession
+    var onSelesai: (() -> Void)?
 
     @State private var halaman = 0
     @State private var lokasi: CLAuthorizationStatus = .notDetermined
+    @State private var kamera: AVAuthorizationStatus = .notDetermined
     @State private var notifikasi: UNAuthorizationStatus = .notDetermined
     @State private var permintaanLokasi = LocationPermissionRequester()
+    @State private var memintaKamera = false
     @State private var memintaNotifikasi = false
 
     private let jumlahHalaman = 5
+
+    init(session: AppSession, onSelesai: (() -> Void)? = nil) {
+        _session = ObservedObject(wrappedValue: session)
+        self.onSelesai = onSelesai
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -48,8 +58,11 @@ struct PermissionWizardView: View {
                     }
 
                     TombolUtama(
-                        teks: halaman == jumlahHalaman - 1 ? "Mulai" : "Lanjut",
-                        aktif: halaman < jumlahHalaman - 1 || !memintaNotifikasi,
+                        teks: halaman == jumlahHalaman - 1
+                            ? (onSelesai == nil ? "Mulai" : "Selesai")
+                            : "Lanjut",
+                        aktif: halaman < jumlahHalaman - 1
+                            || (!memintaNotifikasi && !memintaKamera),
                         aksi: lanjut
                     )
                 }
@@ -59,10 +72,11 @@ struct PermissionWizardView: View {
         }
         .background(Warna.latar)
         .task {
-            lokasi = permintaanLokasi.status
-            notifikasi = await UNUserNotificationCenter.current()
-                .notificationSettings()
-                .authorizationStatus
+            await segarkanStatus()
+        }
+        .onChange(of: scenePhase) { fase in
+            guard fase == .active else { return }
+            Task { await segarkanStatus() }
         }
     }
 
@@ -117,14 +131,37 @@ struct PermissionWizardView: View {
             halamanHeader(
                 ikon: "camera.fill",
                 judul: "Kamera",
-                keterangan: "Kamera dipakai untuk memindai QR titik dinas dan mengambil selfie absensi."
+                keterangan: "Kamera dipakai untuk memindai QR titik dinas, mengambil selfie absensi, dan foto wajah."
             )
 
             Kartu {
-                KotakPesan(
-                    "Izin kamera tidak diminta sekarang. Sistem akan meminta saat Anda pertama kali membuka pemindai QR atau mengambil selfie.",
-                    jenis: .info
-                )
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Status izin")
+                        .font(Tipografi.judulKecil)
+                        .foregroundStyle(Warna.tinta)
+                    Text(teksKamera)
+                        .font(Tipografi.badan)
+                        .foregroundStyle(Warna.tintaLembut)
+
+                    if kamera == .notDetermined {
+                        TombolUtama(
+                            teks: memintaKamera ? "Meminta izin…" : "Izinkan Kamera"
+                        ) {
+                            mintaKamera()
+                        }
+                        .disabled(memintaKamera)
+                    } else if kamera == .denied || kamera == .restricted {
+                        TombolKedua(teks: "Buka Pengaturan") {
+                            bukaPengaturan()
+                        }
+                        KotakPesan(
+                            "Izin kamera ditolak. Buka Pengaturan iOS lalu aktifkan Kamera untuk SIAP Bali agar selfie, pemindai QR, dan foto wajah dapat dipakai.",
+                            jenis: .galat
+                        )
+                    } else {
+                        KotakPesan("Izin kamera sudah diberikan.", jenis: .sukses)
+                    }
+                }
             }
         }
         .padding(16)
@@ -172,8 +209,8 @@ struct PermissionWizardView: View {
             Kartu {
                 VStack(alignment: .leading, spacing: 10) {
                     BarisInfo(label: "Lokasi", nilai: teksLokasi)
+                    BarisInfo(label: "Kamera", nilai: teksKamera)
                     BarisInfo(label: "Notifikasi", nilai: teksNotifikasi)
-                    BarisInfo(label: "Kamera", nilai: "Diminta saat diperlukan")
                 }
             }
 
@@ -245,6 +282,21 @@ struct PermissionWizardView: View {
         }
     }
 
+    private var teksKamera: String {
+        switch kamera {
+        case .notDetermined:
+            return "Belum diminta"
+        case .restricted:
+            return "Dibatasi oleh perangkat"
+        case .denied:
+            return "Ditolak"
+        case .authorized:
+            return "Diizinkan"
+        @unknown default:
+            return "Tidak diketahui"
+        }
+    }
+
     private var teksNotifikasi: String {
         switch notifikasi {
         case .notDetermined:
@@ -268,6 +320,27 @@ struct PermissionWizardView: View {
         }
     }
 
+    private func mintaKamera() {
+        memintaKamera = true
+        Task {
+            _ = await withCheckedContinuation { continuation in
+                AVCaptureDevice.requestAccess(for: .video) { diberikan in
+                    continuation.resume(returning: diberikan)
+                }
+            }
+            kamera = AVCaptureDevice.authorizationStatus(for: .video)
+            memintaKamera = false
+        }
+    }
+
+    private func segarkanStatus() async {
+        lokasi = permintaanLokasi.status
+        kamera = AVCaptureDevice.authorizationStatus(for: .video)
+        notifikasi = await UNUserNotificationCenter.current()
+            .notificationSettings()
+            .authorizationStatus
+    }
+
     private func mintaNotifikasi() {
         memintaNotifikasi = true
         Task {
@@ -289,7 +362,11 @@ struct PermissionWizardView: View {
 
     private func lanjut() {
         if halaman == jumlahHalaman - 1 {
-            session.selesaiWizard()
+            if let onSelesai {
+                onSelesai()
+            } else {
+                session.selesaiWizard()
+            }
         } else {
             withAnimation {
                 halaman += 1

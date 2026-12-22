@@ -68,7 +68,7 @@ final class QrScannerController: UIViewController, AVCaptureMetadataOutputObject
     private func konfigurasiSesi() {
         guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized else {
             Task { @MainActor in
-                model.galat = "Izin kamera belum diberikan."
+                model.galat = "Izin kamera belum diberikan. Buka Profil → Izin Aplikasi untuk mengaktifkan kamera."
             }
             return
         }
