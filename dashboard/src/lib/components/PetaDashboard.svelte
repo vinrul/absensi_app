@@ -66,13 +66,14 @@
 	let lapisan: TileLayer | null = null;
 	let grupAbsensi: LayerGroup | null = null;
 	let grupPh: LayerGroup | null = null;
+	let grupOperasi: LayerGroup | null = null;
 	let grupDinas: LayerGroup | null = null;
 	let grupStrong: LayerGroup | null = null;
 	let L: ModulLeaflet | null = null;
 	let siap = $state(false);
 	let mode = $state<ModePeta>('peta');
-	let jenisPeta = $state<'absensi' | 'strong'>('absensi');
-	let tampil = $state({ absensi: true, ph: true, dinas: true, strong: true });
+	let jenisPeta = $state<'absensi' | 'strong' | 'operasi'>('absensi');
+	let tampil = $state({ absensi: true, ph: true, operasi: true, dinas: true, strong: true });
 	let ikonUrl = new Map<string, string>();
 	let tokenIkon = 0;
 	let kartuPeta = $state<HTMLDivElement | undefined>();
@@ -90,6 +91,15 @@
 	const phBerkoordinat = $derived(
 		phHarian.filter(
 			(row) => row.masuk_latitude !== null && row.masuk_longitude !== null
+		)
+	);
+	const operasiBerkoordinat = $derived(
+		absensi.filter(
+			(row) =>
+				!row.ph_hadir &&
+				(row.status_masuk === 'operasi' || row.status_pulang === 'operasi') &&
+				row.masuk_latitude !== null &&
+				row.masuk_longitude !== null
 		)
 	);
 	const dinasAktif = $derived(titikDinas.filter((row) => row.is_active));
@@ -185,6 +195,38 @@
 		return `<div style="min-width:210px;font-size:12px;line-height:1.55">${bagian.join('<br>')}</div>`;
 	}
 
+	function tambahPenandaAbsensi(grup: LayerGroup, row: AbsensiHarian) {
+		if (!L || row.masuk_latitude === null || row.masuk_longitude === null) return;
+		const posisi: [number, number] = [row.masuk_latitude, row.masuk_longitude];
+		const status = statusAbsensi(row);
+		const ikon = ikonUrl.get(row.satker_id);
+		if (ikon) {
+			L.marker(posisi, {
+				icon: L.divIcon({
+					className: '',
+					html: htmlPenandaSatker(ikon, warnaStatus(status)),
+					iconSize: [UKURAN_IKON_SATKER, UKURAN_IKON_SATKER],
+					iconAnchor: [UKURAN_IKON_SATKER / 2, UKURAN_IKON_SATKER / 2],
+					popupAnchor: [0, -UKURAN_IKON_SATKER / 2]
+				})
+			})
+				.bindTooltip(`${esc(row.personel_nama)} · ${labelStatusAbsensi(row)}`)
+				.bindPopup(popupAbsensi(row))
+				.addTo(grup);
+			return;
+		}
+		L.circleMarker(posisi, {
+			radius: 7,
+			color: '#ffffff',
+			weight: 1.5,
+			fillColor: warnaStatus(status),
+			fillOpacity: 0.95
+		})
+			.bindTooltip(`${esc(row.personel_nama)} · ${labelStatusAbsensi(row)}`)
+			.bindPopup(popupAbsensi(row))
+			.addTo(grup);
+	}
+
 	async function alihkanLayarPenuh() {
 		if (!kartuPeta) return;
 		try {
@@ -240,14 +282,18 @@
 		};
 		atur(grupAbsensi, jenisPeta === 'absensi' && tampil.absensi);
 		atur(grupPh, jenisPeta === 'strong' && tampil.ph);
-		atur(grupDinas, tampil.dinas);
+		atur(grupOperasi, jenisPeta === 'operasi' && tampil.operasi);
+		atur(grupDinas, jenisPeta === 'absensi' && tampil.dinas);
 		atur(grupStrong, jenisPeta === 'strong' && tampil.strong);
 	}
 
 	function gambarUlang() {
-		if (!L || !peta || !grupAbsensi || !grupPh || !grupDinas || !grupStrong) return;
+		if (!L || !peta || !grupAbsensi || !grupPh || !grupOperasi || !grupDinas || !grupStrong) {
+			return;
+		}
 		grupAbsensi.clearLayers();
 		grupPh.clearLayers();
+		grupOperasi.clearLayers();
 		grupDinas.clearLayers();
 		grupStrong.clearLayers();
 
@@ -308,41 +354,8 @@
 				.addTo(grupStrong);
 		}
 
-		for (const row of absensiBerkoordinat) {
-			if (row.masuk_latitude === null || row.masuk_longitude === null) continue;
-			const posisi: [number, number] = [row.masuk_latitude, row.masuk_longitude];
-			const status = statusAbsensi(row);
-			const ikon = ikonUrl.get(row.satker_id);
-			if (ikon) {
-				L.marker(posisi, {
-					icon: L.divIcon({
-						className: '',
-						html: htmlPenandaSatker(ikon, warnaStatus(status)),
-						iconSize: [UKURAN_IKON_SATKER, UKURAN_IKON_SATKER],
-						iconAnchor: [UKURAN_IKON_SATKER / 2, UKURAN_IKON_SATKER / 2],
-						popupAnchor: [0, -UKURAN_IKON_SATKER / 2]
-					})
-				})
-					.bindTooltip(
-						`${esc(row.personel_nama)} · ${labelStatusAbsensi(row)}`
-					)
-					.bindPopup(popupAbsensi(row))
-					.addTo(grupAbsensi);
-				continue;
-			}
-			L.circleMarker(posisi, {
-				radius: 7,
-				color: '#ffffff',
-				weight: 1.5,
-				fillColor: warnaStatus(status),
-				fillOpacity: 0.95
-			})
-				.bindTooltip(
-					`${esc(row.personel_nama)} · ${labelStatusAbsensi(row)}`
-				)
-				.bindPopup(popupAbsensi(row))
-				.addTo(grupAbsensi);
-		}
+		for (const row of absensiBerkoordinat) tambahPenandaAbsensi(grupAbsensi, row);
+		for (const row of operasiBerkoordinat) tambahPenandaAbsensi(grupOperasi, row);
 
 		for (const row of phBerkoordinat) {
 			if (row.masuk_latitude === null || row.masuk_longitude === null) continue;
@@ -385,13 +398,19 @@
 						),
 						...dinasAktif.map((row) => [row.latitude, row.longitude] as [number, number])
 					]
-				: [
-						...phBerkoordinat.map(
+				: jenisPeta === 'operasi'
+					? operasiBerkoordinat.map(
 							(row) => [row.masuk_latitude!, row.masuk_longitude!] as [number, number]
-						),
-						...strongAktif.map((row) => [row.latitude, row.longitude] as [number, number]),
-						...dinasAktif.map((row) => [row.latitude, row.longitude] as [number, number])
-					];
+						)
+					: [
+							...phBerkoordinat.map(
+								(row) =>
+									[row.masuk_latitude!, row.masuk_longitude!] as [number, number]
+							),
+							...strongAktif.map(
+								(row) => [row.latitude, row.longitude] as [number, number]
+							)
+						];
 
 		if (batas.length > 0) {
 			peta.fitBounds(batas, { padding: [30, 30], maxZoom: 16 });
@@ -439,6 +458,7 @@
 		if (!siap) return;
 		void tampil.absensi;
 		void tampil.ph;
+		void tampil.operasi;
 		void tampil.dinas;
 		void tampil.strong;
 		terapkanVisibilitas();
@@ -469,6 +489,7 @@
 			grupStrong = L.layerGroup().addTo(peta);
 			grupAbsensi = L.layerGroup().addTo(peta);
 			grupPh = L.layerGroup().addTo(peta);
+			grupOperasi = L.layerGroup().addTo(peta);
 
 			pengamat = new ResizeObserver(() => peta?.invalidateSize());
 			pengamat.observe(kontainer);
@@ -487,6 +508,7 @@
 			lapisan = null;
 			grupAbsensi = null;
 			grupPh = null;
+			grupOperasi = null;
 			grupDinas = null;
 			grupStrong = null;
 		};
@@ -528,15 +550,27 @@
 				>
 					Peta Strong Point
 				</button>
+				<button
+					type="button"
+					class="border-l border-slate-200 px-3 py-1.5 text-xs font-medium transition"
+					class:bg-navy-800={jenisPeta === 'operasi'}
+					class:text-white={jenisPeta === 'operasi'}
+					class:text-slate-600={jenisPeta !== 'operasi'}
+					aria-pressed={jenisPeta === 'operasi'}
+					onclick={() => (jenisPeta = 'operasi')}
+				>
+					Peta Operasi
+				</button>
 			</div>
 			<p class="mt-2 text-[11px] text-slate-500">
 				{#if jenisPeta === 'absensi'}
 					{absensiBerkoordinat.length} absensi berkoordinat ·
 					{dinasAktif.length} titik dinas
+				{:else if jenisPeta === 'operasi'}
+					{operasiBerkoordinat.length} absensi operasi berkoordinat
 				{:else}
 					{phBerkoordinat.length} check-in strong point ·
-					{strongAktif.length} titik strong point ·
-					{dinasAktif.length} titik dinas
+					{strongAktif.length} titik strong point
 				{/if}
 			</p>
 		</div>
@@ -618,6 +652,15 @@
 				<input type="checkbox" class="size-3.5 accent-navy-800" bind:checked={tampil.absensi} />
 				<span class="inline-block h-2.5 w-2.5 rounded-full bg-emerald-600"></span> Absensi
 			</label>
+			<label class="flex cursor-pointer items-center gap-1.5">
+				<input type="checkbox" class="size-3.5 accent-navy-800" bind:checked={tampil.dinas} />
+				<span class="inline-block h-2.5 w-2.5 rounded-full bg-blue-600"></span> Titik dinas
+			</label>
+		{:else if jenisPeta === 'operasi'}
+			<label class="flex cursor-pointer items-center gap-1.5">
+				<input type="checkbox" class="size-3.5 accent-navy-800" bind:checked={tampil.operasi} />
+				<span class="inline-block h-2.5 w-2.5 rounded-full bg-red-600"></span> Absensi operasi
+			</label>
 		{:else}
 			<label class="flex cursor-pointer items-center gap-1.5">
 				<input type="checkbox" class="size-3.5 accent-navy-800" bind:checked={tampil.ph} />
@@ -628,10 +671,6 @@
 				<span class="inline-block h-2.5 w-2.5 rounded-full bg-amber-600"></span> Titik strong point
 			</label>
 		{/if}
-		<label class="flex cursor-pointer items-center gap-1.5">
-			<input type="checkbox" class="size-3.5 accent-navy-800" bind:checked={tampil.dinas} />
-			<span class="inline-block h-2.5 w-2.5 rounded-full bg-blue-600"></span> Titik dinas
-		</label>
 		<span class="text-slate-400">
 			Ikon marker mengikuti foto satker; satker tanpa foto memakai marker bawaan. Klik marker
 			untuk detail.
