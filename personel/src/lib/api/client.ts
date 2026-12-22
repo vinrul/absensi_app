@@ -172,12 +172,6 @@ export async function unggahLampiran(
 	await api('/lampiran', { method: 'POST', body: form });
 }
 
-/** Unggah foto profil ke `POST /auth/foto`. */
-export async function unggahFotoProfil(file: File): Promise<unknown> {
-	const form = new FormData();
-	form.append('file', file, file.name);
-	return api('/auth/foto', { method: 'POST', body: form });
-}
 
 /** Daftar foto wajah (face match) milik personel yang login. */
 export async function daftarFotoWajah(): Promise<FotoWajah[]> {

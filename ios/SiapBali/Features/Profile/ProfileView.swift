@@ -65,7 +65,6 @@ private struct ProfileContent: View {
     @EnvironmentObject private var environment: AppEnvironment
     @ObservedObject var viewModel: ProfileViewModel
 
-    @State private var pilihanFoto: PhotosPickerItem?
     @State private var pilihanFotoWajah: [PhotosPickerItem] = []
     @State private var tampilKameraWajah = false
     @State private var tampilGantiPassword = false
@@ -105,13 +104,7 @@ private struct ProfileContent: View {
                 onBatal: { tampilKameraWajah = false }
             )
         }
-        .onChange(of: pilihanFoto) { item in
-            guard let item else { return }
-            Task {
-                await unggah(item)
-                pilihanFoto = nil
-            }
-        }
+
         .onChange(of: pilihanFotoWajah) { items in
             guard !items.isEmpty else { return }
             Task {
@@ -136,8 +129,7 @@ private struct ProfileContent: View {
     }
 
     private var kartuIdentitas: some View {
-        let mengunggah = viewModel.mengunggah
-        return Kartu {
+        Kartu {
             HStack(spacing: 14) {
                 if viewModel.pengguna.fotoUrl != nil {
                     AuthenticatedImage(
@@ -170,25 +162,10 @@ private struct ProfileContent: View {
                 Spacer(minLength: 0)
             }
 
-            HStack(spacing: 8) {
-                PhotosPicker(selection: $pilihanFoto, matching: .images) {
-                    HStack(spacing: 6) {
-                        if mengunggah {
-                            ProgressView()
-                                .tint(Warna.brandTua)
-                        } else {
-                            Image(systemName: "photo")
-                        }
-                        Text(mengunggah ? "Mengunggah…" : "Ganti Foto")
-                            .font(Tipografi.kecil)
-                    }
-                    .foregroundStyle(Warna.brandTua)
-                }
-                .disabled(mengunggah || viewModel.menyimpan)
-
-                Spacer()
-            }
-            .padding(.top, 4)
+            Text("Foto profil mengikuti foto wajah pertama yang diunggah.")
+                .font(Tipografi.kecil)
+                .foregroundStyle(Warna.tintaLembut)
+                .padding(.top, 4)
         }
     }
 
@@ -207,7 +184,7 @@ private struct ProfileContent: View {
                 }
 
                 Text(
-                    "Ambil foto langsung dari kamera atau pilih dari galeri. Wajah dideteksi dan foto dipotong otomatis ke area wajah sebelum diunggah. Maks. 10 per unggahan dan total 20."
+                    "Ambil foto langsung dari kamera atau pilih dari galeri. Wajah dideteksi dan foto dipotong otomatis ke area wajah sebelum diunggah. Maks. 10 per unggahan dan total 20. Foto pertama yang diunggah dipakai sebagai foto profil/avatar."
                 )
                 .font(Tipografi.kecil)
                 .foregroundStyle(Warna.tintaLembut)
@@ -423,18 +400,6 @@ private struct ProfileContent: View {
         }
     }
 
-    private func unggah(_ item: PhotosPickerItem) async {
-        do {
-            guard let data = try await item.loadTransferable(type: Data.self) else {
-                viewModel.galat = "Foto tidak dapat dibaca dari galeri."
-                return
-            }
-            await viewModel.unggahFoto(data)
-        } catch {
-            viewModel.galat = (error as? LocalizedError)?.errorDescription
-                ?? error.localizedDescription
-        }
-    }
 
     private func unggahFotoWajah(_ items: [PhotosPickerItem]) async {
         let sisa = 20 - viewModel.fotoWajah.count

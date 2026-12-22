@@ -44,6 +44,14 @@ pub struct Settings {
     /// Aktifkan pembatas laju per IP. Bisa dimatikan sementara lewat
     /// `APP__RATE_LIMIT_ENABLED=false`; default saat ini nonaktif.
     pub rate_limit_enabled: bool,
+    /// Wajibkan metadata active liveness lulus pada absensi harian berstatus
+    /// presensi (status yang wajib selfie). Default `false` untuk kompatibilitas
+    /// aplikasi lama; set `true` lewat `APP__ABSENSI_REQUIRE_LIVENESS=true`.
+    pub absensi_require_liveness: bool,
+    /// Wajibkan selfie + metadata active liveness lulus pada check-in/check-out
+    /// Strong Point. Default `false` untuk kompatibilitas aplikasi lama; set
+    /// `true` lewat `APP__STRONG_POINT_REQUIRE_LIVENESS=true`.
+    pub strong_point_require_liveness: bool,
 }
 
 fn var(key: &str) -> Option<String> {
@@ -110,6 +118,8 @@ impl Settings {
                 &var("MOCK_LOCATION_POLICY").unwrap_or_else(|| "flag".into()),
             )?,
             rate_limit_enabled: flag_var("RATE_LIMIT_ENABLED", false),
+            absensi_require_liveness: flag_var("ABSENSI_REQUIRE_LIVENESS", false),
+            strong_point_require_liveness: flag_var("STRONG_POINT_REQUIRE_LIVENESS", false),
         })
     }
 }

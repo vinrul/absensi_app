@@ -35,7 +35,7 @@ pub async fn count(pool: &PgPool, personel_id: Uuid) -> AppResult<i64> {
     .await?)
 }
 
-/// Satu foto perwakilan (terbaru) per personel untuk daftar ringkas.
+/// Satu foto perwakilan (pertama yang diunggah) per personel untuk daftar ringkas.
 pub async fn satu_per_personel(
     pool: &PgPool,
     personel_ids: &[Uuid],
@@ -44,13 +44,28 @@ pub async fn satu_per_personel(
         SELECT DISTINCT ON (personel_id) personel_id, foto_path
           FROM personel_foto_wajah
          WHERE personel_id = ANY($1::uuid[])
-         ORDER BY personel_id, created_at DESC, id
+         ORDER BY personel_id, created_at ASC, id ASC
     "#;
     let rows = sqlx::query_as::<_, (Uuid, String)>(SQL)
         .bind(personel_ids)
         .fetch_all(pool)
         .await?;
     Ok(rows.into_iter().collect())
+}
+
+/// Foto wajah pertama yang diunggah (terlama) untuk avatar/foto profil.
+pub async fn pertama_path(pool: &PgPool, personel_id: Uuid) -> AppResult<Option<String>> {
+    const SQL: &str = r#"
+        SELECT foto_path
+          FROM personel_foto_wajah
+         WHERE personel_id = $1
+         ORDER BY created_at ASC, id ASC
+         LIMIT 1
+    "#;
+    Ok(sqlx::query_scalar::<_, String>(SQL)
+        .bind(personel_id)
+        .fetch_optional(pool)
+        .await?)
 }
 
 pub async fn create(

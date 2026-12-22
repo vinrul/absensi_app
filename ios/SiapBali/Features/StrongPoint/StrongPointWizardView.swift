@@ -267,7 +267,7 @@ struct StrongPointSelfieView: View {
                         Text("Selfie Wajib")
                             .font(Tipografi.judulKecil)
                             .foregroundStyle(Warna.tinta)
-                        Text("Selfie wajib untuk check-in dan check-out strong point. Wajah diperiksa di perangkat, foto diperkecil otomatis.")
+                        Text("Selfie wajib untuk check-in dan check-out strong point. Wajah diperiksa di perangkat dengan liveness (kedip + tengok), foto diperkecil otomatis.")
                             .font(Tipografi.kecil)
                             .foregroundStyle(Warna.tintaLembut)
 
@@ -280,17 +280,13 @@ struct StrongPointSelfieView: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 14))
                         }
 
-                        Text(
-                            viewModel.fotoBase64 == nil
-                                ? "Belum ada selfie."
-                                : "Selfie siap diunggah (±\(viewModel.ukuranFotoKb ?? 0) KB)."
-                        )
-                        .font(Tipografi.kecil)
-                        .foregroundStyle(
-                            viewModel.fotoBase64 == nil
-                                ? Warna.tintaLembut
-                                : Warna.sukses
-                        )
+                        Text(teksSelfie)
+                            .font(Tipografi.kecil)
+                            .foregroundStyle(
+                                viewModel.fotoBase64 == nil
+                                    ? Warna.tintaLembut
+                                    : Warna.sukses
+                            )
 
                         if let galat = viewModel.galatFoto {
                             KotakPesan(galat, jenis: .galat)
@@ -347,6 +343,15 @@ struct StrongPointSelfieView: View {
             return "Tidak dilampirkan"
         }
         return String(format: "%.6f, %.6f", lat, lng)
+    }
+
+    private var teksSelfie: String {
+        guard viewModel.fotoBase64 != nil else { return "Belum ada selfie." }
+        let ukuran = "Selfie siap diunggah (±\(viewModel.ukuranFotoKb ?? 0) KB)."
+        if viewModel.liveness?.lulus == true {
+            return "\(ukuran) Liveness terverifikasi (kedip + tengok)."
+        }
+        return ukuran
     }
 
     private var gambarSelfie: UIImage? {

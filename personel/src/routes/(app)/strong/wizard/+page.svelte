@@ -4,10 +4,12 @@
 	import { page } from '$app/state';
 	import { api, ApiError } from '#lib/api/client';
 	import Icon from '#lib/components/Icon.svelte';
+	import KameraLiveness from '#lib/components/KameraLiveness.svelte';
 	import Peta from '#lib/components/Peta.svelte';
 	import Pesan from '#lib/components/Pesan.svelte';
 	import WizardHeader from '#lib/components/WizardHeader.svelte';
 	import { geserTanggal, tanggalHariIni } from '#lib/format';
+	import { LIVENESS_FALLBACK_UNGGAH, type LivenessMeta } from '#lib/liveness';
 	import { adaInternet, alamatLokasi, ambilLokasi, fotoKeBase64, type Posisi } from '#lib/lokasi';
 	import { bacaAntreanPh, tambahAntreanPh } from '#lib/offline';
 	import { session } from '#lib/stores/session.svelte';
@@ -45,7 +47,8 @@
 	let fotoBase64 = $state<string | null>(null);
 	let pratinjauFoto = $state<string | null>(null);
 	let namaFoto = $state<string | null>(null);
-	let lewatiFoto = $state(false);
+	let livenessMeta = $state<LivenessMeta | null>(null);
+	let kameraLivenessTerbuka = $state(false);
 
 	const pilihanLanjut = [
 		{
@@ -80,30 +83,26 @@
 			? `${jadwalHariIni.sesi === 'sore' ? 'Sore' : 'Pagi'} ${jadwalHariIni.jam_mulai}–${jadwalHariIni.jam_selesai}`
 			: '-'
 	);
-	const totalLangkah = $derived(jenis === 'pulang' ? 2 : 3);
+	const totalLangkah = 3;
 	const sesiPagi = $derived(
 		!!jadwalHariIni &&
 			(jadwalHariIni.sesi === 'pagi' ||
 				(jadwalHariIni.sesi === null && jadwalHariIni.jam_mulai < '12:00'))
 	);
 	const bisaLanjut = $derived(jenis === 'pulang' && sesiPagi);
-	const nomorLangkah = $derived(jenis === 'pulang' && langkah === 3 ? 2 : langkah);
+	const nomorLangkah = $derived(langkah);
 	const judul = $derived(
-		nomorLangkah === 1
+		langkah === 1
 			? 'Lokasi Strong Point'
-			: nomorLangkah === 2
-				? jenis === 'masuk'
-					? 'Dokumentasi Strong Point'
-					: 'Kirim Strong Point'
+			: langkah === 2
+				? 'Selfie Strong Point'
 				: 'Kirim Strong Point'
 	);
 	const deskripsi = $derived(
-		nomorLangkah === 1
+		langkah === 1
 			? 'Periksa lokasi saat ini. Titik strong point tidak ditampilkan pada peta.'
-			: nomorLangkah === 2
-				? jenis === 'masuk'
-					? 'Ambil foto bukti pelaksanaan. Dokumentasi dapat dilewati.'
-					: 'Periksa ringkasan lalu kirim check-out tanpa dokumentasi.'
+			: langkah === 2
+				? 'Ambil selfie dengan verifikasi liveness. Selfie wajib untuk check-in dan check-out strong point.'
 				: 'Periksa ringkasan data sebelum dikirim ke server.'
 	);
 
@@ -155,8 +154,8 @@
 		capturedAt = new Date().toISOString();
 		fotoBase64 = null;
 		hapusFoto();
-		lewatiFoto = false;
-		langkah = jenisDipilih === 'masuk' ? 2 : 3;
+		kameraLivenessTerbuka = false;
+		langkah = 2;
 	}
 
 	async function pilihFoto(event: Event) {
@@ -164,21 +163,43 @@
 		const file = input.files?.[0];
 		if (!file) return;
 		galat = null;
+		if (!file.type.startsWith('image/')) {
+			galat = 'Foto harus berupa gambar JPG atau PNG.';
+			input.value = '';
+			return;
+		}
+		if (file.size > 5 * 1024 * 1024) {
+			galat = 'Ukuran foto maksimal 5 MB.';
+			input.value = '';
+			return;
+		}
 		try {
-			if (pratinjauFoto) URL.revokeObjectURL(pratinjauFoto);
+			if (pratinjauFoto?.startsWith('blob:')) URL.revokeObjectURL(pratinjauFoto);
 			pratinjauFoto = URL.createObjectURL(file);
 			namaFoto = file.name;
 			fotoBase64 = await fotoKeBase64(file);
+			livenessMeta = LIVENESS_FALLBACK_UNGGAH;
 		} catch {
 			galat = 'Foto tidak dapat diolah. Coba foto lain.';
 		}
 	}
 
 	function hapusFoto() {
-		if (pratinjauFoto) URL.revokeObjectURL(pratinjauFoto);
+		if (pratinjauFoto?.startsWith('blob:')) URL.revokeObjectURL(pratinjauFoto);
 		pratinjauFoto = null;
 		namaFoto = null;
 		fotoBase64 = null;
+		livenessMeta = null;
+	}
+
+	function terimaSelfieKamera(base64: string, meta: LivenessMeta) {
+		if (pratinjauFoto?.startsWith('blob:')) URL.revokeObjectURL(pratinjauFoto);
+		fotoBase64 = base64;
+		pratinjauFoto = `data:image/jpeg;base64,${base64}`;
+		namaFoto = 'selfie-kamera.jpg';
+		livenessMeta = meta;
+		kameraLivenessTerbuka = false;
+		galat = null;
 	}
 
 	function bangunPermintaan(): AbsensiPhRequest | null {
@@ -193,9 +214,12 @@
 			akurasi_m: posisi?.akurasi ?? null,
 			is_mock_suspect: false,
 			is_offline: offline,
-			foto_base64: jenis === 'masuk' ? fotoBase64 : null,
+			foto_base64: fotoBase64,
 			lanjut_status:
-				jenis === 'pulang' && bisaLanjut && lanjutStatus !== 'selesai' ? lanjutStatus : null
+				jenis === 'pulang' && bisaLanjut && lanjutStatus !== 'selesai' ? lanjutStatus : null,
+			liveness_passed: livenessMeta?.passed ?? null,
+			liveness_challenge: livenessMeta?.challenge ?? null,
+			liveness_skor: livenessMeta?.skor ?? null
 		};
 	}
 
@@ -250,14 +274,13 @@
 	function kembali() {
 		galat = null;
 		if (langkah === 1) goto('/strong');
-		else if (langkah === 2) langkah = 1;
-		else langkah = jenis === 'masuk' ? 2 : 1;
+		else langkah = langkah === 2 ? 1 : 2;
 	}
 
 	onMount(muat);
 
 	onDestroy(() => {
-		if (pratinjauFoto) URL.revokeObjectURL(pratinjauFoto);
+		if (pratinjauFoto?.startsWith('blob:')) URL.revokeObjectURL(pratinjauFoto);
 	});
 </script>
 
@@ -377,54 +400,77 @@
 		{/if}
 	{:else if langkah === 2}
 		<div class="kartu p-4">
-			<p class="judul-bagian">Dokumentasi Check-in</p>
+			<p class="judul-bagian">Selfie Strong Point</p>
 			<p class="teks-kecil">
-				{fotoBase64 ? 'Foto siap dikirim bersama check-in.' : 'Ambil foto sebagai bukti pelaksanaan.'}
+				{fotoBase64
+					? 'Selfie siap dikirim bersama strong point.'
+					: 'Ambil selfie dengan verifikasi liveness sebelum melanjutkan.'}
 			</p>
 
 			{#if pratinjauFoto}
 				<img
 					src={pratinjauFoto}
-					alt="Dokumentasi strong point"
+					alt="Selfie strong point"
 					class="mt-3 h-52 w-full rounded-xl object-cover ring-1 ring-ink-100"
 				/>
 				<p class="mt-1 truncate text-[10px] text-ink-400">{namaFoto}</p>
 			{:else}
 				<div class="mt-3 flex h-40 items-center justify-center rounded-xl bg-ink-100 text-xs text-ink-400">
-					Belum ada foto
+					Belum ada selfie
 				</div>
 			{/if}
 
+			{#if livenessMeta}
+				<p
+					class="mt-2 rounded-lg px-3 py-2 text-[11px] leading-relaxed ring-1 {livenessMeta.passed
+						? 'bg-emerald-50 text-emerald-700 ring-emerald-200'
+						: 'bg-amber-50 text-amber-800 ring-amber-200'}"
+				>
+					{livenessMeta.passed
+						? 'Liveness terverifikasi (kedip + tengok).'
+						: 'Foto diunggah tanpa liveness — strong point akan ditandai perlu verifikasi atasan.'}
+				</p>
+			{/if}
+
 			<div class="mt-3 flex gap-2">
-				<label class="btn btn-kedua flex-1 cursor-pointer">
+				<button
+					type="button"
+					class="btn btn-utama flex-1"
+					onclick={() => (kameraLivenessTerbuka = true)}
+				>
 					<Icon name="camera" size={16} />
-					{fotoBase64 ? 'Ganti Foto' : 'Ambil Foto'}
-					<input
-						type="file"
-						accept="image/*"
-						capture="environment"
-						class="sr-only"
-						onchange={pilihFoto}
-					/>
-				</label>
+					{fotoBase64 ? 'Ambil Ulang Selfie' : 'Ambil Selfie (Liveness)'}
+				</button>
 				{#if fotoBase64}
-					<button class="btn btn-hantu text-rose-600" onclick={hapusFoto}>
+					<button class="btn btn-hantu text-rose-600" type="button" onclick={hapusFoto}>
 						<Icon name="trash" size={16} />
 					</button>
 				{/if}
 			</div>
 
-			{#if !fotoBase64}
-				<Pesan jenis="info" pesan="Foto dokumentasi disarankan sebagai bukti pelaksanaan strong point." class="mt-2" />
-				<button class="btn btn-hantu mt-1 w-full text-xs" onclick={() => (lewatiFoto = true)}>
-					Lewati dokumentasi
-				</button>
-			{/if}
+			<details class="mt-2 rounded-xl bg-ink-50 p-3">
+				<summary class="cursor-pointer text-[11px] font-bold text-ink-600">
+					Kamera atau liveness tidak tersedia? Unggah foto
+				</summary>
+				<label class="btn btn-kedua mt-2 w-full cursor-pointer">
+					<Icon name="file" size={16} /> Pilih Foto dari Perangkat
+					<input
+						type="file"
+						accept="image/*"
+						capture="user"
+						class="sr-only"
+						onchange={pilihFoto}
+					/>
+				</label>
+				<p class="mt-1 text-[10px] leading-relaxed text-ink-500">
+					Foto yang diunggah tanpa verifikasi liveness akan ditandai perlu verifikasi oleh atasan.
+				</p>
+			</details>
 		</div>
 
 		<button
 			class="btn btn-utama w-full py-3"
-			disabled={!fotoBase64 && !lewatiFoto}
+			disabled={!fotoBase64}
 			onclick={() => (langkah = 3)}
 		>
 			Lanjut ke Kirim <Icon name="right" size={16} />
@@ -432,7 +478,7 @@
 	{:else}
 		<div class="kartu p-4">
 			<p class="judul-bagian">
-				{jenis === 'masuk' ? 'Check-in dengan dokumentasi' : 'Check-out tanpa dokumentasi'}
+				{jenis === 'masuk' ? 'Check-in dengan selfie' : 'Check-out dengan selfie'}
 			</p>
 			<dl class="mt-2">
 				<div class="baris-info">
@@ -468,12 +514,24 @@
 				</div>
 			</dl>
 
-			{#if jenis === 'masuk' && pratinjauFoto}
+			{#if pratinjauFoto}
 				<img
 					src={pratinjauFoto}
-					alt="Dokumentasi strong point"
+					alt="Selfie strong point"
 					class="mt-3 h-44 w-full rounded-xl object-cover ring-1 ring-ink-100"
 				/>
+			{/if}
+
+			{#if livenessMeta}
+				<p
+					class="mt-2 rounded-lg px-3 py-2 text-[11px] leading-relaxed ring-1 {livenessMeta.passed
+						? 'bg-emerald-50 text-emerald-700 ring-emerald-200'
+						: 'bg-amber-50 text-amber-800 ring-amber-200'}"
+				>
+					{livenessMeta.passed
+						? 'Liveness terverifikasi (kedip + tengok).'
+						: 'Foto diunggah tanpa liveness — strong point akan ditandai perlu verifikasi atasan.'}
+				</p>
 			{/if}
 
 			{#if bisaLanjut}
@@ -510,7 +568,7 @@
 
 		<button
 			class="btn btn-utama w-full py-3"
-			disabled={memproses || !posisi}
+			disabled={memproses || !posisi || !fotoBase64}
 			onclick={() => kirim(offline)}
 		>
 			{#if memproses}
@@ -529,3 +587,7 @@
 		{/if}
 	{/if}
 </div>
+
+{#if kameraLivenessTerbuka}
+	<KameraLiveness onhasil={terimaSelfieKamera} ontutup={() => (kameraLivenessTerbuka = false)} />
+{/if}

@@ -48,7 +48,6 @@ final class ProfileViewModel: ObservableObject {
     @Published private(set) var pengguna: User
     @Published private(set) var memuat = false
     @Published private(set) var menyimpan = false
-    @Published private(set) var mengunggah = false
     @Published private(set) var fotoVersi = UUID().uuidString
     @Published private(set) var fotoWajah: [FotoWajahTampil] = []
     @Published private(set) var memuatFotoWajah = false
@@ -90,7 +89,7 @@ final class ProfileViewModel: ObservableObject {
     }
 
     var bolehSimpan: Bool {
-        berubah && validasi() == nil && !menyimpan && !mengunggah
+        berubah && validasi() == nil && !menyimpan
     }
 
     func muat() async {
@@ -141,22 +140,6 @@ final class ProfileViewModel: ObservableObject {
         }
     }
 
-    func unggahFoto(_ data: Data) async {
-        mengunggah = true
-        galat = nil
-        info = nil
-        defer { mengunggah = false }
-
-        do {
-            let jpeg = try FotoProfil.proses(data)
-            let terbaru = try await auth.uploadFoto(data: jpeg)
-            terapkan(terbaru)
-            fotoVersi = UUID().uuidString
-            info = "Foto profil berhasil diperbarui."
-        } catch {
-            galat = pesan(error)
-        }
-    }
 
     func muatFotoWajah() async {
         memuatFotoWajah = true
@@ -259,6 +242,7 @@ final class ProfileViewModel: ObservableObject {
             }
             _ = try await auth.unggahFotoWajah(berkas)
             await muatFotoWajah()
+            await segarkanProfilDanAvatar()
             if dilewati > 0 {
                 info = "\(daftar.count) foto wajah berhasil diunggah. \(dilewati) foto dilewati karena wajah tidak terdeteksi."
             } else {
@@ -277,10 +261,21 @@ final class ProfileViewModel: ObservableObject {
         do {
             try await auth.hapusFotoWajah(id: id)
             await muatFotoWajah()
+            await segarkanProfilDanAvatar()
             info = "Foto wajah dihapus."
         } catch {
             galat = pesan(error)
         }
+    }
+
+    /// Avatar mengikuti foto wajah pertama yang diunggah; muat ulang pengguna tanpa
+    /// menimpa isian form yang sedang diedit.
+    private func segarkanProfilDanAvatar() async {
+        if let terbaru = try? await auth.me() {
+            pengguna = terbaru
+            onPengguna(terbaru)
+        }
+        fotoVersi = UUID().uuidString
     }
 
     private func terapkan(_ terbaru: User) {

@@ -57,6 +57,8 @@ final class StrongPointQueueTests: XCTestCase {
             let body = self.body(request)
             let teks = String(data: body, encoding: .utf8) ?? ""
             XCTAssertTrue(teks.contains("\"is_offline\":true"))
+            XCTAssertTrue(teks.contains("\"liveness_passed\":true"))
+            XCTAssertTrue(teks.contains("\"liveness_challenge\":\"kedip_tengok\""))
             return .init(
                 statusCode: 200,
                 headers: ["Content-Type": "application/json"],
@@ -250,7 +252,10 @@ final class StrongPointQueueTests: XCTestCase {
             isMockSuspect: false,
             isOffline: false,
             fotoBase64: "abc",
-            lanjutStatus: nil
+            lanjutStatus: nil,
+            livenessPassed: true,
+            livenessChallenge: "kedip_tengok",
+            livenessSkor: 1.0
         )
     }
 

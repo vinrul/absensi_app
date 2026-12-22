@@ -160,7 +160,7 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
     var outputMenungguVerifikasi by mutableStateOf<List<Output>>(emptyList())
         private set
 
-    /** Foto profil terakhir (byte gambar); null berarti belum diunggah/gagal dimuat. */
+    /** Foto profil/avatar (byte gambar); null berarti belum ada atau gagal dimuat. */
     var fotoProfil by mutableStateOf<ByteArray?>(null)
         private set
 
@@ -368,13 +368,6 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
         }
     }
 
-    fun unggahFotoProfil(nama: String, mime: String, byte: ByteArray) {
-        jalankan {
-            pengguna = repo.unggahFotoProfil(nama, mime, byte)
-            fotoProfil = byte
-            pesan = "Foto profil diperbarui"
-        }
-    }
 
     fun gantiPassword(lama: String, baru: String, selesai: () -> Unit) {
         jalankan {
@@ -426,6 +419,7 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
         jalankan {
             repo.unggahFotoWajah(berkas)
             muatFotoWajahLangsung()
+            segarkanProfilDanFoto()
             pesan = if (dilewati > 0) {
                 "${berkas.size} foto wajah diunggah, $dilewati dilewati karena wajah tidak terdeteksi"
             } else {
@@ -438,8 +432,15 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
         jalankan {
             repo.hapusFotoWajah(id)
             muatFotoWajahLangsung()
+            segarkanProfilDanFoto()
             pesan = "Foto wajah dihapus"
         }
+    }
+
+    private suspend fun segarkanProfilDanFoto() {
+        val terbaru = runCatching { repo.profil() }.getOrNull()
+        if (terbaru != null) pengguna = terbaru
+        muatFotoProfilLangsung()
     }
 
     private fun perkecilFoto(byte: ByteArray, maksSisi: Int = 480): ByteArray? {
@@ -528,6 +529,7 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
         periode = repo.periodeAktif()
         antrean = repo.daftarAntrean()
         antreanPh = repo.daftarAntreanPh()
+        runCatching { pengguna = repo.profil() }
         runCatching { absensiHariIni = repo.absensiHariIni() }
             .onSuccess { absensiHariIniOffline = false }
             .onFailure { absensiHariIniOffline = true }
@@ -1250,6 +1252,7 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
         fotoBase64: String?,
         offline: Boolean,
         lanjutStatus: String? = null,
+        liveness: HasilLiveness? = null,
         selesai: (Boolean, String) -> Unit
     ) {
         viewModelScope.launch {
@@ -1267,7 +1270,10 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
                 isMockSuspect = mock,
                 isOffline = offline,
                 fotoBase64 = fotoBase64,
-                lanjutStatus = lanjutStatus
+                lanjutStatus = lanjutStatus,
+                livenessPassed = liveness?.lulus,
+                livenessChallenge = liveness?.tantangan,
+                livenessSkor = liveness?.skor
             )
 
             fun pesanSetelahPulang(nilai: String?): String = when (nilai) {

@@ -57,12 +57,6 @@ class Repositori(
         return pengguna
     }
 
-    suspend fun unggahFotoProfil(nama: String, mime: String, byte: ByteArray): Pengguna {
-        val teks = api.unggahFoto(nama, mime, byte)
-        val pengguna = json.decodeFromString(Pengguna.serializer(), teks)
-        sesi.simpanPengguna(pengguna)
-        return pengguna
-    }
 
     suspend fun unduhFotoProfil(fotoUrl: String): ByteArray = api.unduh(fotoUrl)
 

@@ -600,7 +600,10 @@ data class AbsensiPh(
     val catatanVerifikator: String? = null,
     val menitTelat: Int = 0,
     val menitPulangCepat: Int = 0,
-    val lanjutStatus: String? = null
+    val lanjutStatus: String? = null,
+    val livenessPassed: Boolean? = null,
+    val livenessChallenge: String? = null,
+    val livenessSkor: Double? = null
 )
 
 @Serializable
@@ -615,7 +618,10 @@ data class AbsensiPhRequest(
     val isMockSuspect: Boolean = false,
     val isOffline: Boolean = false,
     val fotoBase64: String? = null,
-    val lanjutStatus: String? = null
+    val lanjutStatus: String? = null,
+    val livenessPassed: Boolean? = null,
+    val livenessChallenge: String? = null,
+    val livenessSkor: Double? = null
 )
 
 // --------------------------------------------------------------------- umum

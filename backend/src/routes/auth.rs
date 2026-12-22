@@ -14,6 +14,7 @@ use crate::auth::{self, jwt, password};
 use crate::domain::enums::{AppRole, JenisAkun, KanalLogin, SatkerLevel};
 use crate::error::{AppError, AppResult};
 use crate::repo::personel::{self, PersonelRow};
+use crate::repo::personel_foto;
 use crate::routes::personel::RoleScopeDto;
 use crate::service::akses;
 use crate::service::storage;
@@ -123,12 +124,19 @@ pub struct LoginResponse {
     pub user: UserDto,
 }
 
-fn user_dto(
+/// Avatar memakai foto wajah (face match) pertama yang diunggah; bila belum ada,
+/// fallback ke foto profil lama `personel.foto_path`.
+async fn user_dto(
+    state: &AppState,
     personel: &PersonelRow,
     roles: Vec<AppRole>,
     role_scopes: Vec<RoleScopeDto>,
-) -> UserDto {
-    UserDto {
+) -> AppResult<UserDto> {
+    let ada_foto = personel.foto_path.is_some()
+        || personel_foto::pertama_path(&state.pool, personel.id)
+            .await?
+            .is_some();
+    Ok(UserDto {
         id: personel.id,
         nrp: personel.nrp.clone(),
         username: personel.username.clone(),
@@ -145,11 +153,8 @@ fn user_dto(
         atasan_id: personel.atasan_id,
         email: personel.email.clone(),
         phone: personel.phone.clone(),
-        foto_url: personel
-            .foto_path
-            .as_ref()
-            .map(|_| format!("auth/foto/{}", personel.id)),
-    }
+        foto_url: ada_foto.then(|| format!("auth/foto/{}", personel.id)),
+    })
 }
 
 fn with_cookie(mut response: Response, cookie: String) -> AppResult<Response> {
@@ -289,10 +294,12 @@ pub async fn login(
         token_type: "Bearer",
         expires_in,
         user: user_dto(
+            &state,
             &personel,
             roles,
             role_scopes.into_iter().map(RoleScopeDto::from).collect(),
-        ),
+        )
+        .await?,
     };
 
     with_cookie(Json(body).into_response(), cookie)
@@ -410,21 +417,29 @@ pub async fn me(State(state): State<AppState>, user: AuthUser) -> AppResult<Json
     let personel = personel::active_personel(&state.pool, user.id()).await?;
     let roles = personel::roles(&state.pool, personel.id).await?;
     let role_scopes = personel::role_scopes(&state.pool, personel.id).await?;
-    Ok(Json(user_dto(
-        &personel,
-        roles,
-        role_scopes.into_iter().map(RoleScopeDto::from).collect(),
-    )))
+    Ok(Json(
+        user_dto(
+            &state,
+            &personel,
+            roles,
+            role_scopes.into_iter().map(RoleScopeDto::from).collect(),
+        )
+        .await?,
+    ))
 }
 
 async fn user_json(state: &AppState, personel: &PersonelRow) -> AppResult<Json<UserDto>> {
     let roles = personel::roles(&state.pool, personel.id).await?;
     let role_scopes = personel::role_scopes(&state.pool, personel.id).await?;
-    Ok(Json(user_dto(
-        personel,
-        roles,
-        role_scopes.into_iter().map(RoleScopeDto::from).collect(),
-    )))
+    Ok(Json(
+        user_dto(
+            state,
+            personel,
+            roles,
+            role_scopes.into_iter().map(RoleScopeDto::from).collect(),
+        )
+        .await?,
+    ))
 }
 
 #[derive(Debug, Deserialize)]
@@ -516,7 +531,7 @@ pub async fn update_profile(
     user_json(&state, &personel).await
 }
 
-/// Unggah foto profil (JPG/PNG, maks. 5 MB).
+/// Unggah foto profil manual (legacy; avatar kini mengikuti foto wajah pertama).
 pub async fn upload_foto(
     State(state): State<AppState>,
     user: AuthUser,
@@ -585,8 +600,9 @@ pub async fn foto(
     let personel = personel::find_by_id(&state.pool, id)
         .await?
         .ok_or_else(|| AppError::NotFound("Foto profil tidak ditemukan".into()))?;
-    let key = personel
-        .foto_path
+    let key = personel_foto::pertama_path(&state.pool, id)
+        .await?
+        .or(personel.foto_path)
         .ok_or_else(|| AppError::NotFound("Foto profil belum diunggah".into()))?;
 
     let bytes = state.storage.read(&key).await?;

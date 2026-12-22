@@ -38,6 +38,8 @@ services:
       APP__UPLOAD_DIR: /data/uploads
       APP__RUN_MIGRATIONS: "true"
       APP__MOCK_LOCATION_POLICY: ${MOCK_LOCATION_POLICY:-reject}
+      APP__ABSENSI_REQUIRE_LIVENESS: ${ABSENSI_REQUIRE_LIVENESS:-false}
+      APP__STRONG_POINT_REQUIRE_LIVENESS: ${STRONG_POINT_REQUIRE_LIVENESS:-false}
       TZ: Asia/Makassar
     volumes:
       - ./data/uploads:/data/uploads

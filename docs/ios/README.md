@@ -2,7 +2,7 @@
 
 > **Status:** Tahap 5 selesai (13 Desember 2026): alur absensi lengkap
 > (status → QR → lokasi/radius → selfie → kirim), QR titik/apel, Strong Point,
-> antrean offline dengan hapus per item, profil (ubah data/foto/password/logout),
+> antrean offline dengan hapus per item, profil (ubah data/foto wajah/password/logout),
 > serta riwayat absensi + strong point. **21 Desember 2026:** deployment target
 > diturunkan ke **iOS 16.0**; build dan 92 unit test lulus di simulator iPhone 15 Pro
 > iOS 17.2. Uji kamera/QR/GPS/liveness di iPhone fisik dan TestFlight belum dilakukan
@@ -61,7 +61,7 @@ Backend produksi: `https://absensi.jagradewata.id/api/v1/`.
 - **iOS** sudah mencapai Tahap 5: login `client=ios`, `device_id=ios-<UUID>` stabil,
   token di Keychain, `must_change_password`, wizard izin, Beranda dengan jam server WITA,
   alur absensi (status → QR → lokasi/radius → selfie → kirim), QR titik/apel,
-  Strong Point, antrean offline (termasuk hapus per item), profil (ubah data/foto/
+  Strong Point, antrean offline (termasuk hapus per item), profil (ubah data/foto wajah/
   ganti password/logout), dan riwayat absensi + strong point. Selfie dipotong ke area
   wajah lalu diperkecil ke maksimal 640 px JPEG; ikon aplikasi memakai `siap_bali_rev.png`
   tanpa alpha. 92 unit test lulus pada build target iOS 16.0 (22 Desember 2026).
@@ -303,7 +303,8 @@ Tahap 4 menambahkan `Core/API/StrongPointDto.swift`,
 `Features/StrongPoint/StrongPointView.swift`, dan
 `Features/StrongPoint/StrongPointWizardView.swift`.
 
-Tahap 5 menambahkan `Support/FormatTanggal.swift`, `Support/FotoProfil.swift`,
+Tahap 5 menambahkan `Support/FormatTanggal.swift`, `Support/FotoProfil.swift` (legacy; tidak
+dipakai UI karena avatar kini mengikuti foto wajah pertama),
 `Core/Media/AuthenticatedImage.swift`, `Features/Profile/ProfileViewModel.swift`,
 `Features/Profile/ProfileChangePasswordView.swift`, `Features/History/HistoryViewModel.swift`,
 dan `Features/Offline/OfflineQueueView.swift`.
@@ -370,7 +371,7 @@ lalu tambahkan pengecualian ATS khusus Debug.
    - offline queue.
 5. Strong Point: daftar sesi hari ini, check-in/out, riwayat singkat.
 6. Riwayat absensi (bulan berjalan, filter tanggal).
-7. Profil: lihat/ubah nama, pangkat, jabatan, telepon, email; foto profil; ganti password.
+7. Profil: lihat/ubah nama, pangkat, jabatan, telepon, email; avatar dari foto wajah pertama; ganti password.
 8. Jam server (`GET /waktu`) dan tampilan WITA.
 9. Penanganan izin ditolak, kehilangan jaringan, token kedaluwarsa, dan error server.
 10. Branding SIAP Bali.
@@ -398,7 +399,7 @@ atau `CodingKeys` eksplisit.
 | POST | `/auth/refresh` | `{refresh_token}` → token baru (mobile memakai body, bukan cookie) |
 | GET | `/auth/me` | Profil pengguna |
 | PATCH | `/auth/profile` | `{nama?, pangkat?, jabatan?, phone?, email?}` |
-| POST | `/auth/foto` | multipart `file` (JPG/PNG, maks. 5 MB) |
+| POST | `/auth/foto` | legacy: multipart `file` (JPG/PNG, maks. 5 MB); avatar kini memakai foto wajah pertama |
 | GET | `/foto-wajah` | Daftar foto wajah milik sendiri (`id`, `foto_url`, `created_at`) |
 | POST | `/foto-wajah` | multipart `foto` (boleh banyak; JPG/PNG maks. 5 MB, 10/unggah, total 20) → daftar terbaru |
 | DELETE | `/foto-wajah/{foto_id}` | Hapus foto wajah milik sendiri (404 bila bukan milik sendiri) |
@@ -545,7 +546,8 @@ Aturan:
 
 ### 7.5 Foto profil & lampiran
 
-- Profil: `POST /auth/foto` multipart, respons pengguna dengan `foto_url`.
+- Avatar/profil: `GET /auth/foto/{id}` adalah foto wajah (face match) pertama yang diunggah;
+  fallback ke foto profil lama (`personel.foto_path`). `POST /auth/foto` dipertahankan legacy.
 - Absensi: foto disimpan server; `foto_url` ada di respons/riwayat.
 - Resolusi URL: ikuti `personel/src/lib/api/client.ts` (`urlBerkas`) atau
   `android/.../data/Repo…`; path dapat berupa `auth/foto/...`, `lampiran/...`, atau
@@ -719,7 +721,7 @@ Aturan aktif:
 - Ubah nama, pangkat, jabatan, telepon, email (`PATCH /auth/profile`).
 - Daftar pangkat: salin dari `personel/src/lib/types.ts` (`PANGKAT_POLRI`,
   `PANGKAT_ASN`, `PANGKAT_PPPK`).
-- Unggah foto profil (`POST /auth/foto`) dan tampilkan.
+- Avatar memakai foto wajah face match pertama yang diunggah; unggah foto profil manual tidak ada.
 - Kelola foto wajah face match: `GET/POST /foto-wajah`, `DELETE /foto-wajah/{foto_id}`.
 - Ganti password (`POST /auth/change-password`); setelah sukses logout dan hapus antrean.
 - Logout; hapus token dan antrean.
@@ -728,13 +730,13 @@ Aturan aktif:
 
 - `ProfileView` + `ProfileViewModel` menampilkan identitas, form nama/pangkat/jabatan/
   telepon/email, validasi klien, dan menyimpan lewat `PATCH /auth/profile`.
-- Foto profil dipilih lewat `PhotosPicker`, dinormalisasi maksimal 1024 px JPEG, lalu
-  diunggah multipart. `AuthenticatedImage` mengambil `GET /auth/foto/{id}` dengan bearer
-  token dan me-reload cache setelah unggahan.
-- Foto wajah (face match) memakai `PhotosPicker` multi-pilih (maks. 10) di kartu **Foto
-  Wajah**, menampilkan thumbnail + tombol hapus; gambar diambil lewat `Endpoint.berkas(path:)`
-  dengan bearer token dari `foto_url` server. Validasi klien: sisa kuota 20, JPG/PNG, 5 MB
-  per foto setelah dikompres `FotoProfil.proses`.
+- Avatar (`AuthenticatedImage`) mengambil `GET /auth/foto/{id}` dengan bearer token; server
+  mengembalikan foto wajah pertama yang diunggah atau fallback foto profil lama. `ProfileViewModel`
+  memuat ulang `GET /auth/me` dan mengganti `fotoVersi` setelah unggah/hapus foto wajah.
+- Foto wajah (face match) memakai kamera (`KameraFotoWajahView`) dan `PhotosPicker` multi-pilih
+  (maks. 10) di kartu **Foto Wajah**, menampilkan thumbnail + tombol hapus; gambar diambil lewat
+  `Endpoint.berkas(path:)` dengan bearer token dari `foto_url` server. Validasi klien: sisa kuota
+  20, JPG/PNG, 5 MB per foto setelah dikompres `FotoWajahProcessor.proses`.
 - Ganti password dari Profil memakai sheet terpisah; sukses mencabut sesi dan mengosongkan
   kedua antrean lewat `AppSession`.
 - Profil dapat dibuka dari ikon orang di toolbar Beranda. Di dalamnya ada tautan ke
@@ -923,7 +925,7 @@ Tambahkan jika memilih foto dari galeri:
 
 ```xml
 <key>NSPhotoLibraryUsageDescription</key>
-<string>Galeri dipakai untuk memilih foto profil atau selfie.</string>
+<string>Galeri dipakai untuk memilih foto wajah referensi face match personel.</string>
 ```
 
 Jangan menambahkan `NSLocationAlwaysAndWhenInUseUsageDescription` di v1.

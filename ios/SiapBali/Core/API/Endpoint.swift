@@ -14,7 +14,6 @@ enum Endpoint: Sendable {
     case logout
     case changePassword
     case ubahProfil
-    case unggahFoto
     case fotoProfil(id: String)
     case fotoWajah
     case unggahFotoWajah
@@ -33,7 +32,7 @@ enum Endpoint: Sendable {
 
     var method: String {
         switch self {
-        case .login, .refresh, .logout, .changePassword, .absensi, .unggahFoto, .phAbsensi,
+        case .login, .refresh, .logout, .changePassword, .absensi, .phAbsensi,
              .unggahFotoWajah:
             return "POST"
         case .ubahProfil:
@@ -61,8 +60,6 @@ enum Endpoint: Sendable {
             return "auth/change-password"
         case .ubahProfil:
             return "auth/profile"
-        case .unggahFoto:
-            return "auth/foto"
         case .fotoProfil(let id):
             return "auth/foto/\(id)"
         case .fotoWajah, .unggahFotoWajah:

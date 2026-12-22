@@ -230,6 +230,9 @@ struct AbsensiPhRequest: Encodable, Sendable, Equatable {
     let isOffline: Bool
     let fotoBase64: String?
     let lanjutStatus: String?
+    let livenessPassed: Bool?
+    let livenessChallenge: String?
+    let livenessSkor: Double?
 
     enum CodingKeys: String, CodingKey {
         case clientUuid = "client_uuid"
@@ -243,5 +246,8 @@ struct AbsensiPhRequest: Encodable, Sendable, Equatable {
         case isOffline = "is_offline"
         case fotoBase64 = "foto_base64"
         case lanjutStatus = "lanjut_status"
+        case livenessPassed = "liveness_passed"
+        case livenessChallenge = "liveness_challenge"
+        case livenessSkor = "liveness_skor"
     }
 }

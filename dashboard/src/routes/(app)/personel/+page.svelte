@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import { api, apiBlobUrl, ApiError } from '#lib/api/client';
-	import { adalahAdmin, session } from '#lib/stores/session.svelte';
+	import { adalahAdmin, segarkanAvatar, session, type Pengguna } from '#lib/stores/session.svelte';
 	import type { FotoWajah, ListResponse, Personel, Role, RoleScope, Satker } from '#lib/types';
 	import Badge from '#lib/components/Badge.svelte';
 	import Combobox from '#lib/components/Combobox.svelte';
@@ -665,6 +665,16 @@
 		bersihkanUrlFoto();
 	}
 
+	async function segarkanSesiSendiri(targetId: string) {
+		if (session.user?.id !== targetId) return;
+		try {
+			session.user = await api<Pengguna>('/auth/me');
+		} catch {
+			// Avatar tetap dimuat ulang dengan data sesi terakhir.
+		}
+		segarkanAvatar();
+	}
+
 	async function unggahFoto() {
 		const target = fotoTarget;
 		if (!target) return;
@@ -688,6 +698,7 @@
 			berkasFoto = null;
 			info = `Foto wajah ${target.nama} diperbarui.`;
 			await muat(meta.page);
+			await segarkanSesiSendiri(target.id);
 		} catch (err) {
 			errorFoto = err instanceof ApiError ? err.message : 'Gagal mengunggah foto wajah';
 		} finally {
@@ -705,6 +716,7 @@
 			info = 'Foto wajah dihapus.';
 			await muatFotoWajah();
 			await muat(meta.page);
+			await segarkanSesiSendiri(target.id);
 		} catch (err) {
 			errorFoto = err instanceof ApiError ? err.message : 'Gagal menghapus foto wajah';
 		}
@@ -1038,7 +1050,8 @@
 		<div class="rounded-lg bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-600">
 			Unggah beberapa foto wajah personel untuk kebutuhan pencocokan wajah (face
 			classification) pada tahap berikutnya. Format JPG/PNG, maksimal 5 MB per foto,
-			maksimal 20 foto per personel. Foto profil/avatar tidak berubah.
+			maksimal 20 foto per personel. Foto pertama yang diunggah dipakai sebagai foto
+			profil/avatar personel.
 		</div>
 
 		<div class="flex flex-wrap items-center gap-2">

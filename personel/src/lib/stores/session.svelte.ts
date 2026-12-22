@@ -8,6 +8,13 @@ export const session = $state<{ user: Pengguna | null; siap: boolean }>({
 	siap: false
 });
 
+/** Versi avatar global; dinaikkan agar semua komponen Avatar memuat ulang foto. */
+export const avatarVersi = $state({ nilai: 0 });
+
+export function segarkanAvatar() {
+	avatarVersi.nilai += 1;
+}
+
 function penyimpanan(): Storage | null {
 	try {
 		return typeof localStorage === 'undefined' ? null : localStorage;

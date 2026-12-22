@@ -61,31 +61,6 @@ actor AuthRepository {
         return pengguna
     }
 
-    func uploadFoto(
-        data: Data,
-        mimeType: String = "image/jpeg",
-        fileName: String = "foto-profil.jpg"
-    ) async throws -> User {
-        let boundary = "SiapBali-\(UUID().uuidString)"
-        var body = Data()
-        body.append(Data("--\(boundary)\r\n".utf8))
-        body.append(
-            Data(
-                "Content-Disposition: form-data; name=\"file\"; filename=\"\(fileName)\"\r\n".utf8
-            )
-        )
-        body.append(Data("Content-Type: \(mimeType)\r\n\r\n".utf8))
-        body.append(data)
-        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
-
-        let pengguna: User = try await api.request(
-            .unggahFoto,
-            body: body,
-            contentType: "multipart/form-data; boundary=\(boundary)"
-        )
-        await session.simpanPengguna(pengguna)
-        return pengguna
-    }
 
     func fotoData(personelId: String) async throws -> Data {
         try await api.rawData(.fotoProfil(id: personelId))

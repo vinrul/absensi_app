@@ -8,7 +8,6 @@
 		ApiError,
 		daftarFotoWajah,
 		hapusFotoWajah,
-		unggahFotoProfil,
 		unggahFotoWajah
 	} from '#lib/api/client';
 	import Avatar from '#lib/components/Avatar.svelte';
@@ -19,9 +18,11 @@
 	import { kosongkanAntrean } from '#lib/offline';
 	import { potongWajahDariFile } from '#lib/wajah';
 	import {
+		avatarVersi,
 		hapusSesiLokal,
 		logout,
 		peranUtama,
+		segarkanAvatar,
 		simpanPengguna,
 		session
 	} from '#lib/stores/session.svelte';
@@ -30,12 +31,9 @@
 	const MAKS_FOTO_WAJAH = 20;
 	const MAKS_UNGGAH_WAJAH = 10;
 
-	let versiAvatar = $state(0);
 	let memproses = $state(false);
 	let pesan = $state<string | null>(null);
 	let galat = $state<string | null>(null);
-	let infoFoto = $state<string | null>(null);
-	let galatFoto = $state<string | null>(null);
 
 	let fotoWajah = $state<FotoWajah[]>([]);
 	let urlFotoWajah = $state<Record<string, string>>({});
@@ -70,6 +68,11 @@
 		} catch {
 			// Layout menangani sesi berakhir.
 		}
+	}
+
+	async function segarkanAvatarSetelahWajah() {
+		await muatProfil();
+		segarkanAvatar();
 	}
 
 	function lepasUrlFotoWajah() {
@@ -108,6 +111,7 @@
 		try {
 			await unggahFotoWajah(berkas);
 			await muatFotoWajah();
+			await segarkanAvatarSetelahWajah();
 			infoWajah = `${berkas.length} foto wajah berhasil diunggah.`;
 		} catch (err) {
 			galatWajah = err instanceof ApiError ? err.message : 'Gagal mengunggah foto wajah.';
@@ -154,6 +158,7 @@
 			}
 			await unggahFotoWajah(berhasil);
 			await muatFotoWajah();
+			await segarkanAvatarSetelahWajah();
 			infoWajah =
 				`${berhasil.length} foto wajah berhasil diunggah.` +
 				(dilewati > 0
@@ -184,6 +189,7 @@
 		try {
 			await hapusFotoWajah(id);
 			await muatFotoWajah();
+			await segarkanAvatarSetelahWajah();
 			infoWajah = 'Foto wajah dihapus.';
 		} catch (err) {
 			galatWajah = err instanceof ApiError ? err.message : 'Gagal menghapus foto wajah.';
@@ -206,35 +212,6 @@
 		bukaEdit = true;
 	}
 
-	async function pilihFoto(event: Event) {
-		const input = event.currentTarget as HTMLInputElement;
-		const file = input.files?.[0];
-		if (!file) return;
-		galatFoto = null;
-		infoFoto = null;
-		if (!['image/jpeg', 'image/png'].includes(file.type)) {
-			galatFoto = 'Foto harus berformat JPG atau PNG.';
-			input.value = '';
-			return;
-		}
-		if (file.size > 5 * 1024 * 1024) {
-			galatFoto = 'Ukuran foto maksimal 5 MB.';
-			input.value = '';
-			return;
-		}
-		memproses = true;
-		try {
-			const hasil = (await unggahFotoProfil(file)) as Pengguna;
-			simpanPengguna(hasil);
-			versiAvatar += 1;
-			infoFoto = 'Foto profil berhasil diperbarui.';
-		} catch (err) {
-			galatFoto = err instanceof ApiError ? err.message : 'Gagal mengunggah foto.';
-		} finally {
-			memproses = false;
-			input.value = '';
-		}
-	}
 
 	async function simpanProfil() {
 		if (memproses) return;
@@ -333,7 +310,7 @@
 
 	<section class="kartu p-5">
 		<div class="flex items-center gap-4">
-			<Avatar pengguna={pengguna} size={76} versi={versiAvatar} class="ring-4 ring-brand-50" />
+			<Avatar pengguna={pengguna} size={76} versi={avatarVersi.nilai} class="ring-4 ring-brand-50" />
 			<div class="min-w-0 flex-1">
 				<h1 class="truncate text-lg font-bold text-ink-900">{pengguna?.nama ?? '-'}</h1>
 				<p class="text-xs text-ink-500">{pengguna?.pangkat} · {pengguna?.jabatan}</p>
@@ -345,18 +322,11 @@
 			</div>
 		</div>
 
-		<div class="mt-3 grid grid-cols-2 gap-2">
-			<label class="btn btn-kedua cursor-pointer {memproses ? 'pointer-events-none opacity-50' : ''}">
-				<Icon name="camera" size={16} /> Ganti Foto
-				<input type="file" accept="image/jpeg,image/png" class="sr-only" onchange={pilihFoto} />
-			</label>
-			<button class="btn btn-kedua" onclick={bukaFormEdit}>
+		<div class="mt-3">
+			<button class="btn btn-kedua w-full" onclick={bukaFormEdit}>
 				<Icon name="edit" size={16} /> Edit Profil
 			</button>
 		</div>
-
-		{#if infoFoto}<Pesan jenis="sukses" pesan={infoFoto} class="mt-2" />{/if}
-		{#if galatFoto}<Pesan jenis="galat" pesan={galatFoto} class="mt-2" />{/if}
 	</section>
 
 	<section class="kartu p-4">
@@ -366,7 +336,7 @@
 				<p class="mt-1 text-[11px] leading-relaxed text-ink-500">
 					Ambil foto langsung dari kamera atau pilih dari galeri. Wajah dideteksi dan foto
 					dipotong otomatis ke area wajah sebelum diunggah (JPG/PNG, maks. 10 per unggahan
-					dan total 20).
+					dan total 20). Foto pertama yang diunggah dipakai sebagai foto profil/avatar.
 				</p>
 			</div>
 			<span class="chip shrink-0 bg-brand-50 text-brand-700">{fotoWajah.length}/{MAKS_FOTO_WAJAH}</span>

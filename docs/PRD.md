@@ -118,19 +118,22 @@ memperoleh akses pengelolaan titik apel.
 - Pembatasan 5 percobaan login/menit/IP → HTTP 429 + `Retry-After`. Dapat dinonaktifkan
   sementara lewat `APP__RATE_LIMIT_ENABLED=false`; **default konfigurasi saat ini nonaktif**,
   aktifkan kembali dengan `APP__RATE_LIMIT_ENABLED=true`.
-- Profil personel dapat memuat **foto** (JPG/PNG maks. 5 MB) dan diubah sendiri untuk nama,
+- Avatar/foto profil personel memakai **foto wajah (face match) pertama yang diunggah**; bila
+  belum ada, fallback ke foto profil lama. Unggah foto profil manual tidak lagi disediakan di UI
+  dashboard, web personel, Android, maupun iOS. Profil personel dapat diubah sendiri untuk nama,
   **pangkat** (combobox 22 tingkat Polri termasuk Brigpol, 17 pangkat ASN/PNS dari
   Juru Muda I/a sampai Pembina Utama IV/e, atau 4 golongan PPPK: III, V, VII, IX), **jabatan**,
   telepon, serta email. Satker, NRP, jenis akun, dan peran tetap hanya dapat diubah admin.
-- Halaman **Profil & Pengaturan** Android menyediakan ganti foto, edit profil, dan ganti password.
-  Kolom password memiliki ikon mata untuk menampilkan/menyembunyikan isian. Ganti password
-  mencabut seluruh sesi sehingga pengguna harus login kembali.
-- Halaman **Profil Saya** di dashboard (`/profil`, untuk admin & pimpinan) menyediakan unggah
-  foto profil (JPG/PNG maks. 5 MB) dan ganti password dengan tombol mata pada tiap kolom.
-  Avatar tampil di sidebar dan header; setelah ganti password seluruh sesi dicabut dan pengguna
-  diarahkan ke halaman login.
-- Foto profil yang sudah diunggah ditampilkan sebagai avatar di Beranda; bila belum ada, Beranda
-  tidak menampilkan avatar maupun placeholder.
+- Halaman **Profil & Pengaturan** Android menyediakan avatar (foto wajah pertama), kelola foto
+  wajah, edit profil, dan ganti password. Kolom password memiliki ikon mata untuk
+  menampilkan/menyembunyikan isian. Ganti password mencabut seluruh sesi sehingga pengguna harus
+  login kembali.
+- Halaman **Profil Saya** di dashboard (`/profil`, untuk admin & pimpinan) menyediakan ganti
+  password dengan tombol mata pada tiap kolom. Avatar tampil di sidebar dan header mengikuti foto
+  wajah pertama; setelah ganti password seluruh sesi dicabut dan pengguna diarahkan ke halaman
+  login.
+- Foto profil/avatar yang tersedia ditampilkan di Beranda; bila belum ada, Beranda tidak
+  menampilkan avatar maupun placeholder.
 
 ### FR-02 Absensi harian
 - Status: dinas kantor, dinas luar, PH (Perintah Hadir), piket/shift (8/12/24 jam, bebas),
@@ -216,11 +219,20 @@ memperoleh akses pengelolaan titik apel.
   replay. Verifikasi identitas (pencocokan dengan selfie acuan) dan anti-spoofing lapisan
   kedua direncanakan sebagai tahap berikutnya; lihat `docs/selfie.md`.
 - Dashboard **Rekap Kehadiran** menampilkan status liveness (lulus/gagal) pada matriks harian
-  dan modal verifikasi. Strong Point belum memakai liveness.
+  dan modal verifikasi. Strong Point (web personel, Android, iOS) memakai selfie wajib dengan
+  active liveness `kedip_tengok` untuk check-in dan check-out; metadata disimpan di
+  `absensi_ph` (migrasi `0038`) dan `liveness_passed=false` (termasuk fallback unggah foto
+  web) menandai absensi PH `perlu_verifikasi`. Klien lama tanpa metadata tetap diterima.
+  Mode ketat opsional (default `false`): `APP__ABSENSI_REQUIRE_LIVENESS=true` mewajibkan
+  metadata liveness lulus untuk status absensi yang wajib selfie, sedangkan
+  `APP__STRONG_POINT_REQUIRE_LIVENESS=true` mewajibkan selfie + metadata liveness lulus untuk
+  check-in/check-out Strong Point; pelanggaran ditolak HTTP 422.
 - Admin dalam cakupan personel dapat mengunggah **banyak foto wajah acuan** per personel melalui
   **Data Personel → Foto** (JPG/PNG, maks. 5 MB/foto, 10 berkas/unggahan, total 20/personel).
-  Tabel personel menampilkan **satu foto perwakilan** (terbaru) atau label **Belum** pada kolom
-  Foto Wajah. Foto disimpan di tabel `personel_foto_wajah` dan endpoint `GET/POST
+  Tabel personel menampilkan **satu foto perwakilan** (foto pertama yang diunggah) atau label
+  **Belum** pada kolom Foto Wajah. Foto pertama yang diunggah juga dipakai sebagai foto
+  profil/avatar personel di dashboard, web personel, Android, dan iOS; unggah foto profil manual
+  dihapus dari UI. Foto disimpan di tabel `personel_foto_wajah` dan endpoint `GET/POST
   /personel/{id}/foto-wajah` serta `DELETE /personel/{id}/foto-wajah/{foto_id}`.
 - Personel juga dapat mengelola **foto wajahnya sendiri** untuk kebutuhan face match melalui
   **Profil → Foto Wajah** di web personel, Android, dan iOS, memakai endpoint self-service
@@ -437,6 +449,18 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
   check-out di akhir tugas); Selesai menutup hari sebagai PH. Pilihan hanya ada pada check-out
   sesi pagi dan berlaku sampai sebelum sesi sore (check-in sesi sore menutup lanjutan otomatis).
   Laporan menampilkan **PH → DK** / **PH → DL** dan hari tetap dihitung satu kehadiran.
+- **Selfie Strong Point dengan active liveness (web personel, Android, iOS):** check-in dan
+  check-out strong point mewajibkan selfie kamera depan dengan tantangan `kedip_tengok`
+  (kedip, tengok kiri, tengok kanan) sebelum tombol kirim aktif. Android memakai
+  `KameraSelfieScreen` + `Selfie.proses`, iOS memakai `SelfieCameraView` + `HasilLiveness`,
+  dan web personel memakai `KameraLiveness`. Fallback unggah foto dari perangkat (khusus web
+  personel) ditandai `liveness_passed=false` (`liveness_challenge=unggah_file`,
+  `liveness_skor=0`) sehingga server menandai absensi PH `perlu_verifikasi`. Server memvalidasi
+  `liveness_challenge` ≤ 40 karakter dan `liveness_skor` 0..1 (422 bila di luar rentang),
+  menyimpan metadata di `absensi_ph` (migrasi `0038`) dan cermin `absensi`, serta
+  mempertahankan kompatibilitas klien lama/antrean offline tanpa metadata
+  (`liveness_passed=null`). Mode ketat diatur `APP__STRONG_POINT_REQUIRE_LIVENESS=true` (wajib
+  `foto_base64` + `liveness_passed=true` + `liveness_challenge`; default `false`).
 - **Audit kanal absensi:** setiap absensi harian dan absensi strong point mencatat kanal klien
   dari sesi login (`web`, `android`, `personel_web`, `ios`) pada kolom `kanal` (disimpan di
   `refresh_token`, dibawa JWT, dan ditulis ke `absensi`/`absensi_ph`; migrasi `0036`). Kanal
@@ -647,8 +671,9 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
 - Strong Point menampilkan daftar sesi hari ini (pagi/sore) dan tombol per jadwal, riwayat 30 hari
   dengan telat/pulang cepat, peta lokasi tanpa titik dinas, koordinat, akurasi, reverse-geocode
   `geocode.vinrul.my.id`, dokumentasi hanya saat check-in, dan antrean offline.
-- Profil menyediakan foto, edit nama/pangkat/jabatan/telepon/email, ganti password dengan
-  tombol mata, dan logout. Kartu nilai kinerja di Beranda dihapus.
+- Profil menyediakan foto wajah (foto pertama dipakai sebagai avatar/foto profil), edit
+  nama/pangkat/jabatan/telepon/email, ganti password dengan tombol mata, dan logout. Kartu nilai
+  kinerja di Beranda dihapus.
 - Atasan masih dapat memakai halaman persetujuan/verifikasi yang lama bila dibuka langsung, tetapi
   fitur tersebut tidak lagi menjadi fokus aplikasi.
 - Keterbatasan dibanding Android: tidak ada pengingat notifikasi latar (WorkManager) dan alamat

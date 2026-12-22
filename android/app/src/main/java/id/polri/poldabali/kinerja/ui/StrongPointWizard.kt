@@ -3,12 +3,8 @@ package id.polri.poldabali.kinerja.ui
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
-import android.graphics.BitmapFactory
-import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import android.provider.MediaStore
-import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -45,18 +41,20 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
 import id.polri.poldabali.kinerja.data.JadwalPhSaya
 import id.polri.poldabali.kinerja.lokasi.Geocoder
 import id.polri.poldabali.kinerja.lokasi.Lokasi
 import id.polri.poldabali.kinerja.ui.theme.Warna
-import id.polri.poldabali.kinerja.util.Foto
+import id.polri.poldabali.kinerja.util.HasilLiveness
+import id.polri.poldabali.kinerja.util.HasilSelfie
+import id.polri.poldabali.kinerja.util.Selfie
 import kotlinx.coroutines.launch
 import java.io.File
 import java.time.Instant
@@ -64,7 +62,7 @@ import java.util.Locale
 import java.util.UUID
 
 private const val LANGKAH_LOKASI = 1
-private const val LANGKAH_DOKUMENTASI = 2
+private const val LANGKAH_SELFIE = 2
 private const val LANGKAH_KIRIM = 3
 private const val HIJAU_STRONG_POINT = 0xFF2E7D32.toInt()
 
@@ -93,13 +91,12 @@ fun WizardStrongPoint(vm: KinerjaViewModel, onTutup: () -> Unit) {
     var alamat by remember { mutableStateOf<String?>(null) }
     var memuatAlamat by remember { mutableStateOf(false) }
 
+    var kameraSelfieTerbuka by remember { mutableStateOf(false) }
     var fotoBase64 by remember { mutableStateOf<String?>(null) }
-    var berkasFoto by remember { mutableStateOf<File?>(null) }
-    var lewatiFoto by rememberSaveable { mutableStateOf(false) }
-    val adaKamera = remember {
-        Intent(MediaStore.ACTION_IMAGE_CAPTURE)
-            .resolveActivity(konteks.packageManager) != null
-    }
+    var ukuranFotoKb by remember { mutableStateOf<Int?>(null) }
+    var liveness by remember { mutableStateOf<HasilLiveness?>(null) }
+    var memprosesFoto by remember { mutableStateOf(false) }
+    var galatFoto by remember { mutableStateOf<String?>(null) }
 
     fun punyaIzin(izin: String): Boolean =
         ContextCompat.checkSelfPermission(konteks, izin) == PackageManager.PERMISSION_GRANTED
@@ -154,30 +151,42 @@ fun WizardStrongPoint(vm: KinerjaViewModel, onTutup: () -> Unit) {
         }
     }
 
-    val ambilFoto = rememberLauncherForActivityResult(
-        ActivityResultContracts.TakePicture()
-    ) { sukses ->
-        if (sukses) {
-            fotoBase64 = berkasFoto?.let { Foto.keBase64Jpeg(it) }
-        }
-    }
-
-    fun bukaKamera() {
-        val berkas = Foto.berkasSementara(File(konteks.cacheDir, "strong-point"))
-        berkasFoto = berkas
-        val uri = FileProvider.getUriForFile(
-            konteks,
-            "${konteks.packageName}.fileprovider",
-            berkas
-        )
-        ambilFoto.launch(uri)
-    }
-
     val mintaKamera = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { diberikan ->
-        if (diberikan) bukaKamera()
-        else vm.pesanGalat("Izin kamera diperlukan untuk dokumentasi strong point")
+        if (diberikan) kameraSelfieTerbuka = true
+        else vm.pesanGalat("Izin kamera diperlukan untuk selfie strong point")
+    }
+
+    fun bukaKamera() {
+        galatFoto = null
+        if (punyaIzin(Manifest.permission.CAMERA)) kameraSelfieTerbuka = true
+        else mintaKamera.launch(Manifest.permission.CAMERA)
+    }
+
+    fun prosesSelfie(berkas: File, hasilLiveness: HasilLiveness) {
+        memprosesFoto = true
+        galatFoto = null
+        vm.bersihkanPesan()
+        skop.launch {
+            when (val hasil = Selfie.proses(konteks, berkas)) {
+                is HasilSelfie.Berhasil -> {
+                    fotoBase64 = hasil.base64
+                    ukuranFotoKb = hasil.ukuranKb
+                    liveness = hasilLiveness
+                    galatFoto = null
+                }
+
+                is HasilSelfie.Gagal -> {
+                    fotoBase64 = null
+                    ukuranFotoKb = null
+                    liveness = null
+                    galatFoto = hasil.pesan
+                    vm.pesanGalat(hasil.pesan)
+                }
+            }
+            memprosesFoto = false
+        }
     }
 
     LaunchedEffect(Unit) { pastikanLokasi() }
@@ -191,10 +200,10 @@ fun WizardStrongPoint(vm: KinerjaViewModel, onTutup: () -> Unit) {
     }
 
     val status = statusStrongPoint(jadwal?.id, vm.absensiPh, vm.antreanPh)
-    val totalLangkah = if (jenis == "pulang") 2 else 3
-    val nomorLangkah = if (jenis == "pulang" && langkah == LANGKAH_KIRIM) 2 else langkah
-    val judul = judulLangkah(nomorLangkah, jenis)
-    val deskripsi = deskripsiLangkah(nomorLangkah, jenis)
+    val totalLangkah = 3
+    val nomorLangkah = langkah
+    val judul = judulLangkah(nomorLangkah)
+    val deskripsi = deskripsiLangkah(nomorLangkah)
 
     fun mulai(jenisDipilih: String, modeOffline: Boolean) {
         if (jadwal == null) return
@@ -205,9 +214,12 @@ fun WizardStrongPoint(vm: KinerjaViewModel, onTutup: () -> Unit) {
         clientUuid = UUID.randomUUID().toString()
         capturedAt = Instant.now().toString()
         fotoBase64 = null
-        berkasFoto = null
-        lewatiFoto = false
-        langkah = if (jenisDipilih == "masuk") LANGKAH_DOKUMENTASI else LANGKAH_KIRIM
+        ukuranFotoKb = null
+        liveness = null
+        galatFoto = null
+        kameraSelfieTerbuka = false
+        memprosesFoto = false
+        langkah = LANGKAH_SELFIE
     }
 
     fun kirim(modeOffline: Boolean) {
@@ -221,7 +233,8 @@ fun WizardStrongPoint(vm: KinerjaViewModel, onTutup: () -> Unit) {
             longitude = lng,
             akurasi = akurasi,
             mock = mock,
-            fotoBase64 = if (jenis == "masuk") fotoBase64 else null,
+            fotoBase64 = fotoBase64,
+            liveness = liveness,
             offline = modeOffline
         ) { sukses, info ->
             if (sukses) {
@@ -236,8 +249,8 @@ fun WizardStrongPoint(vm: KinerjaViewModel, onTutup: () -> Unit) {
     fun kembali() {
         when (langkah) {
             LANGKAH_LOKASI -> onTutup()
-            LANGKAH_DOKUMENTASI -> langkah = LANGKAH_LOKASI
-            else -> langkah = if (jenis == "masuk") LANGKAH_DOKUMENTASI else LANGKAH_LOKASI
+            LANGKAH_SELFIE -> langkah = LANGKAH_LOKASI
+            else -> langkah = LANGKAH_SELFIE
         }
     }
 
@@ -407,19 +420,22 @@ fun WizardStrongPoint(vm: KinerjaViewModel, onTutup: () -> Unit) {
                 }
             }
 
-            LANGKAH_DOKUMENTASI -> {
+            LANGKAH_SELFIE -> {
                 Kartu {
                     JudulBagian(
-                        "Dokumentasi Check-in",
-                        if (fotoBase64 == null) "Ambil foto sebagai bukti pelaksanaan."
-                        else "Foto siap dikirim bersama check-in."
+                        "Selfie Strong Point",
+                        if (fotoBase64 == null) {
+                            "Selfie wajib untuk check-in dan check-out strong point."
+                        } else {
+                            "Selfie siap dikirim bersama strong point."
+                        }
                     )
                     Spacer(Modifier.height(10.dp))
                     val bitmap = remember(fotoBase64) { bitmapDariBase64(fotoBase64) }
                     if (bitmap != null) {
                         Image(
                             bitmap = bitmap,
-                            contentDescription = "Dokumentasi strong point",
+                            contentDescription = "Selfie strong point",
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(220.dp)
@@ -435,42 +451,50 @@ fun WizardStrongPoint(vm: KinerjaViewModel, onTutup: () -> Unit) {
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                "Belum ada foto",
+                                "Belum ada selfie",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Warna.TeksLembut
                             )
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    if (adaKamera) {
-                        TombolKedua(
-                            teks = if (fotoBase64 == null) "Ambil Foto" else "Ganti Foto",
-                            onClick = {
-                                if (punyaIzin(Manifest.permission.CAMERA)) bukaKamera()
-                                else mintaKamera.launch(Manifest.permission.CAMERA)
-                            }
-                        )
-                        if (fotoBase64 == null) {
-                            Spacer(Modifier.height(8.dp))
-                            KotakPesan(
-                                "Foto dokumentasi disarankan sebagai bukti pelaksanaan strong point.",
-                                JenisPesan.Info
-                            )
-                            TextButton(onClick = { lewatiFoto = true }) {
-                                Text("Lewati dokumentasi", color = Warna.TeksLembut)
-                            }
-                        }
-                    } else {
-                        KotakPesan(
-                            "Kamera tidak tersedia di perangkat ini. Dokumentasi dapat dilewati.",
-                            JenisPesan.Info
-                        )
+                    Text(
+                        when {
+                            memprosesFoto -> "Memeriksa wajah…"
+                            fotoBase64 != null -> "Selfie siap diunggah (±${ukuranFotoKb ?: 0} KB)."
+                            else -> "Belum ada selfie."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (fotoBase64 != null) Warna.Hijau else Warna.TeksLembut
+                    )
+                    galatFoto?.let {
+                        Spacer(Modifier.height(8.dp))
+                        KotakPesan(it, JenisPesan.Galat)
                     }
+                    Spacer(Modifier.height(8.dp))
+                    TombolKedua(
+                        teks = when {
+                            memprosesFoto -> "Memeriksa Wajah…"
+                            fotoBase64 == null -> "Ambil Selfie"
+                            else -> "Ganti Selfie"
+                        },
+                        aktif = !memprosesFoto,
+                        onClick = ::bukaKamera
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    KotakPesan(
+                        if (liveness?.lulus == true) {
+                            "Liveness terverifikasi (kedip + tengok)."
+                        } else {
+                            "Kamera depan terbuka otomatis. Tombol foto aktif setelah tantangan liveness (kedip + tengok) selesai."
+                        },
+                        JenisPesan.Info
+                    )
                 }
 
                 TombolUtama(
                     teks = "Lanjut ke Kirim",
-                    aktif = fotoBase64 != null || lewatiFoto || !adaKamera,
+                    aktif = fotoBase64 != null && !memprosesFoto,
                     onClick = { langkah = LANGKAH_KIRIM }
                 )
             }
@@ -479,8 +503,8 @@ fun WizardStrongPoint(vm: KinerjaViewModel, onTutup: () -> Unit) {
                 Kartu {
                     JudulBagian(
                         labelJenis(jenis),
-                        if (jenis == "masuk") "Check-in dengan dokumentasi"
-                        else "Check-out tanpa dokumentasi"
+                        if (jenis == "masuk") "Check-in dengan selfie"
+                        else "Check-out dengan selfie"
                     )
                     Spacer(Modifier.height(8.dp))
                     BarisInfo(
@@ -490,13 +514,17 @@ fun WizardStrongPoint(vm: KinerjaViewModel, onTutup: () -> Unit) {
                     BarisInfo("Koordinat", koordinatTeks(lat, lng))
                     BarisInfo("Akurasi GPS", akurasiTeks(akurasi))
                     BarisInfo("Alamat", alamat?.takeIf { it.isNotBlank() } ?: "Alamat tidak tersedia")
-                    if (jenis == "masuk" && fotoBase64 != null) {
+                    BarisInfo(
+                        "Liveness",
+                        if (liveness?.lulus == true) "Terverifikasi (kedip + tengok)" else "-"
+                    )
+                    if (fotoBase64 != null) {
                         Spacer(Modifier.height(10.dp))
                         val bitmap = remember(fotoBase64) { bitmapDariBase64(fotoBase64) }
                         if (bitmap != null) {
                             Image(
                                 bitmap = bitmap,
-                                contentDescription = "Dokumentasi strong point",
+                                contentDescription = "Selfie strong point",
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(180.dp)
@@ -522,7 +550,7 @@ fun WizardStrongPoint(vm: KinerjaViewModel, onTutup: () -> Unit) {
                     },
                     memuat = vm.sedangMemproses,
                     aktif = lat != null && lng != null &&
-                            (jenis != "masuk" || fotoBase64 != null || lewatiFoto || !adaKamera),
+                            fotoBase64 != null && !memprosesFoto,
                     onClick = { kirim(offline) }
                 )
 
@@ -538,6 +566,24 @@ fun WizardStrongPoint(vm: KinerjaViewModel, onTutup: () -> Unit) {
                     )
                 }
             }
+        }
+    }
+
+    if (kameraSelfieTerbuka) {
+        Dialog(
+            onDismissRequest = { if (!memprosesFoto) kameraSelfieTerbuka = false },
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false
+            )
+        ) {
+            KameraSelfieScreen(
+                onBatal = { kameraSelfieTerbuka = false },
+                onHasil = { berkas, hasilLiveness ->
+                    kameraSelfieTerbuka = false
+                    prosesSelfie(berkas, hasilLiveness)
+                }
+            )
         }
     }
 }
@@ -567,20 +613,15 @@ private fun TombolAbsenStrong(
     }
 }
 
-private fun judulLangkah(nomor: Int, jenis: String): String = when (nomor) {
+private fun judulLangkah(nomor: Int): String = when (nomor) {
     1 -> "Lokasi Strong Point"
-    2 -> if (jenis == "masuk") "Dokumentasi Strong Point" else "Kirim Strong Point"
+    2 -> "Selfie Strong Point"
     else -> "Kirim Strong Point"
 }
 
-private fun deskripsiLangkah(nomor: Int, jenis: String): String = when (nomor) {
+private fun deskripsiLangkah(nomor: Int): String = when (nomor) {
     1 -> "Pastikan titik GPS Anda sudah tepat sebelum check-in atau check-out."
-    2 -> if (jenis == "masuk") {
-        "Ambil foto sebagai bukti pelaksanaan strong point."
-    } else {
-        "Periksa kembali data check-out lalu kirim."
-    }
-
+    2 -> "Ambil selfie dengan verifikasi liveness (kedip dan tengok) sebelum melanjutkan."
     else -> "Periksa kembali data strong point lalu kirim."
 }
 
@@ -606,11 +647,3 @@ private fun koordinatTeks(lat: Double?, lng: Double?): String =
 
 private fun akurasiTeks(nilai: Double?): String =
     nilai?.let { String.format(Locale.US, "±%.0f m", it) } ?: "-"
-
-private fun bitmapDariBase64(teks: String?) =
-    teks?.let {
-        runCatching {
-            val bytes = Base64.decode(it, Base64.DEFAULT)
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-        }.getOrNull()
-    }

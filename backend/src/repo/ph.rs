@@ -109,6 +109,9 @@ pub struct AbsensiPhRow {
     pub is_offline: bool,
     pub is_mock_suspect: bool,
     pub perlu_verifikasi: bool,
+    pub liveness_passed: Option<bool>,
+    pub liveness_challenge: Option<String>,
+    pub liveness_skor: Option<f64>,
     pub verified_at: Option<DateTime<Utc>>,
     pub catatan_verifikator: Option<String>,
     pub menit_telat: i32,
@@ -199,6 +202,9 @@ pub struct NewAbsensiPh {
     pub menit_telat: i32,
     pub menit_pulang_cepat: i32,
     pub lanjut_status: Option<StatusKehadiran>,
+    pub liveness_passed: Option<bool>,
+    pub liveness_challenge: Option<String>,
+    pub liveness_skor: Option<f64>,
     /// Kanal klien saat check-in/check-out (web/android/personel_web/ios).
     pub kanal: Option<String>,
 }
@@ -1396,7 +1402,9 @@ pub async fn find_absensi_ph(pool: &PgPool, id: Uuid) -> AppResult<Option<Absens
                ap.latitude::float8 AS latitude, ap.longitude::float8 AS longitude,
                ap.akurasi_m::float8 AS akurasi_m, ap.jarak_m::float8 AS jarak_m,
                ap.dalam_radius, ap.foto_path, ap.is_offline, ap.is_mock_suspect,
-               ap.perlu_verifikasi, ap.verified_at, ap.catatan_verifikator,
+               ap.perlu_verifikasi, ap.liveness_passed, ap.liveness_challenge,
+               ap.liveness_skor::float8 AS liveness_skor,
+               ap.verified_at, ap.catatan_verifikator,
                ap.menit_telat, ap.menit_pulang_cepat, ap.lanjut_status, ap.kanal
           FROM absensi_ph ap
           JOIN personel p ON p.id = ap.personel_id
@@ -1421,7 +1429,9 @@ pub async fn find_absensi_ph_by_client(
                ap.latitude::float8 AS latitude, ap.longitude::float8 AS longitude,
                ap.akurasi_m::float8 AS akurasi_m, ap.jarak_m::float8 AS jarak_m,
                ap.dalam_radius, ap.foto_path, ap.is_offline, ap.is_mock_suspect,
-               ap.perlu_verifikasi, ap.verified_at, ap.catatan_verifikator,
+               ap.perlu_verifikasi, ap.liveness_passed, ap.liveness_challenge,
+               ap.liveness_skor::float8 AS liveness_skor,
+               ap.verified_at, ap.catatan_verifikator,
                ap.menit_telat, ap.menit_pulang_cepat, ap.lanjut_status, ap.kanal
           FROM absensi_ph ap
           JOIN personel p ON p.id = ap.personel_id
@@ -1574,11 +1584,13 @@ pub async fn insert_absensi_ph(pool: &PgPool, data: &NewAbsensiPh) -> AppResult<
              id, client_uuid, jadwal_ph_id, personel_id, strong_point_id, satker_id,
              jenis, captured_at, jam, latitude, longitude, akurasi_m, jarak_m,
              dalam_radius, foto_path, is_offline, is_mock_suspect, perlu_verifikasi,
-             menit_telat, menit_pulang_cepat, lanjut_status, kanal
+             menit_telat, menit_pulang_cepat, lanjut_status, kanal,
+             liveness_passed, liveness_challenge, liveness_skor
          )
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
                  $10::float8::numeric, $11::float8::numeric, $12::float8::numeric,
-                 $13::float8::numeric, $14, $15, $16, $17, $18, $19, $20, $21, $22)
+                 $13::float8::numeric, $14, $15, $16, $17, $18, $19, $20, $21, $22,
+                 $23, $24, $25::float8::numeric)
          ON CONFLICT (client_uuid) DO NOTHING",
     )
     .bind(data.id)
@@ -1603,6 +1615,9 @@ pub async fn insert_absensi_ph(pool: &PgPool, data: &NewAbsensiPh) -> AppResult<
     .bind(data.menit_pulang_cepat)
     .bind(data.lanjut_status)
     .bind(data.kanal.as_deref())
+    .bind(data.liveness_passed)
+    .bind(data.liveness_challenge.as_deref())
+    .bind(data.liveness_skor)
     .execute(pool)
     .await?;
     Ok(result.rows_affected() as i64)
@@ -1622,7 +1637,9 @@ pub async fn list_absensi_ph_saya(
                ap.latitude::float8 AS latitude, ap.longitude::float8 AS longitude,
                ap.akurasi_m::float8 AS akurasi_m, ap.jarak_m::float8 AS jarak_m,
                ap.dalam_radius, ap.foto_path, ap.is_offline, ap.is_mock_suspect,
-               ap.perlu_verifikasi, ap.verified_at, ap.catatan_verifikator,
+               ap.perlu_verifikasi, ap.liveness_passed, ap.liveness_challenge,
+               ap.liveness_skor::float8 AS liveness_skor,
+               ap.verified_at, ap.catatan_verifikator,
                ap.menit_telat, ap.menit_pulang_cepat, ap.lanjut_status, ap.kanal
           FROM absensi_ph ap
           JOIN personel p ON p.id = ap.personel_id
@@ -1653,7 +1670,9 @@ pub async fn list_absensi_ph_jadwal(
                ap.latitude::float8 AS latitude, ap.longitude::float8 AS longitude,
                ap.akurasi_m::float8 AS akurasi_m, ap.jarak_m::float8 AS jarak_m,
                ap.dalam_radius, ap.foto_path, ap.is_offline, ap.is_mock_suspect,
-               ap.perlu_verifikasi, ap.verified_at, ap.catatan_verifikator,
+               ap.perlu_verifikasi, ap.liveness_passed, ap.liveness_challenge,
+               ap.liveness_skor::float8 AS liveness_skor,
+               ap.verified_at, ap.catatan_verifikator,
                ap.menit_telat, ap.menit_pulang_cepat, ap.lanjut_status, ap.kanal
           FROM absensi_ph ap
           JOIN personel p ON p.id = ap.personel_id

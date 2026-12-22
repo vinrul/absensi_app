@@ -12,7 +12,7 @@
 		LABEL_STATUS_KEHADIRAN
 	} from '#lib/format';
 	import { bacaAntreanAbsensi, bacaAntreanPh, sinkronkanAntrean } from '#lib/offline';
-	import { peranUtama, session } from '#lib/stores/session.svelte';
+	import { avatarVersi, peranUtama, session } from '#lib/stores/session.svelte';
 	import { statusStrongPoint } from '#lib/strong';
 	import type {
 		Absensi,
@@ -145,7 +145,7 @@
 			class="pointer-events-none absolute -top-10 -right-10 size-40 rounded-full bg-white/10 blur-2xl"
 		></div>
 		<div class="relative flex items-center gap-3">
-			<Avatar pengguna={pengguna} size={54} class="ring-2 ring-white/40" />
+			<Avatar pengguna={pengguna} size={54} versi={avatarVersi.nilai} class="ring-2 ring-white/40" />
 			<div class="min-w-0">
 				<p class="text-xs text-brand-100">Selamat bertugas,</p>
 				<p class="truncate text-lg font-bold">{pengguna?.nama ?? '-'}</p>

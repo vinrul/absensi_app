@@ -225,7 +225,7 @@ pub struct AbsensiRequest {
     pub liveness_skor: Option<f64>,
 }
 
-fn validasi_liveness(challenge: Option<&str>, skor: Option<f64>) -> AppResult<()> {
+pub(crate) fn validasi_liveness(challenge: Option<&str>, skor: Option<f64>) -> AppResult<()> {
     if challenge.is_some_and(|nilai| nilai.chars().count() > 40) {
         return Err(AppError::Unprocessable(
             "Nama tantangan liveness maksimal 40 karakter".into(),
@@ -239,6 +239,13 @@ fn validasi_liveness(challenge: Option<&str>, skor: Option<f64>) -> AppResult<()
         ));
     }
     Ok(())
+}
+
+/// Metadata liveness dianggap terverifikasi hanya bila lulus dan menyertakan
+/// nama tantangan. Dipakai mode ketat (`APP__ABSENSI_REQUIRE_LIVENESS` /
+/// `APP__STRONG_POINT_REQUIRE_LIVENESS`).
+pub(crate) fn liveness_terverifikasi(passed: Option<bool>, challenge: Option<&str>) -> bool {
+    passed == Some(true) && challenge.is_some()
 }
 
 fn koordinat_valid(lat: Option<f64>, lng: Option<f64>) -> Option<(f64, f64)> {
@@ -406,6 +413,15 @@ pub async fn create_absensi(
     if status.wajib_foto_selfie() && !ada_foto {
         return Err(AppError::Unprocessable(
             "Foto selfie wajib dilampirkan untuk status kehadiran ini".into(),
+        ));
+    }
+    if state.settings.absensi_require_liveness
+        && status.wajib_foto_selfie()
+        && !liveness_terverifikasi(req.liveness_passed, liveness_challenge)
+    {
+        return Err(AppError::Unprocessable(
+            "Verifikasi liveness wajib untuk status kehadiran ini. Perbarui aplikasi lalu ambil selfie ulang."
+                .into(),
         ));
     }
 
@@ -2979,6 +2995,14 @@ mod tests {
         assert!(validasi_liveness(Some(&"x".repeat(41)), None).is_err());
         assert!(validasi_liveness(None, Some(1.5)).is_err());
         assert!(validasi_liveness(None, Some(-0.1)).is_err());
+    }
+
+    #[test]
+    fn liveness_terverifikasi_wajib_lulus_dan_berchallenge() {
+        assert!(liveness_terverifikasi(Some(true), Some("kedip_tengok")));
+        assert!(!liveness_terverifikasi(Some(true), None));
+        assert!(!liveness_terverifikasi(Some(false), Some("unggah_file")));
+        assert!(!liveness_terverifikasi(None, None));
     }
 
     #[test]

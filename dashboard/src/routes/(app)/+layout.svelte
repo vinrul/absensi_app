@@ -4,6 +4,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import {
+		avatarVersi,
 		logout,
 		pulihkanSesi,
 		session,
@@ -480,7 +481,12 @@
 						: 'hover:bg-white/10'}"
 					onclick={() => (menuTerbuka = false)}
 				>
-					<Avatar pengguna={session.user} size={32} class="ring-2 ring-white/20" />
+					<Avatar
+						pengguna={session.user}
+						size={32}
+						versi={avatarVersi.nilai}
+						class="ring-2 ring-white/20"
+					/>
 					<span class="min-w-0 flex-1">
 						<span class="block truncate text-sm font-medium text-white">
 							{session.user?.nama ?? '-'}
@@ -539,7 +545,12 @@
 						</p>
 					</a>
 					<a href="/profil" title="Profil Saya" class="rounded-full hover:opacity-90">
-						<Avatar pengguna={session.user} size={36} class="ring-2 ring-slate-200" />
+						<Avatar
+							pengguna={session.user}
+							size={36}
+							versi={avatarVersi.nilai}
+							class="ring-2 ring-slate-200"
+						/>
 					</a>
 				</div>
 			</header>

@@ -66,11 +66,13 @@ Rencana dan status aplikasi iOS (SwiftUI, unlisted App Store): [`ios/README.md`]
 | **Lanjutan setelah check-out Strong Point pagi** | `POST /ph/absensi` check-out strong point pagi menerima `lanjut_status` (`dinas_kantor`/`dinas_luar`, kosong = **Selesai**; migrasi `0035`): lanjut DK membuat siklus `dinas_kantor` lanjutan tanpa check-in ulang dan cukup check-out kantor di akhir hari; lanjut DL menjadikan check-out strong point sebagai awal `dinas_luar` dan cukup check-out DL di akhir tugas; lanjutan berlaku sampai sebelum sesi sore (check-in strong point sore menutup lanjutan otomatis); laporan memakai label **PH→DK/PH→DL** (`lanjut_status` di harian/matriks/sesi/PH), hari tetap 1 hadir; diuji 21/21 cek via API dengan jam palsu |
 | **Audit kanal absensi (web/Android/iOS)** | Migrasi `0036_kanal_absensi.sql`: `kanal` (`web`/`android`/`personel_web`/`ios`, nullable untuk data lama) di `refresh_token`, `absensi`, `absensi_ph`. Kanal login disimpan saat login, dibawa di JWT (`Claims.kanal`, `AuthUser::kanal()`), dipertahankan saat refresh, dan ditulis otomatis ke absensi/absensi PH. DTO: `AbsensiDto.kanal`, `AbsensiListDto.kanal`, `AbsensiPhDto.kanal`, `AbsensiHarianDto.masuk_kanal/pulang_kanal`, `MatriksHariDto.masuk_kanal/pulang_kanal`, `RekapPhHarian.masuk_kanal/pulang_kanal`. Dashboard menampilkan badge **Android/iOS/Web Personel/Web** di Rekap Harian (modal detail), Detail per Orang, Riwayat Absensi, dan Strong Point (rekap harian/detail/modal); data lama tanpa kanal tidak menampilkan badge; diuji 32 cek kanal via API |
 | **Unggah foto wajah mandiri (personel)** | Endpoint self-service `GET/POST /foto-wajah` dan `DELETE /foto-wajah/{foto_id}` (helper bersama `routes/foto_wajah.rs` dengan endpoint admin `/personel/{id}/foto-wajah`): personel mengelola foto wajahnya sendiri (JPG/PNG maks. 5 MB/foto, 10 berkas/unggahan, total 20) untuk kebutuhan face match. UI di **Profil** web personel, Android, dan iOS (daftar thumbnail, hapus, dua pilihan **Kamera** dengan deteksi wajah langsung dan **Galeri**); keduanya mendeteksi wajah di perangkat (MediaPipe di web/Android, Vision di iOS) lalu memotong persegi ke area wajah (1,6x sisi wajah, JPEG maks. 640 px) sebelum diunggah, foto tanpa wajah ditolak; berkas `/api/v1/files/{key}` tetap memeriksa pemilik atau pengelola dalam cakupan; endpoint admin tidak berubah; diuji 15 cek foto wajah via API + uji browser modul crop wajah web + compile Android |
-| **Active liveness tahap 1 (kedip + tengok)** | Tantangan seragam `kedip_tengok` di Android (MediaPipe Face Landmarker + `face_landmarker.task` ±3,7 MB), iOS (Vision landmarks; sudah dikompilasi di macOS 21 Des 2026, uji kamera fisik belum), dan web personel (`@mediapipe/tasks-vision` WASM + model `static/mediapipe/` ±17,5 MB); metadata `liveness_passed/challenge/skor` disimpan di `absensi` (migrasi `0033`); `liveness_passed=false`/fallback unggah → `perlu_verifikasi=true`; klien lama tanpa metadata tetap diterima; matriks harian + badge dashboard (Rekap Kehadiran) menampilkan status liveness; 6 cek API dengan jam palsu lulus, unit test `validasi_liveness` lulus (60 test backend) |
+| **Active liveness tahap 1 (kedip + tengok)** | Tantangan seragam `kedip_tengok` di Android (MediaPipe Face Landmarker + `face_landmarker.task` ±3,7 MB), iOS (Vision landmarks; sudah dikompilasi di macOS 21 Des 2026, uji kamera fisik belum), dan web personel (`@mediapipe/tasks-vision` WASM + model `static/mediapipe/` ±17,5 MB); metadata `liveness_passed/challenge/skor` disimpan di `absensi` (migrasi `0033`); `liveness_passed=false`/fallback unggah → `perlu_verifikasi=true`; klien lama tanpa metadata tetap diterima; matriks harian + badge dashboard (Rekap Kehadiran) menampilkan status liveness; 6 cek API dengan jam palsu lulus, unit test `validasi_liveness` lulus (63 test backend) |
+| **Liveness Strong Point (web, Android, iOS)** | Wizard Strong Point web (`KameraLiveness`), Android (`KameraSelfieScreen` + `Selfie.proses`, termasuk jalur PH di `AbsensiScreen`), dan iOS (`SelfieCameraView` + `HasilLiveness`) mewajibkan selfie kamera depan dengan tantangan `kedip_tengok` untuk check-in dan check-out; ketiganya mengirim `liveness_passed/challenge/skor` pada `POST /ph/absensi` (fallback unggah foto hanya web personel, ditandai `unggah_file`). Server memvalidasi dan menyimpan metadata di `absensi_ph` (migrasi `0038`) + cermin `absensi`, menandai `perlu_verifikasi` bila gagal/fallback. Verifikasi: `bun run check`/`build`, `cargo clippy --all-targets -- -D warnings` + 63 test, `openapi-check` 121 path, `:app:compileProduksiDebugKotlin` lulus; iOS belum dapat dikompilasi di Windows (kode + unit test diperbarui); uji API penuh menunggu DB uji aktif |
+| **Mode ketat liveness server** | `APP__ABSENSI_REQUIRE_LIVENESS` dan `APP__STRONG_POINT_REQUIRE_LIVENESS` (default `false`) di `config.rs`: bila `true`, status absensi yang wajib selfie dan seluruh `POST /ph/absensi` menolak HTTP 422 tanpa `foto_base64` + `liveness_passed=true` + `liveness_challenge`; fallback unggah web (`liveness_passed=false`) juga ditolak di mode ketat. Didokumentasikan di `docs/deploy-vps.md`, `deploy/docker-compose.yml`, `docs/selfie.md`, `README.md`; unit test `liveness_terverifikasi` lulus (63 test backend) |
 | **Lingkungan build produksi & staging (Android/iOS)** | Android flavor `produksi` (`id.jagradewata.siapbali`) → `https://absensi.jagradewata.id/api/v1/` dan `staging` (`id.jagradewata.siapbali.staging`, nama **SIAP Bali Staging**) → `https://absensi-staging.vinrul.my.id/api/v1/`; iOS konfigurasi `Staging` + scheme `SiapBaliStaging` (`id.jagradewata.siapbali.staging`, nama **SIAP Bali Staging**) → staging, `Release`/scheme `SiapBali` → produksi, `Debug` → staging; skrip `android\build-release.bat` / `build-staging.bat` dan `ios/build-release.sh` / `build-staging.sh`; build Android produksi & staging lulus; iOS sudah `xcodegen generate` + build Debug/Release/Staging di simulator macOS 21 Des 2026 (target 16.0); archive/uji perangkat belum |
 | Absensi PH check-in/out wajib lokasi + rekap PH | e2e: GPS kosong 422, di luar radius 422; check-in/check-out ganda 409; rekap menandai tidak strong point / hanya check-in serta total telat & pulang cepat |
 | Aplikasi Android dua tab + riwayat harian | bottom nav **Beranda / Absensi** (tab Strong dihapus); wizard status → lokasi → selfie → kirim; riwayat bulan berjalan memakai **filter tanggal mulai/selesai** (default tanggal 1 s.d. akhir bulan) dan menggabungkan absensi masuk/pulang, status, serta sesi strong point (jadwal + realisasi) dalam satu baris per tanggal |
-| Selfie absensi & dokumentasi strong point | Selfie wajib untuk status presensi, dideteksi MediaPipe di perangkat lalu diperkecil; dokumentasi strong point tetap opsional. Unggahan base64 Android disimpan sebagai `foto_path`; galeri dashboard lewat `/absensi/foto` dan `/ph/foto`; berkas `/api/v1/files/{key}` dengan cek pemilik/cakupan satker |
+| Selfie absensi & Strong Point | Selfie wajib untuk status presensi, dideteksi MediaPipe/Vision di perangkat lalu diperkecil; Strong Point web personel, Android, dan iOS mewajibkan selfie dengan active liveness untuk check-in dan check-out (fallback unggah hanya web). Unggahan base64 disimpan sebagai `foto_path`; galeri dashboard lewat `/absensi/foto` dan `/ph/foto`; berkas `/api/v1/files/{key}` dengan cek pemilik/cakupan satker |
 | Pengingat jadwal PH tanpa FCM (WorkManager) | `sync/Pengingat.kt`, H-1 19:00; jadwal tanpa jam diingatkan pagi hari, jadwal berjam tetap 60 menit sebelum |
 | Logo **SIAP Bali** di dashboard, cetak/PDF, web personel, Android (login terpusat), favicon, dan ikon launcher | logo transparan tanpa kotak putih di login/sidebar/top bar; judul **SIAP Bali** dengan subjudul **Sistem Informasi Absensi Parame Bali**; web personel memakai `personel/static/siap_bali_rev.png` (berikut favicon 64×64 dan apple-touch-icon 180×180), judul halaman juga **SIAP Bali**, bukan Absensi Kinerja; password dapat ditampilkan/disembunyikan; nama aplikasi Android `SIAP Bali` (`app_name`); alamat server Android otomatis per build (flavor produksi: debug `10.0.2.2`, release `absensi.jagradewata.id`; flavor staging: `absensi-staging.vinrul.my.id`) |
 | Publikasi Google Play | AAB release bertanda tangan + aset store (`store/play/`) + kebijakan privasi/hapus data + akun peninjau produksi; panduan lengkap `docs/play-store.md` |
@@ -84,8 +86,9 @@ Rencana dan status aplikasi iOS (SwiftUI, unlisted App Store): [`ios/README.md`]
 | **Peta absensi di dashboard** | `PetaDashboard.svelte` menggambar marker absensi berwarna status, marker check-in strong point (lengkap/TC), titik dinas + radius, dan titik strong point + radius; lapisan dapat dimatikan per kategori, basemap Jalan/Satelit, popup detail, tombol **Layar Penuh** (Fullscreen API; Esc untuk keluar), indikator **Memuat tile peta…**, dan pesan kegagalan bila tile OpenStreetMap tidak dapat dimuat. Memakai endpoint yang ada (`/absensi/harian`, `/ph/rekap/harian`, `/titik-dinas`, `/ph/strong-point`) tanpa endpoint baru |
 | Rekap Absensi bertab + Export PDF | `/absensi/rekap` memiliki tab **Rekap Kehadiran**, **Rekap Harian**, **Verifikasi**, dan **Detail per Orang** dengan filter terpisah; rekap kehadiran memakai **matriks harian** (satu baris per personel, satu kolom per tanggal, maks. 31 hari) berisi status, jam masuk/pulang, telat, pulang cepat; badge status dan **TA/TC/TM** terpisah (mis. DK TC); sesi strong point pagi/sore beserta realisasinya; jadwal PH tanpa absensi tampil PH + TA; sel dapat diklik untuk modal alamat (Nominatim) + peta Leaflet dan rincian sesi. Kartu ringkasan total periode tampil di atas mode Matriks maupun Ringkasan (klik kartu membuka rincian per personel). Tersedia **Export PDF Ringkasan** dan **Export PDF Matriks Harian** (PDF matriks dibagi per minggu); PDF verifikasi/detail tetap ada |
 | **Rekap Harian ringkas** | Tab **Rekap Harian** dengan filter tanggal (default hari ini) + satker; sub-tab **Ringkasan** berisi kartu **Tidak Absen**, **Jadwal PH** (rincian **Sudah PH**/**Belum PH**), DK, DL, Piket, Operasi, Cuti, Izin, dan Sakit; sub-tab **Peta** menampilkan marker check-in berwarna status, titik dinas + radius, strong point + radius, basemap Jalan/Satelit, dan legenda. Klik kartu membuka daftar personel + tombol Detail; memakai matriks satu hari dan endpoint titik yang ada, tanpa endpoint baru |
-| Profil Saya di dashboard | `/profil` (admin & pimpinan): unggah foto JPG/PNG maks. 5 MB (`POST /auth/foto`), avatar bersama `Avatar.svelte` di sidebar + header, ganti password (`POST /auth/change-password`) dengan tombol mata; sukses memicu logout dan redirect `/login` |
-| **Foto wajah personel (multi-upload)** | Data Personel → tombol **Foto** membuka modal unggah banyak foto wajah (JPG/PNG, maks. 5 MB/foto, 10 berkas/unggahan, total 20/personel), thumbnail + hapus per foto; tabel **Foto Wajah** menampilkan satu foto perwakilan terbaru atau label **Belum** sehingga status unggah terlihat langsung; `PersonelDto.foto_wajah_url`; tabel `personel_foto_wajah` (migrasi `0025`), endpoint `GET/POST /personel/{id}/foto-wajah` dan `DELETE /personel/{id}/foto-wajah/{foto_id}`; semua admin dalam cakupan personel; disiapkan untuk **face classification** tahap berikutnya (belum dipakai absensi) |
+| Profil Saya di dashboard | `/profil` (admin & pimpinan): avatar bersama `Avatar.svelte` di sidebar + header mengikuti foto wajah pertama yang diunggah, ganti password (`POST /auth/change-password`) dengan tombol mata; unggah foto profil manual dihapus; sukses memicu logout dan redirect `/login` |
+| **Avatar dari foto wajah pertama (semua platform)** | Dashboard, web personel, Android, dan iOS memakai foto wajah (face match) pertama yang diunggah (`created_at ASC, id ASC`) sebagai foto profil/avatar; `GET /auth/foto/{id}` fallback ke `personel.foto_path` lama bila belum ada foto wajah; `POST /auth/foto` dipertahankan legacy untuk aplikasi lama; UI unggah foto profil dihapus dari dashboard, web personel, Android, dan iOS; avatar dimuat ulang setelah unggah/hapus foto wajah; `PersonelDto.foto_wajah_url` dan kolom **Foto Wajah** dashboard memakai foto pertama; verifikasi build/web/Android/API (iOS belum dikompilasi di Windows) |
+| **Foto wajah personel (multi-upload)** | Data Personel → tombol **Foto** membuka modal unggah banyak foto wajah (JPG/PNG, maks. 5 MB/foto, 10 berkas/unggahan, total 20/personel), thumbnail + hapus per foto; tabel **Foto Wajah** menampilkan foto pertama yang diunggah atau label **Belum** sehingga status unggah terlihat langsung; `PersonelDto.foto_wajah_url`; tabel `personel_foto_wajah` (migrasi `0025`), endpoint `GET/POST /personel/{id}/foto-wajah` dan `DELETE /personel/{id}/foto-wajah/{foto_id}`; semua admin dalam cakupan personel; disiapkan untuk **face classification** tahap berikutnya (belum dipakai absensi) |
 | **Kartu QR titik dinas** | Halaman **Titik Dinas** memiliki tombol **Cetak Kartu** (massal per satker, pilihan sertakan nonaktif) dan tombol **QR** per baris. QR berisi `SIAPBALI:TITIK:<kode>`; kode 12 karakter stabil diturunkan dari UUID (`TitikDinasDto.kode`) dan ditampilkan sebagai `SB-TD-xxxx-xxxx-xxxx`. Kartu dicetak 4 per A4 (QR 56 mm, error correction H, logo, nama titik, satker, instruksi). **Hanya titik dinas**. Android memakai **ZXing embedded**, web personel memakai **BarcodeDetector + fallback jsQR** untuk scan QR **hanya pada status Dinas Kantor** (check-in/check-out); QR harus cocok dengan titik dinas terdekat, sedangkan status lain dan strong point tidak memakai QR. Server memvalidasi kode bila dikirim; absensi offline dan klien lama tanpa kode tetap diterima. |
 | Aplikasi web personel & atasan | Folder `personel/` (SvelteKit SPA, Tailwind, Bun, port 5174): Beranda, Absensi (status → scan QR → GPS → selfie → kirim) + peta OSM + antrean offline, Strong Point (daftar sesi hari ini + wizard), riwayat; halaman kinerja masih ada di disk tetapi tidak dijangkau navigasi; login memakai kanal `personel_web` |
 | Deteksi lokasi tiruan (fake GPS) | Android memeriksa `Location.isMock`/`isFromMockProvider` + peringatan Developer Options/mock app; server `APP__MOCK_LOCATION_POLICY=flag|reject` (default `flag`, produksi `reject`); antrean mencatat penolakan; panduan `docs/fake-gps.md` |
@@ -307,7 +310,9 @@ mengirim `client=personel_web` dan menyegarkan sesi lewat cookie httpOnly; iOS m
     - **Selfie wajib untuk status presensi** (Dinas Kantor, Dinas Luar, Piket, Operasi, PH).
       Android memeriksa wajah dengan MediaPipe di perangkat, memotong area wajah, lalu
       memperkecil/mengompres foto sebelum mengirim base64. Cuti/Izin/Sakit tidak wajib selfie.
-      Strong Point masih memakai dokumentasi opsional (lihat backlog).
+      Strong Point (web personel, Android, iOS) kini juga mewajibkan selfie dengan active liveness
+      untuk check-in dan check-out. Web personel menyediakan fallback unggah foto bertanda perlu
+      verifikasi; Android/iOS mewajibkan kamera depan liveness.
     - **Penyajian foto:** `foto_url` memakai `/api/v1/files/{key}`; endpoint `/files/{*key}`
       memeriksa pemilik atau cakupan satker. Galeri memakai `/absensi/foto` dan `/ph/foto`
       (filter `dari`/`sampai`); detail per orang memakai `foto_masuk_url`/`foto_pulang_url`
@@ -464,7 +469,11 @@ mengirim `client=personel_web` dan menyegarkan sesi lewat cookie httpOnly; iOS m
     `routes/foto_wajah.rs`; batas 5 MB/foto, 10/unggah, 20 total). Unggah dari Profil (kamera
     atau galeri) wajib mendeteksi wajah dan memotong persegi ke area wajah di perangkat
     (`personel/src/lib/wajah.ts`, `util/FotoWajah.kt`, `FotoWajahProcessor` iOS) sebelum
-    dikirim. Berkas disajikan
+    dikirim. **Foto pertama yang diunggah** (`created_at ASC, id ASC`, helper
+    `personel_foto::pertama_path`) dipakai sebagai foto profil/avatar di semua platform;
+    `GET /auth/foto/{id}` memprioritaskannya lalu fallback ke `personel.foto_path` lama.
+    UI unggah foto profil manual sudah dihapus; `POST /auth/foto` dipertahankan sebagai
+    endpoint legacy untuk kompatibilitas aplikasi lama. Berkas disajikan
     `/api/v1/files/{key}` dengan cek pemilik/cakupan (pemilik selalu boleh, personel lain 403).
     Fitur ini disiapkan untuk face classification; **jangan** menganggap foto ini sebagai
     verifikasi identitas sampai model pencocokan wajah diterapkan.
@@ -541,8 +550,19 @@ median 9 sampel terakhir (< 60% median tertutup, > 80% median terbuka); tengok A
 offset hidung–pipi > 0,08, iOS yaw Vision ±0,30 rad dengan fallback offset hidung 0,06;
 wajah ≥ 14% bingkai dan di area tengah. Matriks harian membawa
 `liveness_passed` agregat (captured_at terbaru); dashboard menampilkan badge lulus/gagal.
-Strong Point belum mengirim liveness. iOS sudah dikompilasi di macOS 21 Des 2026
-(uji kamera fisik belum).
+Strong Point web personel, Android, dan iOS kini mewajibkan selfie dengan liveness yang sama
+dan mengirim `liveness_passed/challenge/skor` pada `POST /ph/absensi` (disimpan di
+`absensi_ph`, migrasi `0038`, dan cermin `absensi`; `liveness_passed=false` menandai
+`perlu_verifikasi`). Android memakai `KameraSelfieScreen` + `Selfie.proses` (termasuk jalur
+PH di `AbsensiScreen`); iOS menyimpan `HasilLiveness` dari `SelfieCameraView` lalu
+meneruskannya ke request dan antrean offline. Klien lama/antrean offline tanpa metadata tetap diterima pada mode longgar default. Mode ketat
+opsional per lingkungan: `APP__ABSENSI_REQUIRE_LIVENESS=true` mewajibkan metadata liveness
+lulus (`liveness_passed=true` + `liveness_challenge` tidak kosong) untuk status absensi yang
+wajib selfie, dan `APP__STRONG_POINT_REQUIRE_LIVENESS=true` mewajibkan selfie + metadata
+liveness lulus untuk check-in/check-out Strong Point; pelanggaran ditolak HTTP 422. Keduanya
+default `false` (kompatibel aplikasi lama); aktifkan di staging/produksi setelah aplikasi
+Android/iOS baru tersebar. Android lolos `:app:compileProduksiDebugKotlin`; iOS belum dapat
+dikompilasi di Windows (kode + unit test diperbarui; uji kamera fisik belum).
 45. **Dua lingkungan build: produksi dan staging (Android + iOS).** Produksi memakai
 `https://absensi.jagradewata.id/api/v1/`; staging memakai
 `https://absensi-staging.vinrul.my.id/api/v1/`. Android memakai product flavor
@@ -794,20 +814,19 @@ POST/PATCH/DELETE, `/titik-operasi`*) hanya `admin_sistem`, `admin_polda`, `admi
 - Status output `draft` ditambahkan lewat migrasi `0014`; seed menyediakan contoh draft, dalam
   verifikasi, perlu revisi, dan disetujui untuk akun demo.
 - **Profil & Pengaturan** (`ui/ProfilScreen.kt`): avatar bulat dari `GET /auth/foto/{id}`
-  (dimuat ke `vm.fotoProfil`), **Ganti Foto Profil** lewat pemilih gambar sistem (JPG/PNG maks. 5 MB,
-  `POST /auth/foto`), **Edit Profil** (nama, pangkat lewat combobox 22 tingkat Polri + 17 pangkat ASN + 4 golongan PPPK terendah→tertinggi,
-  jabatan, telepon, email via `PATCH /auth/profile`), dan **Ganti Password**
+  (dimuat ke `vm.fotoProfil`, mengikuti foto wajah pertama), **Edit Profil** (nama, pangkat lewat combobox 22 tingkat Polri + 17 pangkat ASN + 4 golongan PPPK terendah→tertinggi,
+  jabatan, telepon, email via `PATCH /auth/profile`), **Foto Wajah** (kamera/galeri + deteksi & crop wajah), dan **Ganti Password**
   (`POST /auth/change-password`). Tiap kolom password punya ikon mata tampil/sembunyi (`IkonMata`,
   tanpa dependensi tambahan). Satker/NRP/peran tetap hanya admin. Ganti password memicu
-  `bersihkanDataSesi()` sehingga aplikasi kembali ke layar login.
+  `bersihkanDataSesi()` sehingga aplikasi kembali ke layar login. Unggah foto profil manual sudah dihapus.
 - **Avatar di Beranda** memakai komponen bersama `FotoProfil` dan hanya digambar bila foto berhasil
-  diunggah/dimuat (`tampilkanInisial = false`); tanpa foto, salam langsung dimulai dari teks.
+  dimuat (`tampilkanInisial = false`); tanpa foto, salam langsung dimulai dari teks.
 - **Profil dashboard** (`(app)/profil/+page.svelte`): avatar memakai komponen bersama
-  `Avatar.svelte` (menerima `pengguna` + `versi` untuk memuat ulang setelah unggah), unggah foto
-  lewat `POST /auth/foto` (FormData field `file`), ganti password lewat
-  `POST /auth/change-password`. `apiBlobUrl('auth/foto/{id}')` dipetakan ke
+  `Avatar.svelte` dengan versi global `avatarVersi` di store sesi; tidak ada unggah foto profil.
+  Ganti password lewat `POST /auth/change-password`. `apiBlobUrl('auth/foto/{id}')` dipetakan ke
   `/api/v1/auth/foto/{id}`. Ganti password mencabut seluruh sesi → panggil `logout()` lalu
-  `goto('/login?ubah=password')`; jangan hanya menampilkan pesan sukses.
+  `goto('/login?ubah=password')`; jangan hanya menampilkan pesan sukses. Web personel memakai pola
+  yang sama: avatar global (`avatarVersi`/`segarkanAvatar`) disegarkan setelah unggah/hapus foto wajah.
 - Semua tanggal memakai `FieldTanggal` + `DatePickerDialog` Material 3 (tidak ada input tanggal manual).
 - Satu pengajuan wizard = satu baris `rencana_kerja`; rincian kegiatan disimpan sebagai
   `rencana_tahapan` dengan kolom tambahan (migrasi `0013`) agar tetap satu alur persetujuan.
@@ -828,7 +847,7 @@ pada setiap absensi/absensi PH; respons `/absensi/harian`, `/absensi/matriks`, d
 
 ```
 POST   /auth/login | /auth/refresh | /auth/logout | /auth/change-password
-GET    /auth/me          PATCH /auth/profile     POST /auth/foto     GET /auth/foto/{id}
+GET    /auth/me          PATCH /auth/profile     POST /auth/foto (legacy)   GET /auth/foto/{id} # avatar
 GET|POST /foto-wajah     DELETE /foto-wajah/{foto_id}   # self-service foto wajah (face match)
 GET    /satker            POST /satker            GET|PATCH /satker/{id}
 GET    /admin             POST /admin             GET|PATCH /admin/{id}   POST /admin/{id}/reset-password
@@ -902,10 +921,10 @@ Polda/Polres) · `penempatan_ph` (unik pasangan `personel_id`+`strong_point_id`)
 `personel.nrp` hanya wajib untuk `jenis_akun='personel'`; `personel.username` hanya wajib
 untuk `jenis_akun='admin'` (constraint `personel_identitas_check`).
 
-Migrasi: `backend/migrations/0001_init.sql` … `0037_operasi.sql` (penempatan tetap,
+Migrasi: `backend/migrations/0001_init.sql` … `0038_absensi_ph_liveness.sql` (penempatan tetap,
 fallback bulanan, hapus pola mingguan, pengaturan jam buka `0029`, enum status & piket `0030`/`0031`,
 `personel.sedang_pendidikan` `0032`, kolom liveness `0033`, `absensi.tugas_luar` `0034`, kolom lanjutan strong point `0035`, kolom `kanal` audit `0036`,
-tabel modul Operasi `0037`). Status absensi `libur_nasional` menggantikan nama lama
+tabel modul Operasi `0037`, kolom liveness `absensi_ph` `0038`). Status absensi `libur_nasional` menggantikan nama lama
 `ph` (nama `ph` sekarang khusus modul PH).
 Tambah migrasi baru = file `000N_nama.sql` lalu `sqlx migrate run` + `cargo sqlx prepare` bila
 memakai `query!` (saat ini semua runtime query, jadi `.sqlx` belum diperlukan).
@@ -916,7 +935,7 @@ memakai `query!` (saat ini semua runtime query, jadi `.sqlx` belum diperlukan).
 
 | Lapis | Perintah | Cakupan |
 |---|---|---|
-| Unit | `cd backend; cargo test` | geofence, scoring, deteksi berkas, kanal login (`as_str`/`dari_str`), policy mock GPS, validasi liveness, status PDF DK tugas luar, status PDF lanjutan PH→DK/PH→DL, status matriks, format durasi & titik terdekat operasi (62 test) |
+| Unit | `cd backend; cargo test` | geofence, scoring, deteksi berkas, kanal login (`as_str`/`dari_str`), policy mock GPS, validasi liveness, status PDF DK tugas luar, status PDF lanjutan PH→DK/PH→DL, status matriks, format durasi & titik terdekat operasi (63 test) |
 | Lint Rust | `cargo clippy --all-targets -- -D warnings` | — |
 | API e2e | `bun tools/uji/api-smoke.js` (DB `kinerja_test`, API :8091) | RBAC ber-scope, CRUD satker/personel/admin/titik dinas, kesiapan, libur, **penempatan tetap**, **salin jadwal bulanan**, **status & fallback jadwal bulan sebelumnya**, sesi, check-in telat/pulang cepat, rekap rentang, PDF, jam palsu, mock GPS flag, **jam buka superuser**, **status pendidikan/piket 8/12/24 jam/bebas/lepas dinas**, **check-out Dinas Kantor di luar kantor (tugas luar)**, **metadata liveness**. Catatan: sebagian tanggal masih hardcode `2026-11`/`2026-12` sehingga bisa gagal bila dijalankan di bulan lain; blok check-out luar memakai tanggal tetap `2026-09-10`/`2026-09-09` dan lolos 10/10 lewat skrip sementara pada jam palsu `2026-10-15`; **lanjutan strong point pagi** diuji 21/21 lewat skrip sementara (jam palsu `2026-10-14` s.d. `2026-10-19`, termasuk auto-close sesi sore dan validasi 422) |
 | OpenAPI | `bun tools/uji/openapi-check.js` | JSON valid + seluruh `$ref` ada (121 path, 22 schema) |
@@ -926,6 +945,7 @@ memakai `query!` (saat ini semua runtime query, jadi `.sqlx` belum diperlukan).
 | Periode otomatis | `bun tools/uji/periode-auto-check.js` | Hapus periode DB uji → dashboard memicu pembuatan bulan berjalan |
 | Type-check UI | `cd dashboard; bun run check` | 0 error |
 | Type-check web personel | `cd personel; bun run check` | 0 error |
+| Liveness Strong Point | `cd personel; bun run check; bun run build` + `cd android; .\gradlew.bat :app:compileProduksiDebugKotlin` | Web, Android (`KameraSelfieScreen` + `Selfie.proses`, termasuk jalur PH di `AbsensiScreen`), dan iOS (`SelfieCameraView` + `HasilLiveness`) memakai tantangan `kedip_tengok` untuk check-in/check-out dan mengirim `liveness_*`; web fallback unggah ditandai perlu verifikasi; `POST /ph/absensi` menyimpan metadata (migrasi `0038`) dan cek validasi skor 0..1. iOS belum dikompilasi di Windows |
 | Build UI | `bun run build` | SPA statis |
 | Android | `.\gradlew.bat :app:assembleProduksiDebug` / `:app:assembleStagingDebug` | APK debug flavor produksi & staging; release diuji dengan `build-release.bat`/`build-staging.bat` |
 | Seed VPS | `cargo run --bin seed -- --reset --vps` (DB uji) | 40 personel, penempatan titik tetap, jadwal PH bulan berjalan, absensi & rekap PH sampai hari ini (maks. 19), status rencana/hasil/output lengkap |
@@ -1017,8 +1037,10 @@ API sendiri di port 8091; pastikan tidak ada `kinerja-api.exe` lain yang mengunc
   aktivitas ikut tertutup. Pindah field dengan `keyevent 61` (TAB), lalu satu BACK saat keyboard pasti tampil.
 - Emulator: foto yang di-`adb push` tidak muncul di pemilih foto Android 14 sampai dipindai:
   `adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/<nama>.png`.
-- Foto profil disimpan di `upload_dir/foto/<personel_id>/<uuid>.<ext>` dan `personel.foto_path`
-  hanya menyimpan kunci; jangan menaruh biner di database.
+- Foto profil legacy disimpan di `upload_dir/foto/<personel_id>/<uuid>.<ext>` dan `personel.foto_path`
+  hanya menyimpan kunci; jangan menaruh biner di database. Avatar saat ini memprioritaskan
+  foto wajah pertama di `personel_foto_wajah` (urutan `created_at ASC, id ASC`), baru fallback
+  ke `personel.foto_path`.
 - **Kanal login `personel_web` baru**; API yang masih berjalan dari biner lama akan menolak
   login web personel dengan 400/422. Jalankan ulang `cargo run` setelah mengubah enum.
 - Web personel berjalan di **:5174** (dashboard :5173). Jangan tertukar saat menguji; proxy

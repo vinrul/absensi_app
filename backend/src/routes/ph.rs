@@ -225,6 +225,9 @@ pub struct AbsensiPhDto {
     pub is_offline: bool,
     pub is_mock_suspect: bool,
     pub perlu_verifikasi: bool,
+    pub liveness_passed: Option<bool>,
+    pub liveness_challenge: Option<String>,
+    pub liveness_skor: Option<f64>,
     pub verified_at: Option<chrono::DateTime<chrono::Utc>>,
     pub catatan_verifikator: Option<String>,
     pub menit_telat: i32,
@@ -258,6 +261,9 @@ impl From<AbsensiPhRow> for AbsensiPhDto {
             is_offline: row.is_offline,
             is_mock_suspect: row.is_mock_suspect,
             perlu_verifikasi: row.perlu_verifikasi,
+            liveness_passed: row.liveness_passed,
+            liveness_challenge: row.liveness_challenge,
+            liveness_skor: row.liveness_skor,
             verified_at: row.verified_at,
             catatan_verifikator: row.catatan_verifikator,
             menit_telat: row.menit_telat,
@@ -1725,6 +1731,13 @@ pub struct AbsensiPhRequest {
     /// Pilihan setelah check-out strong point pagi: `dinas_kantor` | `dinas_luar`.
     /// Kosong/null berarti selesai (tidak lanjut).
     pub lanjut_status: Option<StatusKehadiran>,
+    /// Hasil active liveness di perangkat; `None` = klien lama/tidak tersedia.
+    /// `Some(false)` (gagal/fallback) menandai absensi PH `perlu_verifikasi`.
+    pub liveness_passed: Option<bool>,
+    /// Nama tantangan liveness, mis. `kedip_tengok` (maks. 40 karakter).
+    pub liveness_challenge: Option<String>,
+    /// Skor keyakinan liveness 0..1.
+    pub liveness_skor: Option<f64>,
 }
 
 pub async fn create_absensi_ph(
@@ -1785,6 +1798,29 @@ pub async fn create_absensi_ph(
             "Lokasi tiruan (mock GPS) terdeteksi. Matikan aplikasi lokasi tiruan/Developer Options lalu coba lagi."
                 .into(),
         ));
+    }
+    let liveness_challenge = req
+        .liveness_challenge
+        .as_deref()
+        .map(str::trim)
+        .filter(|nilai| !nilai.is_empty());
+    crate::routes::absensi::validasi_liveness(liveness_challenge, req.liveness_skor)?;
+    if state.settings.strong_point_require_liveness {
+        let ada_foto = req
+            .foto_base64
+            .as_deref()
+            .is_some_and(|nilai| !nilai.trim().is_empty());
+        if !ada_foto
+            || !crate::routes::absensi::liveness_terverifikasi(
+                req.liveness_passed,
+                liveness_challenge,
+            )
+        {
+            return Err(AppError::Unprocessable(
+                "Selfie dengan verifikasi liveness wajib untuk strong point. Perbarui aplikasi lalu ambil selfie ulang."
+                    .into(),
+            ));
+        }
     }
     let acuan = override_aktif().unwrap_or(req.captured_at);
     let lokal = ke_wita(acuan);
@@ -1966,7 +2002,10 @@ pub async fn create_absensi_ph(
         foto_path = Some(key);
     }
 
-    let perlu_verifikasi = req.is_offline.unwrap_or(false) || is_mock || akurasi > 100.0;
+    let perlu_verifikasi = req.is_offline.unwrap_or(false)
+        || is_mock
+        || akurasi > 100.0
+        || req.liveness_passed == Some(false);
     let kanal = user.kanal().map(KanalLogin::as_str);
     let id = Uuid::now_v7();
     ph::insert_absensi_ph(
@@ -1993,6 +2032,9 @@ pub async fn create_absensi_ph(
             menit_telat,
             menit_pulang_cepat,
             lanjut_status: req.lanjut_status,
+            liveness_passed: req.liveness_passed,
+            liveness_challenge: liveness_challenge.map(str::to_string),
+            liveness_skor: req.liveness_skor,
             kanal: kanal.map(str::to_string),
         },
     )
@@ -2031,9 +2073,9 @@ pub async fn create_absensi_ph(
             foto_path: foto_path.as_deref(),
             device_id: None,
             perlu_verifikasi,
-            liveness_passed: None,
-            liveness_challenge: None,
-            liveness_skor: None,
+            liveness_passed: req.liveness_passed,
+            liveness_challenge,
+            liveness_skor: req.liveness_skor,
         },
     )
     .await?;

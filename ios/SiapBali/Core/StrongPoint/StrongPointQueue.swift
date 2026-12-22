@@ -12,6 +12,9 @@ struct AbsensiPhAntrean: Codable, Identifiable, Sendable, Equatable {
     let isMockSuspect: Bool
     let fotoBase64: String?
     let lanjutStatus: String?
+    let livenessPassed: Bool?
+    let livenessChallenge: String?
+    let livenessSkor: Double?
     let dibuatPada: Int64
 
     var id: String { clientUuid }
@@ -27,6 +30,9 @@ struct AbsensiPhAntrean: Codable, Identifiable, Sendable, Equatable {
         isMockSuspect: Bool,
         fotoBase64: String?,
         lanjutStatus: String? = nil,
+        livenessPassed: Bool? = nil,
+        livenessChallenge: String? = nil,
+        livenessSkor: Double? = nil,
         dibuatPada: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
     ) {
         self.clientUuid = clientUuid
@@ -39,6 +45,9 @@ struct AbsensiPhAntrean: Codable, Identifiable, Sendable, Equatable {
         self.isMockSuspect = isMockSuspect
         self.fotoBase64 = fotoBase64
         self.lanjutStatus = lanjutStatus
+        self.livenessPassed = livenessPassed
+        self.livenessChallenge = livenessChallenge
+        self.livenessSkor = livenessSkor
         self.dibuatPada = dibuatPada
     }
 
@@ -53,7 +62,10 @@ struct AbsensiPhAntrean: Codable, Identifiable, Sendable, Equatable {
             akurasiM: request.akurasiM,
             isMockSuspect: request.isMockSuspect,
             fotoBase64: request.fotoBase64,
-            lanjutStatus: request.lanjutStatus
+            lanjutStatus: request.lanjutStatus,
+            livenessPassed: request.livenessPassed,
+            livenessChallenge: request.livenessChallenge,
+            livenessSkor: request.livenessSkor
         )
     }
 
@@ -69,7 +81,10 @@ struct AbsensiPhAntrean: Codable, Identifiable, Sendable, Equatable {
             isMockSuspect: isMockSuspect,
             isOffline: true,
             fotoBase64: fotoBase64,
-            lanjutStatus: lanjutStatus
+            lanjutStatus: lanjutStatus,
+            livenessPassed: livenessPassed,
+            livenessChallenge: livenessChallenge,
+            livenessSkor: livenessSkor
         )
     }
 }

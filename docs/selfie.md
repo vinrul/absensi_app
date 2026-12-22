@@ -1,6 +1,6 @@
 # Selfie absensi dengan MediaPipe
 
-Status: 21 Desember 2026. Berlaku untuk aplikasi Android, iOS, web personel, dan API absensi.
+Status: 22 Desember 2026. Berlaku untuk aplikasi Android, iOS, web personel, dan API absensi.
 
 ## 1. Tujuan
 
@@ -17,14 +17,17 @@ foto yang dikirim ke layanan pihak ketiga.
 | Dinas Luar | Wajib |
 | Piket / Shift | Wajib |
 | Operasi / Pam | Wajib |
-| PH / Strong Point (dari menu absensi) | Wajib |
+| PH (dari menu absensi) | Wajib |
+| Strong Point (check-in & check-out) | Wajib di web personel, Android, dan iOS (fallback unggah hanya web) |
 | Cuti, Izin, Sakit | Opsional |
 
 - Berlaku untuk check-in **dan** check-out status presensi.
 - Server menolak `POST /api/v1/absensi` dengan **HTTP 422** dan pesan
   "Foto selfie wajib dilampirkan untuk status kehadiran ini" bila `foto_base64` kosong.
-- Wizard Strong Point masih memakai dokumentasi foto **opsional**. Mewajibkan selfie di
-  sana adalah pekerjaan lanjutan (lihat §6).
+Wizard Strong Point (web personel, Android, dan iOS) memakai **selfie wajib** dengan active
+liveness untuk check-in **dan** check-out. Web personel menyediakan fallback **unggah foto**
+yang ditandai `liveness_passed=false` dan `perlu_verifikasi=true`; Android dan iOS mewajibkan
+selfie kamera depan dengan tantangan `kedip_tengok`.
 
 ## 3. Alur di Android
 
@@ -103,7 +106,7 @@ Ambang yang dipakai bersama (MediaPipe Face Mesh; iOS memakai landmark Vision):
 - Frekuensi analisis: web tiap ≥ 90 ms, iOS tiap ≥ 50 ms (sesi kamera selfie memakai
   preset `.high`), Android pada analyzer kamera pratinjau.
 
-Klien mengirim metadata pada `POST /api/v1/absensi`:
+Klien mengirim metadata pada `POST /api/v1/absensi` dan `POST /api/v1/ph/absensi`:
 
 - `liveness_passed` (boolean/null), `liveness_challenge` (teks ≤ 40 karakter, mis.
   `kedip_tengok`), `liveness_skor` (0..1). Skor di luar 0..1 ditolak HTTP 422.
@@ -112,12 +115,25 @@ Klien mengirim metadata pada `POST /api/v1/absensi`:
   tersedia): `liveness_passed=false`, `liveness_challenge=unggah_file`,
   `liveness_skor=0`; server menyimpan `perlu_verifikasi=true`.
 - Klien lama atau antrean offline tanpa metadata: field `null`, tetap diterima, dan
-  `perlu_verifikasi=false`.
+  `perlu_verifikasi=false` selama mode longgar (default).
+- Mode ketat opsional (default `false`, kompatibel dengan aplikasi lama):
+  - `APP__ABSENSI_REQUIRE_LIVENESS=true`: status absensi yang wajib selfie harus mengirim
+    `liveness_passed=true` dan `liveness_challenge` tidak kosong; selain itu HTTP 422.
+  - `APP__STRONG_POINT_REQUIRE_LIVENESS=true`: `POST /api/v1/ph/absensi` wajib menyertakan
+    `foto_base64` serta `liveness_passed=true` dan `liveness_challenge` tidak kosong untuk
+    check-in dan check-out; selain itu HTTP 422 (termasuk fallback unggah web
+    `liveness_passed=false`).
+  - Aktifkan per lingkungan (staging/produksi) setelah aplikasi Android/iOS baru tersebar dan
+    antrean offline lama selesai.
 
-Metadata disimpan di tabel `absensi` (migrasi `0033`). Matriks harian memuat
+Metadata disimpan di tabel `absensi` (migrasi `0033`) dan `absensi_ph` (migrasi `0038`);
+cermin absensi harian strong point ikut menyimpan metadata yang sama. Matriks harian memuat
 `liveness_passed` agregat (captured_at terbaru) dan dashboard **Rekap Kehadiran**
 menampilkan keterangan “liveness lulus (kedip + tengok)” / “liveness gagal” pada rincian
-sel serta modal verifikasi. Strong Point belum memakai liveness.
+sel serta modal verifikasi. Strong Point di web personel, Android, dan iOS mewajibkan selfie
+liveness pada check-in dan check-out; server menandai `perlu_verifikasi` bila
+`liveness_passed=false` dan klien lama tanpa metadata tetap diterima pada mode longgar
+default (`APP__STRONG_POINT_REQUIRE_LIVENESS=false`, `APP__ABSENSI_REQUIRE_LIVENESS=false`).
 
 ## 6. Batasan penting
 
@@ -139,13 +155,14 @@ Langkah lanjutan yang disarankan sebelum mengklaim pencegahan titip absen secara
    (liveness gerak tahap 1 sudah ada).
 3. **Pemeriksaan kualitas tambahan**: deteksi blur dan pencahayaan rendah sebelum foto
    dikirim, agar pengguna tidak menunggu proses server untuk foto yang tidak layak.
-4. **Wajibkan selfie pada Strong Point** check-in dan check-out (saat ini opsional).
+4. **Uji kamera fisik liveness Strong Point** di Android dan iOS (metadata sudah dikirim ke
+   server; uji kamera di perangkat nyata belum).
 5. **Audit & tindak lanjut**: admin dapat menandai selfie yang mencurigakan; simpan
    riwayat perangkat dan penolakan.
 
 Kamera depan in-app + deteksi wajah live + active liveness tahap 1 (kedip + tengok)
-**sudah diterapkan**; item 1–2 di atas adalah pekerjaan lanjutan untuk verifikasi
-identitas dan anti-spoofing.
+**sudah diterapkan** pada absensi dan Strong Point web personel, Android, dan iOS; item 1–2
+di atas adalah pekerjaan lanjutan untuk verifikasi identitas dan anti-spoofing.
 
 ## 7. Privasi
 

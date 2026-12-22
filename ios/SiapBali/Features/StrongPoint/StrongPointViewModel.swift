@@ -69,6 +69,7 @@ final class StrongPointViewModel: ObservableObject {
     @Published private(set) var mengambilLokasi = false
     @Published private(set) var fotoBase64: String?
     @Published private(set) var ukuranFotoKb: Int?
+    @Published private(set) var liveness: HasilLiveness?
     @Published private(set) var mengirim = false
     @Published private(set) var pesanSukses: String?
     @Published private(set) var pesanAntrean: String?
@@ -261,6 +262,7 @@ final class StrongPointViewModel: ObservableObject {
         akurasi = nil
         fotoBase64 = nil
         ukuranFotoKb = nil
+        liveness = nil
         halaman = .lokasi
     }
 
@@ -296,15 +298,17 @@ final class StrongPointViewModel: ObservableObject {
         halaman = .selfie
     }
 
-    func terimaSelfie(_ hasil: HasilSelfie) {
+    func terimaSelfie(_ hasil: HasilSelfie, liveness: HasilLiveness) {
         fotoBase64 = hasil.base64
         ukuranFotoKb = hasil.ukuranKb
+        self.liveness = liveness
         galatFoto = nil
     }
 
     func hapusSelfie() {
         fotoBase64 = nil
         ukuranFotoKb = nil
+        liveness = nil
         galatFoto = nil
     }
 
@@ -492,7 +496,10 @@ final class StrongPointViewModel: ObservableObject {
             fotoBase64: fotoBase64,
             lanjutStatus: jenis == "pulang" && bisaLanjut && lanjutStatus != "selesai"
                 ? lanjutStatus
-                : nil
+                : nil,
+            livenessPassed: liveness?.lulus,
+            livenessChallenge: liveness?.tantangan,
+            livenessSkor: liveness?.skor
         )
     }
 
@@ -513,6 +520,7 @@ final class StrongPointViewModel: ObservableObject {
         akurasi = nil
         fotoBase64 = nil
         ukuranFotoKb = nil
+        liveness = nil
         galat = nil
         galatLokasi = nil
         galatFoto = nil

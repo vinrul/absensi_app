@@ -1,18 +1,9 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { api, ApiError } from '#lib/api/client';
-	import { logout, session, type Pengguna } from '#lib/stores/session.svelte';
+	import { avatarVersi, logout, session } from '#lib/stores/session.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Avatar from '#lib/components/Avatar.svelte';
-
-	let versiAvatar = $state(0);
-	let berkasFoto = $state<File | null>(null);
-	let pratinjau = $state<string | null>(null);
-	let inputFoto = $state<HTMLInputElement | null>(null);
-	let mengunggah = $state(false);
-	let infoFoto = $state<string | null>(null);
-	let errorFoto = $state<string | null>(null);
 
 	let lama = $state('');
 	let baru = $state('');
@@ -45,52 +36,6 @@
 		return LABEL_PERAN[peran] ?? peran;
 	}
 
-	function pilihBerkas(event: Event) {
-		errorFoto = null;
-		infoFoto = null;
-		const input = event.currentTarget as HTMLInputElement;
-		const berkas = input.files?.[0] ?? null;
-		if (pratinjau) URL.revokeObjectURL(pratinjau);
-		pratinjau = null;
-		berkasFoto = null;
-
-		if (!berkas) return;
-		if (!['image/jpeg', 'image/png'].includes(berkas.type)) {
-			errorFoto = 'Foto harus berformat JPG atau PNG.';
-			input.value = '';
-			return;
-		}
-		if (berkas.size > 5 * 1024 * 1024) {
-			errorFoto = 'Ukuran foto maksimal 5 MB.';
-			input.value = '';
-			return;
-		}
-		berkasFoto = berkas;
-		pratinjau = URL.createObjectURL(berkas);
-	}
-
-	async function unggahFoto() {
-		if (!berkasFoto) return;
-		mengunggah = true;
-		errorFoto = null;
-		infoFoto = null;
-		try {
-			const form = new FormData();
-			form.append('file', berkasFoto);
-			const hasil = await api<Pengguna>('/auth/foto', { method: 'POST', body: form });
-			session.user = hasil;
-			infoFoto = 'Foto profil berhasil diperbarui.';
-			berkasFoto = null;
-			if (pratinjau) URL.revokeObjectURL(pratinjau);
-			pratinjau = null;
-			if (inputFoto) inputFoto.value = '';
-			versiAvatar += 1;
-		} catch (err) {
-			errorFoto = err instanceof ApiError ? err.message : 'Gagal mengunggah foto profil';
-		} finally {
-			mengunggah = false;
-		}
-	}
 
 	async function ubahPassword(event: SubmitEvent) {
 		event.preventDefault();
@@ -130,9 +75,6 @@
 		}
 	}
 
-	onDestroy(() => {
-		if (pratinjau) URL.revokeObjectURL(pratinjau);
-	});
 </script>
 
 <svelte:head><title>Profil Saya — Penilaian Kinerja</title></svelte:head>
@@ -141,7 +83,12 @@
 	<div class="card p-5">
 		<div class="flex flex-wrap items-center gap-5">
 			<div class="shrink-0">
-				<Avatar pengguna={pengguna} size={96} versi={versiAvatar} class="ring-4 ring-white shadow" />
+				<Avatar
+					pengguna={pengguna}
+					size={96}
+					versi={avatarVersi.nilai}
+					class="ring-4 ring-white shadow"
+				/>
 			</div>
 			<div class="min-w-0 flex-1">
 				<h2 class="text-lg font-semibold text-slate-800">{pengguna?.nama ?? '-'}</h2>
@@ -159,6 +106,10 @@
 						</span>
 					{/each}
 				</div>
+				<p class="mt-3 text-xs text-slate-500">
+					Foto profil/avatar mengikuti foto wajah pertama yang diunggah melalui Data Personel atau
+					aplikasi mobile.
+				</p>
 			</div>
 		</div>
 
@@ -169,46 +120,7 @@
 		{/if}
 	</div>
 
-	<div class="grid gap-4 lg:grid-cols-2">
-		<div class="card space-y-3 p-5">
-			<div>
-				<h3 class="text-sm font-semibold text-slate-800">Foto Profil</h3>
-				<p class="text-xs text-slate-500">Format JPG atau PNG, maksimal 5 MB.</p>
-			</div>
-
-			{#if infoFoto}
-				<p class="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700 ring-1 ring-emerald-200">
-					{infoFoto}
-				</p>
-			{/if}
-			{#if errorFoto}
-				<p class="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 ring-1 ring-rose-200">
-					{errorFoto}
-				</p>
-			{/if}
-
-			{#if pratinjau}
-				<img
-					src={pratinjau}
-					alt="Pratinjau foto profil"
-					class="h-48 w-full rounded-lg object-contain ring-1 ring-slate-200"
-				/>
-			{/if}
-
-			<input
-				bind:this={inputFoto}
-				type="file"
-				accept="image/jpeg,image/png"
-				class="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-navy-800 file:px-3 file:py-2 file:text-sm file:font-medium file:text-white hover:file:bg-navy-700"
-				onchange={pilihBerkas}
-			/>
-
-			<button class="btn btn-primary" disabled={!berkasFoto || mengunggah} onclick={unggahFoto}>
-				<Icon name="upload" size={16} />
-				{mengunggah ? 'Mengunggah…' : 'Unggah Foto'}
-			</button>
-		</div>
-
+	<div class="max-w-2xl">
 		<div class="card space-y-3 p-5">
 			<div>
 				<h3 class="text-sm font-semibold text-slate-800">Ganti Password</h3>

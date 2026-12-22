@@ -76,7 +76,7 @@ pub struct PersonelDto {
     /// Ditandai admin sedang mengikuti pendidikan; membuka status absensi `pendidikan`.
     pub sedang_pendidikan: bool,
     pub roles: Vec<RoleScopeDto>,
-    /// Satu foto wajah perwakilan (terbaru) bila sudah diunggah.
+    /// Satu foto wajah perwakilan (pertama yang diunggah) bila sudah ada.
     pub foto_wajah_url: Option<String>,
 }
 

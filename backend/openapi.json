@@ -186,7 +186,7 @@
           "atasan_id": { "type": "string", "format": "uuid", "nullable": true },
           "email": { "type": "string", "nullable": true },
           "phone": { "type": "string", "nullable": true },
-          "foto_url": { "type": "string", "nullable": true }
+          "foto_url": { "type": "string", "nullable": true, "description": "Avatar; memakai foto wajah face match pertama yang diunggah, fallback foto profil lama" }
         }
       },
       "AbsensiRequest": {
@@ -523,7 +523,9 @@
     "/auth/foto": {
       "post": {
         "tags": ["auth"],
-        "summary": "Unggah foto profil (multipart, JPG/PNG maks. 5 MB)",
+        "summary": "Unggah foto profil manual (legacy; avatar mengikuti foto wajah pertama)",
+        "deprecated": true,
+        "description": "Dipertahankan untuk kompatibilitas aplikasi lama. UI baru tidak lagi menampilkan unggah foto profil; avatar/foto profil memakai foto wajah (face match) pertama yang diunggah dan fallback ke foto ini bila belum ada foto wajah.",
         "requestBody": {
           "required": true,
           "content": {
@@ -544,7 +546,7 @@
     "/auth/foto/{id}": {
       "get": {
         "tags": ["auth"],
-        "summary": "Foto profil personel",
+        "summary": "Avatar/foto profil personel (foto wajah pertama, fallback foto profil lama)",
         "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
         "responses": { "200": { "description": "Gambar" }, "404": { "description": "Belum ada foto" } }
       }
@@ -558,7 +560,7 @@
       "post": {
         "tags": ["auth"],
         "summary": "Unggah foto wajah milik sendiri (multipart, JPG/PNG maks. 5 MB)",
-        "description": "Personel dapat mengunggah beberapa foto referensi face match. Maksimal 10 berkas per unggahan dan total 20 foto per personel.",
+        "description": "Personel dapat mengunggah beberapa foto referensi face match. Maksimal 10 berkas per unggahan dan total 20 foto per personel. Foto pertama yang diunggah dipakai sebagai foto profil/avatar.",
         "requestBody": {
           "required": true,
           "content": {
@@ -989,7 +991,7 @@
       "post": {
         "tags": ["master"],
         "summary": "Unggah beberapa foto wajah personel (admin dalam cakupan)",
-        "description": "Menerima multipart dengan satu atau lebih field `foto` (JPG/PNG, maks. 5 MB per foto, maks. 10 berkas per unggahan, total 20 foto per personel).",
+        "description": "Menerima multipart dengan satu atau lebih field `foto` (JPG/PNG, maks. 5 MB per foto, maks. 10 berkas per unggahan, total 20 foto per personel). Foto pertama yang diunggah dipakai sebagai foto profil/avatar personel.",
         "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
         "requestBody": {
           "required": true,
@@ -1341,7 +1343,7 @@
       "post": {
         "tags": ["ph"],
         "summary": "Check-in / check-out Strong Point (wajib lokasi)",
-          "description": "Lokasi wajib berada dalam radius salah satu titik penempatan anggota (server memilih titik terdekat dan menyimpannya). Satu jadwal = satu sesi pagi/sore, satu check-in dan satu check-out. Check-in hanya dalam jendela sesi (30 menit sebelum mulai sampai jam selesai); keterlambatan dicatat dalam menit. Check-out setelah check-in dan dicatat sebagai pulang cepat bila sebelum jam selesai. Khusus check-out strong point pagi, `lanjut_status` (`dinas_kantor` atau `dinas_luar`) membuat sesi absensi lanjutan otomatis dalam satu hari: Dinas Kantor cukup check-out di akhir hari, Dinas Luar dimulai dari check-out strong point dan cukup check-out di akhir tugas; kosong/null berarti selesai. Lanjutan berakhir otomatis saat check-in strong point sore. Mock GPS ditolak bila kebijakan server reject.",
+          "description": "Lokasi wajib berada dalam radius salah satu titik penempatan anggota (server memilih titik terdekat dan menyimpannya). Satu jadwal = satu sesi pagi/sore, satu check-in dan satu check-out. Check-in hanya dalam jendela sesi (30 menit sebelum mulai sampai jam selesai); keterlambatan dicatat dalam menit. Check-out setelah check-in dan dicatat sebagai pulang cepat bila sebelum jam selesai. Khusus check-out strong point pagi, `lanjut_status` (`dinas_kantor` atau `dinas_luar`) membuat sesi absensi lanjutan otomatis dalam satu hari: Dinas Kantor cukup check-out di akhir hari, Dinas Luar dimulai dari check-out strong point dan cukup check-out di akhir tugas; kosong/null berarti selesai. Lanjutan berakhir otomatis saat check-in strong point sore. Klien baru mengirim metadata active liveness (`liveness_passed`, `liveness_challenge`, `liveness_skor`); nilai `liveness_passed=false` (gagal/fallback unggah foto) membuat absensi PH ditandai `perlu_verifikasi`, sedangkan `null`/tidak ada untuk kompatibilitas klien lama. Dengan `APP__STRONG_POINT_REQUIRE_LIVENESS=true`, server mewajibkan `foto_base64` dan metadata liveness lulus (`liveness_passed=true` dan `liveness_challenge` tidak kosong) untuk check-in maupun check-out, menolak 422 bila tidak ada. Mock GPS ditolak bila kebijakan server reject.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1359,14 +1361,17 @@
                   "is_mock_suspect": { "type": "boolean" },
                   "is_offline": { "type": "boolean" },
                   "foto_base64": { "type": "string", "nullable": true },
-                  "lanjut_status": { "type": "string", "enum": ["dinas_kantor", "dinas_luar"], "nullable": true, "description": "Hanya check-out strong point pagi; kosong berarti selesai" }
+                  "lanjut_status": { "type": "string", "enum": ["dinas_kantor", "dinas_luar"], "nullable": true, "description": "Hanya check-out strong point pagi; kosong berarti selesai" },
+                  "liveness_passed": { "type": "boolean", "nullable": true, "description": "Hasil active liveness di perangkat (kedip + tengok). null = klien lama/tidak tersedia; false (gagal/fallback) menandai absensi PH perlu_verifikasi." },
+                  "liveness_challenge": { "type": "string", "nullable": true, "description": "Nama tantangan liveness, mis. kedip_tengok (maks. 40 karakter)." },
+                  "liveness_skor": { "type": "number", "nullable": true, "description": "Skor keyakinan liveness 0..1." }
                 },
                 "required": ["client_uuid", "jadwal_ph_id", "jenis", "captured_at", "latitude", "longitude"]
               }
             }
           }
         },
-        "responses": { "200": { "description": "Tercatat; respons absensi memuat `kanal` klien (web/android/personel_web/ios)" }, "403": { "description": "Bukan peserta jadwal" }, "409": { "description": "Sudah check-in/check-out pada sesi ini" }, "422": { "description": "Di luar radius / GPS tidak ada / di luar jam sesi / check-out tanpa check-in" } }
+        "responses": { "200": { "description": "Tercatat; respons absensi memuat `kanal` klien (web/android/personel_web/ios) dan metadata `liveness_passed`/`liveness_challenge`/`liveness_skor`" }, "403": { "description": "Bukan peserta jadwal" }, "409": { "description": "Sudah check-in/check-out pada sesi ini" }, "422": { "description": "Di luar radius / GPS tidak ada / di luar jam sesi / check-out tanpa check-in / skor liveness di luar 0..1 / selfie atau liveness wajib belum lulus" } }
       }
     },
     "/ph/absensi/saya": {
@@ -1476,12 +1481,12 @@
       "post": {
         "tags": ["absensi"],
         "summary": "Catat absensi check-in/check-out",
-          "description": "Idempoten terhadap client_uuid. Server menentukan check-in atau check-out: bila ada catatan terbuka yang masih dalam batas, permintaan menjadi check-out tanpa perlu status baru. Bila catatan terbuka adalah Dinas Kantor dan klien mengirim `status_kehadiran=dinas_luar` atau `checkout_luar=true`, server mencatat satu check-out Dinas Kantor di luar kantor (tugas luar, boleh di luar radius tanpa QR; status tetap `dinas_kantor`, `tugas_luar=true`, jam pulang terisi) tanpa membuat sesi Dinas Luar baru; data lama dua siklus tetap ditandai `alih_dari=dinas_kantor` (DK → DL). Check-out Dinas Luar boleh di luar jam kerja dan tanpa radius, tetapi tetap harus pada hari yang sama (sebelum tengah malam). Klien baru mengirim metadata active liveness (`liveness_passed`, `liveness_challenge`, `liveness_skor`); nilai `liveness_passed=false` (gagal/fallback unggah foto) membuat absensi ditandai `perlu_verifikasi`, sedangkan `null`/tidak ada untuk kompatibilitas klien lama. Piket 8/12/24 jam dibuka check-out maksimal durasi + 1 jam (9/13/25 jam); lewat batas itu permintaan berikutnya menjadi check-in baru. Piket Bebas, Pendidikan, dan Lepas Dinas cukup check-in tanpa check-out; Piket Bebas tanpa kewajiban radius, Pendidikan hanya untuk personel yang ditandai admin (sedang_pendidikan). Dinas Kantor memakai jendela jam masuk − menit_buka_absensi (pengaturan superuser) s.d. jam pulang, strong point memakai jadwalnya, dan Dinas Kantor ditolak bila hari itu ada jadwal strong point pagi (PH sore tetap memperbolehkan Dinas Kantor/Apel pada pagi hari). `kode_apel` menandai check-in via titik apel global (radius titik apel); check-out wajib di titik dinas dan QR apel ditolak. Absensi via apel tetap berstatus `dinas_kantor` dengan `via_apel=true`. Menolak (422) bila di luar radius titik dinas untuk status yang membutuhkan radius. Check-out piket lebih awal dari durasi diterima dan dicatat sebagai menit pulang cepat. Bila server memakai `APP__MOCK_LOCATION_POLICY=reject`, permintaan dengan `is_mock_suspect=true` ditolak 422; policy `flag` menyimpan data dengan `perlu_verifikasi=true`.",
+          "description": "Idempoten terhadap client_uuid. Server menentukan check-in atau check-out: bila ada catatan terbuka yang masih dalam batas, permintaan menjadi check-out tanpa perlu status baru. Bila catatan terbuka adalah Dinas Kantor dan klien mengirim `status_kehadiran=dinas_luar` atau `checkout_luar=true`, server mencatat satu check-out Dinas Kantor di luar kantor (tugas luar, boleh di luar radius tanpa QR; status tetap `dinas_kantor`, `tugas_luar=true`, jam pulang terisi) tanpa membuat sesi Dinas Luar baru; data lama dua siklus tetap ditandai `alih_dari=dinas_kantor` (DK → DL). Check-out Dinas Luar boleh di luar jam kerja dan tanpa radius, tetapi tetap harus pada hari yang sama (sebelum tengah malam). Klien baru mengirim metadata active liveness (`liveness_passed`, `liveness_challenge`, `liveness_skor`); nilai `liveness_passed=false` (gagal/fallback unggah foto) membuat absensi ditandai `perlu_verifikasi`, sedangkan `null`/tidak ada untuk kompatibilitas klien lama. Dengan `APP__ABSENSI_REQUIRE_LIVENESS=true`, status yang wajib selfie juga wajib metadata liveness lulus (`liveness_passed=true` dan `liveness_challenge` tidak kosong), menolak 422 bila tidak ada. Piket 8/12/24 jam dibuka check-out maksimal durasi + 1 jam (9/13/25 jam); lewat batas itu permintaan berikutnya menjadi check-in baru. Piket Bebas, Pendidikan, dan Lepas Dinas cukup check-in tanpa check-out; Piket Bebas tanpa kewajiban radius, Pendidikan hanya untuk personel yang ditandai admin (sedang_pendidikan). Dinas Kantor memakai jendela jam masuk − menit_buka_absensi (pengaturan superuser) s.d. jam pulang, strong point memakai jadwalnya, dan Dinas Kantor ditolak bila hari itu ada jadwal strong point pagi (PH sore tetap memperbolehkan Dinas Kantor/Apel pada pagi hari). `kode_apel` menandai check-in via titik apel global (radius titik apel); check-out wajib di titik dinas dan QR apel ditolak. Absensi via apel tetap berstatus `dinas_kantor` dengan `via_apel=true`. Menolak (422) bila di luar radius titik dinas untuk status yang membutuhkan radius. Check-out piket lebih awal dari durasi diterima dan dicatat sebagai menit pulang cepat. Bila server memakai `APP__MOCK_LOCATION_POLICY=reject`, permintaan dengan `is_mock_suspect=true` ditolak 422; policy `flag` menyimpan data dengan `perlu_verifikasi=true`.",
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AbsensiRequest" } } } },
         "responses": {
           "200": { "description": "Tercatat; field `aksi` bernilai `checkin`, `checkout`, atau `ulang`" },
           "409": { "description": "Absensi hari ini sudah lengkap / status sekali sehari sudah tercatat" },
-          "422": { "description": "Di luar radius, GPS tidak ada, di luar jendela waktu, atau hari ini wajib strong point" }
+          "422": { "description": "Di luar radius, GPS tidak ada, di luar jendela waktu, hari ini wajib strong point, atau selfie/liveness wajib belum lulus" }
         }
       },
       "get": {

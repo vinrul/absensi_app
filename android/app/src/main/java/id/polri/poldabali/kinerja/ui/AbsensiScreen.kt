@@ -6,6 +6,7 @@ import android.location.Location
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -53,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -1308,6 +1310,19 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
                         }
                     )
                     Spacer(Modifier.height(8.dp))
+                    val pratinjauSelfie = remember(fotoBase64) { bitmapDariBase64(fotoBase64) }
+                    if (pratinjauSelfie != null) {
+                        Image(
+                            bitmap = pratinjauSelfie,
+                            contentDescription = "Pratinjau selfie",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(220.dp)
+                                .background(Warna.NavySoft, RoundedCornerShape(12.dp)),
+                            contentScale = ContentScale.Crop
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    }
                     Text(
                         when {
                             memprosesFoto -> "Memeriksa wajah…"
@@ -1407,7 +1422,8 @@ fun AbsensiScreen(vm: KinerjaViewModel) {
                                     lanjutStatus.takeIf { it != "selesai" }
                                 } else {
                                     null
-                                }
+                                },
+                                liveness = liveness
                             ) { sukses, info ->
                                 if (sukses) {
                                     vm.pesanSukses(info)

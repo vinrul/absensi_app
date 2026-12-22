@@ -89,22 +89,6 @@ fun ProfilScreen(
         vm.muatFotoWajah()
     }
 
-    val pilihFoto = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent()
-    ) { uri ->
-        if (uri != null) {
-            runCatching {
-                val nama = namaBerkas(konteks, uri)
-                val mime = konteks.contentResolver.getType(uri) ?: "image/jpeg"
-                val isi = konteks.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                if (isi == null || isi.isEmpty()) {
-                    vm.pesanGalat("Berkas foto kosong")
-                } else {
-                    vm.unggahFotoProfil(nama, mime, isi)
-                }
-            }.onFailure { vm.pesanGalat("Gagal membaca foto: ${it.message}") }
-        }
-    }
 
     	val pilihFotoWajah = rememberLauncherForActivityResult(
     		ActivityResultContracts.GetMultipleContents()
@@ -200,12 +184,6 @@ fun ProfilScreen(
             }
 
             Spacer(Modifier.height(12.dp))
-            TombolKedua(
-                teks = "Ganti Foto Profil",
-                aktif = !vm.sedangMemproses,
-                onClick = { pilihFoto.launch("image/*") }
-            )
-            Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TombolKedua(
                     teks = "Edit Profil",
@@ -228,7 +206,7 @@ fun ProfilScreen(
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                "Foto JPG/PNG maksimal 5 MB. Satker, NRP, dan peran hanya dapat diubah admin.",
+                "Foto profil mengikuti foto wajah pertama yang diunggah. Satker, NRP, dan peran hanya dapat diubah admin.",
                 style = MaterialTheme.typography.bodySmall,
                 color = Warna.TeksLembut
             )
@@ -238,7 +216,7 @@ fun ProfilScreen(
             JudulBagian("Foto Wajah", "Referensi face match")
             Spacer(Modifier.height(8.dp))
             Text(
-                "Ambil foto langsung dari kamera atau pilih dari galeri. Wajah dideteksi dan foto dipotong otomatis ke area wajah. Maks. 10 per unggahan dan total 20 foto.",
+                "Ambil foto langsung dari kamera atau pilih dari galeri. Wajah dideteksi dan foto dipotong otomatis ke area wajah. Maks. 10 per unggahan dan total 20 foto. Foto pertama yang diunggah dipakai sebagai foto profil/avatar.",
                 style = MaterialTheme.typography.bodySmall,
                 color = Warna.TeksLembut
             )

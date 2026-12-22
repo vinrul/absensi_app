@@ -28,6 +28,13 @@ export const session = $state<{ user: Pengguna | null; siap: boolean }>({
 	siap: false
 });
 
+/** Versi avatar global; dinaikkan agar semua komponen Avatar memuat ulang foto. */
+export const avatarVersi = $state({ nilai: 0 });
+
+export function segarkanAvatar() {
+	avatarVersi.nilai += 1;
+}
+
 export async function login(identitas: string, password: string): Promise<Pengguna> {
 	const data = await api<{ access_token: string; user: Pengguna }>('/auth/login', {
 		method: 'POST',

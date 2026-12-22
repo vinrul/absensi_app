@@ -89,6 +89,11 @@ Deteksi lokasi tiruan diatur server: `APP__MOCK_LOCATION_POLICY=flag` untuk deve
 (simpan + `perlu_verifikasi`) dan `reject` untuk produksi (HTTP 422). Panduan lengkap:
 [`docs/fake-gps.md`](docs/fake-gps.md).
 
+Liveness Strong Point/absensi bersifat opsional di server pada default
+(`APP__ABSENSI_REQUIRE_LIVENESS=false`, `APP__STRONG_POINT_REQUIRE_LIVENESS=false`) agar
+kompatibel dengan aplikasi lama. Set keduanya ke `true` setelah aplikasi Android/iOS baru
+tersebar untuk mewajibkan selfie + metadata liveness lulus (HTTP 422 bila tidak ada).
+
 Data demo ada di database `kinerja_db`. Untuk uji otomatis gunakan database terpisah
 `kinerja_test` (lihat `tools/uji/api-smoke.js`).
 
@@ -422,28 +427,30 @@ Catatan penting:
   terpisah (mis. **DK TC**); sesi strong point pagi/sore ditampilkan beserta realisasinya, dan
   jadwal PH tanpa absensi tampil **PH + TA**. Absen masuk/pulang pada tanggal yang sama digabung
   satu baris.
-- **Profil & pengaturan Android**: foto profil (JPG/PNG), edit nama/pangkat (combobox 22 tingkat
+- **Profil & pengaturan Android**: avatar/foto profil mengikuti foto wajah pertama yang diunggah
+  (tidak ada unggah foto profil terpisah), edit nama/pangkat (combobox 22 tingkat
   Polri termasuk Brigpol + 17 pangkat ASN/PNS + 4 golongan PPPK: III, V, VII, IX)/jabatan/telepon/email,
   ganti password, dan antrean offline. Alamat server ditentukan otomatis dari flavor/tipe build (produksi:
   debug `10.0.2.2`, release `absensi.jagradewata.id`; staging: `absensi-staging.vinrul.my.id`); input
   alamat server di layar login sudah dihapus. Form personel
   dashboard memakai **Combobox ber-pencarian** untuk pangkat, satker, dan atasan langsung;
   filter satker/personel pada Rekap Absensi dan Strong Point juga memakai combobox ber-pencarian.
-- **Profil Saya di dashboard**: halaman `/profil` untuk admin & pimpinan dengan unggah foto profil
-  (JPG/PNG maks. 5 MB) dan ganti password; setiap kolom password punya ikon mata
-  tampil/sembunyikan. Avatar tampil di sidebar dan header, dan ganti password mencabut seluruh
-  sesi sehingga pengguna kembali ke halaman login.
+- **Profil Saya di dashboard**: halaman `/profil` untuk admin & pimpinan dengan ganti password;
+  setiap kolom password punya ikon mata tampil/sembunyikan. Avatar tampil di sidebar dan header
+  mengikuti foto wajah pertama yang diunggah, dan ganti password mencabut seluruh sesi sehingga
+  pengguna kembali ke halaman login. Unggah foto profil manual sudah dihapus dari semua platform.
 - **Foto wajah personel (multi-upload)**: Data Personel → tombol **Foto** untuk mengunggah
   banyak foto wajah JPG/PNG (maks. 5 MB/foto, 10/unggahan, total 20/personel), melihat
-  thumbnail, dan menghapus per foto. Tabel personel menampilkan satu foto perwakilan atau label
-  **Belum** pada kolom **Foto Wajah**. Disimpan di `personel_foto_wajah` dan disiapkan untuk
+  thumbnail, dan menghapus per foto. Foto pertama yang diunggah dipakai sebagai foto
+  profil/avatar; tabel personel menampilkan foto pertama tersebut atau label **Belum** pada
+  kolom **Foto Wajah**. Disimpan di `personel_foto_wajah` dan disiapkan untuk
   pencocokan wajah (face classification) tahap berikutnya.
 - **Aplikasi web personel & atasan** (`personel/`): SPA mobile-first dengan bottom navigation
   **Beranda, Absensi, Strong**. Mencakup absensi dengan alur **status → scan QR titik
   dinas/apel → lokasi GPS → selfie → kirim** (kamera belakang, fallback jsQR, input kode
   manual) + peta OSM, antrean offline di browser, daftar sesi strong point hari ini + wizard
-  (marker hijau, koordinat, akurasi, reverse-geocode), serta profil (foto, edit, ganti password
-  dengan tombol mata). Halaman kinerja lama tidak dijangkau navigasi.
+  (marker hijau, koordinat, akurasi, reverse-geocode), serta profil (foto wajah dengan avatar
+  dari foto pertama, edit, ganti password dengan tombol mata). Halaman kinerja lama tidak dijangkau navigasi.
 - **Dashboard baru**: filter tanggal + satker, kartu total/hadir/belum absen/telat/sesi strong
   point/cuti-izin-sakit, tabel strong point dan absensi hari itu. Sidebar: Dashboard, Master Data,
   Absensi, Strong Point (Jadwal/Rekap/Penempatan/Titik), Akun Admin.

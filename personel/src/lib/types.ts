@@ -225,6 +225,9 @@ export interface AbsensiPh {
 	is_offline: boolean;
 	is_mock_suspect: boolean;
 	perlu_verifikasi: boolean;
+	liveness_passed?: boolean | null;
+	liveness_challenge?: string | null;
+	liveness_skor?: number | null;
 	verified_at: string | null;
 	catatan_verifikator: string | null;
 	menit_telat: number;
@@ -244,6 +247,9 @@ export interface AbsensiPhRequest {
 	is_offline: boolean;
 	foto_base64: string | null;
 	lanjut_status?: 'dinas_kantor' | 'dinas_luar' | null;
+	liveness_passed?: boolean | null;
+	liveness_challenge?: string | null;
+	liveness_skor?: number | null;
 }
 
 export interface AbsensiPhAntrean extends AbsensiPhRequest {

@@ -5,7 +5,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import JamServer from '#lib/components/JamServer.svelte';
-	import { hapusSesiLokal, pulihkanSesi, session } from '#lib/stores/session.svelte';
+	import { avatarVersi, hapusSesiLokal, pulihkanSesi, session } from '#lib/stores/session.svelte';
 
 	let { children } = $props();
 
@@ -47,7 +47,7 @@
 		{
 			judul: 'Kamera',
 			deskripsi:
-				'Kamera dipakai untuk mengambil selfie absensi dengan verifikasi liveness (kedip dan tengok) di perangkat serta dokumentasi strong point. Selfie wajib untuk status presensi.',
+				'Kamera dipakai untuk mengambil selfie absensi dan selfie strong point dengan verifikasi liveness (kedip dan tengok) di perangkat. Selfie wajib untuk status presensi dan strong point.',
 			alasan:
 				'Aplikasi hanya membuka kamera ketika Anda menekan tombol Ambil Selfie. Tidak ada pengambilan foto diam-diam.',
 			ikon: 'camera',
@@ -280,7 +280,7 @@
 			<div class="flex shrink-0 items-center gap-2">
 				<JamServer />
 				<a href="/profil" aria-label="Profil" class="rounded-full ring-2 ring-white shadow-sm">
-					<Avatar pengguna={session.user} size={34} />
+					<Avatar pengguna={session.user} size={34} versi={avatarVersi.nilai} />
 				</a>
 			</div>
 		</header>

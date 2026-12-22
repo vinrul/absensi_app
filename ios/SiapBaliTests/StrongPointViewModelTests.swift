@@ -167,7 +167,10 @@ final class StrongPointViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.halaman, .selfie)
         XCTAssertFalse(viewModel.bolehKirim)
 
-        viewModel.terimaSelfie(HasilSelfie(base64: "abc", ukuranKb: 1))
+        viewModel.terimaSelfie(
+            HasilSelfie(base64: "abc", ukuranKb: 1),
+            liveness: .lulusKedipTengok
+        )
         XCTAssertTrue(viewModel.bolehKirim)
     }
 
@@ -182,7 +185,10 @@ final class StrongPointViewModelTests: XCTestCase {
 
         viewModel.pilihSesi(jadwal, jenis: "masuk")
         viewModel.perbaruiLokasi(latitude: -8.65, longitude: 115.22, akurasi: 5)
-        viewModel.terimaSelfie(HasilSelfie(base64: "abc", ukuranKb: 1))
+        viewModel.terimaSelfie(
+            HasilSelfie(base64: "abc", ukuranKb: 1),
+            liveness: .lulusKedipTengok
+        )
         await viewModel.kirim()
 
         XCTAssertEqual(viewModel.halaman, .selesai)
@@ -194,6 +200,9 @@ final class StrongPointViewModelTests: XCTestCase {
         XCTAssertEqual(permintaan.first?.jenis, "masuk")
         XCTAssertEqual(permintaan.first?.isOffline, false)
         XCTAssertEqual(permintaan.first?.fotoBase64, "abc")
+        XCTAssertEqual(permintaan.first?.livenessPassed, true)
+        XCTAssertEqual(permintaan.first?.livenessChallenge, "kedip_tengok")
+        XCTAssertEqual(permintaan.first?.livenessSkor, 1.0)
     }
 
     func testGagalJaringanDisimpanKeAntrean() async {
@@ -212,7 +221,10 @@ final class StrongPointViewModelTests: XCTestCase {
 
         viewModel.pilihSesi(jadwal, jenis: "masuk")
         viewModel.perbaruiLokasi(latitude: -8.65, longitude: 115.22, akurasi: 5)
-        viewModel.terimaSelfie(HasilSelfie(base64: "abc", ukuranKb: 1))
+        viewModel.terimaSelfie(
+            HasilSelfie(base64: "abc", ukuranKb: 1),
+            liveness: .lulusKedipTengok
+        )
         await viewModel.kirim()
 
         XCTAssertEqual(viewModel.halaman, .selesai)
@@ -223,6 +235,9 @@ final class StrongPointViewModelTests: XCTestCase {
         XCTAssertEqual(item.first?.jenis, "masuk")
         XCTAssertEqual(item.first?.jadwalPhId, jadwal.id)
         XCTAssertEqual(item.first?.fotoBase64, "abc")
+        XCTAssertEqual(item.first?.livenessPassed, true)
+        XCTAssertEqual(item.first?.livenessChallenge, "kedip_tengok")
+        XCTAssertEqual(item.first?.livenessSkor, 1.0)
     }
 
     // MARK: - Helper

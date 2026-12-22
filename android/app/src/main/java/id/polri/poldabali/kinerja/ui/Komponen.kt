@@ -1,6 +1,7 @@
 package id.polri.poldabali.kinerja.ui
 
 import android.graphics.BitmapFactory
+import android.util.Base64
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +40,15 @@ import id.polri.poldabali.kinerja.ui.theme.Warna
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+/** Decode selfie base64 menjadi bitmap Compose untuk pratinjau. */
+internal fun bitmapDariBase64(teks: String?) =
+    teks?.let {
+        runCatching {
+            val bytes = Base64.decode(it, Base64.DEFAULT)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+        }.getOrNull()
+    }
 
 /**
  * Avatar bulat dari byte foto profil.

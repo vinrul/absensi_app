@@ -179,6 +179,8 @@ APP__RUN_MIGRATIONS=true
 APP__COOKIE_SECURE=true
 APP__ALLOW_FAKE_TIME=false
 APP__MOCK_LOCATION_POLICY=reject
+APP__ABSENSI_REQUIRE_LIVENESS=false
+APP__STRONG_POINT_REQUIRE_LIVENESS=false
 APP__RATE_LIMIT_ENABLED=false
 APP__CORS_ORIGINS=https://absensi.jagradewata.id,https://personel.jagradewata.id
 APP__CHROME_PATH=/usr/bin/google-chrome
@@ -203,6 +205,13 @@ Catatan:
 - `APP__COOKIE_SECURE=true` wajib karena seluruh akses memakai HTTPS.
 - `APP__MOCK_LOCATION_POLICY=reject` menolak absensi/strong point yang terdeteksi memakai
   lokasi tiruan. Rincian: [`fake-gps.md`](fake-gps.md).
+- `APP__ABSENSI_REQUIRE_LIVENESS=false` dan `APP__STRONG_POINT_REQUIRE_LIVENESS=false` menjaga
+  kompatibilitas aplikasi lama yang belum mengirim metadata liveness. Set `true` (terpisah
+  untuk staging dan produksi) setelah aplikasi Android/iOS baru tersebar dan antrean offline
+  lama selesai: status absensi yang wajib selfie dan seluruh check-in/check-out Strong Point
+  akan menolak HTTP 422 bila selfie atau metadata liveness lulus (`liveness_passed=true` dan
+  `liveness_challenge` tidak kosong) tidak dikirim. Fallback unggah foto web personel juga
+  ditolak saat mode ketat aktif.
 - `APP__RATE_LIMIT_ENABLED=false` menonaktifkan pembatas laju per IP untuk sementara. Set
   `true` bila ingin mengaktifkan kembali (login 5/menit, umum 120/menit).
 - `APP__CORS_ORIGINS` tidak dipakai browser pada deployment ini karena SPA memanggil `/api`
@@ -537,6 +546,18 @@ sudo chown -R www-data:www-data /var/www/absensi /var/www/personel
 Migrasi baru dijalankan otomatis saat API start (`APP__RUN_MIGRATIONS=true`). Jangan jalankan
 seed `--reset` pada database produksi.
 
+Untuk mengaktifkan mode ketat liveness setelah pembaruan aplikasi mobile tersebar, ubah di
+`/etc/absensi/absensi.env` (staging maupun produksi sesuai kesiapan masing-masing):
+
+```bash
+APP__ABSENSI_REQUIRE_LIVENESS=true
+APP__STRONG_POINT_REQUIRE_LIVENESS=true
+```
+
+lalu restart `absensi-api`. Biarkan `false` selama masih ada personel yang memakai aplikasi
+lama atau masih memiliki antrean offline lama, karena permintaan tanpa metadata liveness akan
+ditolak 422.
+
 ---
 
 ## 12. Aplikasi Android
@@ -585,6 +606,6 @@ seed `--reset` pada database produksi.
 - [ ] Rekap absensi menampilkan data 1–19 (sesuai tanggal deploy)
 - [ ] Jadwal strong point menampilkan Regu 1 (1–15) dan Regu 2 (16–akhir bulan)
 - [ ] Export PDF rekap absensi, jadwal strong point, dan rekap strong point berhasil
-- [ ] Unggah foto profil dan foto absensi berhasil, tampil di galeri
+- [ ] Unggah foto wajah (avatar mengikuti foto pertama) dan foto absensi berhasil, tampil di galeri
 - [ ] Password demo sudah diganti; `JWT_SECRET` bukan contoh
 - [ ] Backup harian terjadwal dan diuji restore ke database lain
