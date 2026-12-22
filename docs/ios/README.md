@@ -54,7 +54,7 @@ Backend produksi: `https://absensi.jagradewata.id/api/v1/`.
 
 - **Android** sudah lengkap: login, wizard izin, beranda, absensi (status → scan QR →
   lokasi → selfie → kirim), strong point, riwayat, profil, antrean offline, deteksi
-  fake GPS, pengingat lokal. Versi Play Store 1.3.0.
+  fake GPS, pengingat lokal. AAB siap unggah 1.4.0 (versionCode 6).
 - **Web personel** sudah lengkap: alur yang sama (status → scan QR → GPS → selfie →
   kirim), strong point, antrean offline, branding SIAP Bali.
 - **Backend** sudah menyediakan seluruh endpoint yang dibutuhkan Android/web,
