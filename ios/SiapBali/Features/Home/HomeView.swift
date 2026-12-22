@@ -37,7 +37,21 @@ struct HomeView: View {
             }
         }
         .navigationTitle("Beranda")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .principal) {
+                HStack(spacing: 8) {
+                    Image("Logo")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 28, height: 32)
+                        .accessibilityHidden(true)
+
+                    Text("Beranda")
+                        .font(.system(size: 17, weight: .semibold))
+                }
+                .accessibilityElement(children: .combine)
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink {
                     ProfileView()
@@ -187,10 +201,7 @@ private struct HomeContent: View {
         Kartu {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .center, spacing: 12) {
-                    Image("Logo")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 52, height: 60)
+                    fotoProfil
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text("\(sapaan), \(nama)")
@@ -212,6 +223,29 @@ private struct HomeContent: View {
                         .font(Tipografi.kecil)
                 }
                 .foregroundStyle(Warna.brandTua)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var fotoProfil: some View {
+        if let pengguna, pengguna.fotoUrl != nil {
+            AuthenticatedImage(
+                personelId: pengguna.id,
+                versi: pengguna.fotoUrl ?? "",
+                ukuran: 56
+            )
+        } else {
+            ZStack {
+                Circle()
+                    .fill(Warna.brand.opacity(0.12))
+                Image(systemName: "person.fill")
+                    .font(.system(size: 22))
+                    .foregroundStyle(Warna.brand)
+            }
+            .frame(width: 56, height: 56)
+            .overlay {
+                Circle().stroke(Warna.garis, lineWidth: 1)
             }
         }
     }
