@@ -8,6 +8,7 @@ use uuid::Uuid;
 use crate::auth::extractor::AuthUser;
 use crate::error::{AppError, AppResult};
 use crate::repo::personel_foto::{self, FotoWajahRow};
+use crate::service::face;
 use crate::service::storage;
 use crate::state::AppState;
 
@@ -109,24 +110,42 @@ pub async fn simpan_unggahan(
         ));
     }
 
-    let mut tersimpan: Vec<String> = Vec::new();
-    for (ext, bytes) in &berkas {
-        let key = format!("foto-wajah/{personel_id}/{}.{ext}", Uuid::now_v7());
-        if let Err(err) = state.storage.save(&key, bytes).await {
-            for path in &tersimpan {
-                state.storage.remove(path).await.ok();
-            }
-            return Err(err);
+    // Saat face match aktif, validasi kualitas dan hitung embedding semua foto
+    // lebih dulu agar penolakan tidak meninggalkan berkas/baris setengah jadi.
+    let mut hasil_embed: Vec<Option<face::HasilEmbed>> = Vec::with_capacity(berkas.len());
+    if state.settings.face_match_policy.aktif() {
+        for (_ext, bytes) in &berkas {
+            hasil_embed.push(Some(face::embed_referensi(state, bytes).await?));
         }
-        if let Err(err) = personel_foto::create(&state.pool, personel_id, &key, pengunggah_id).await
-        {
-            state.storage.remove(&key).await.ok();
-            for path in &tersimpan {
-                state.storage.remove(path).await.ok();
+    }
+
+    let mut tersimpan: Vec<(Uuid, String)> = Vec::new();
+    let proses: AppResult<()> = async {
+        for (indeks, (ext, bytes)) in berkas.iter().enumerate() {
+            let key = format!("foto-wajah/{personel_id}/{}.{ext}", Uuid::now_v7());
+            state.storage.save(&key, bytes).await?;
+            let row =
+                match personel_foto::create(&state.pool, personel_id, &key, pengunggah_id).await {
+                    Ok(row) => row,
+                    Err(err) => {
+                        state.storage.remove(&key).await.ok();
+                        return Err(err);
+                    }
+                };
+            tersimpan.push((row.id, key));
+            if let Some(hasil) = hasil_embed.get(indeks).and_then(|item| item.as_ref()) {
+                face::simpan_referensi(&state.pool, personel_id, row.id, hasil).await?;
             }
-            return Err(err);
         }
-        tersimpan.push(key);
+        Ok(())
+    }
+    .await;
+    if let Err(err) = proses {
+        for (foto_id, key) in &tersimpan {
+            personel_foto::delete(&state.pool, *foto_id).await.ok();
+            state.storage.remove(key).await.ok();
+        }
+        return Err(err);
     }
 
     daftar(state, personel_id).await

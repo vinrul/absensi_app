@@ -12,6 +12,7 @@ pub mod lampiran;
 pub mod laporan;
 pub mod libur;
 pub mod lokasi;
+pub mod mutasi;
 pub mod notifikasi;
 pub mod openapi;
 pub mod operasi;

@@ -20,13 +20,16 @@
 	} from '#lib/types';
 	import Badge from '#lib/components/Badge.svelte';
 	import Combobox from '#lib/components/Combobox.svelte';
+	import FaceMatchBadge from '#lib/components/FaceMatchBadge.svelte';
 	import FilterWilayah from '#lib/components/FilterWilayah.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import KanalBadge from '#lib/components/KanalBadge.svelte';
 	import Modal from '#lib/components/Modal.svelte';
 	import Pagination from '#lib/components/Pagination.svelte';
+	import PetaLokasi from '#lib/components/PetaLokasi.svelte';
 	import PetaPicker from '#lib/components/PetaPicker.svelte';
 	import PetaRekapHarianPh from '#lib/components/PetaRekapHarianPh.svelte';
+	import { alamatDariKoordinat } from '#lib/geocode';
 	import { bandingPangkat, urutPangkat } from '#lib/peta';
 	import { labelSemuaSatker, opsiSatkerWilayah, satkerEfektif } from '#lib/satker';
 
@@ -198,6 +201,14 @@
 
 	let detail = $state<JadwalPh | null>(null);
 	let absensiDetail = $state<AbsensiPh[]>([]);
+	let pilihDetailPh = $state<{ row: RekapPhHarian; absensi: AbsensiPh[] } | null>(null);
+	let memuatDetailPh = $state(false);
+	let detailPhError = $state<string | null>(null);
+	let fotoMasukPh = $state<string | null>(null);
+	let fotoPulangPh = $state<string | null>(null);
+	let alamatDetailPh = $state<string | null>(null);
+	let memuatAlamatPh = $state(false);
+	let tokenDetailPh = 0;
 
 	let titikOwnerId = $state('');
 	let titikList = $state<StrongPoint[]>([]);
@@ -319,7 +330,8 @@
 				.length,
 			tidakSp: baris.filter((row) => row.masuk_jam === null).length,
 			telat: baris.reduce((jumlah, row) => jumlah + row.menit_telat, 0),
-			pulangCepat: baris.reduce((jumlah, row) => jumlah + row.menit_pulang_cepat, 0)
+			pulangCepat: baris.reduce((jumlah, row) => jumlah + row.menit_pulang_cepat, 0),
+			faceMatchGagal: baris.filter((row) => row.face_match_lulus === false).length
 		};
 	});
 	const kartuDetailPh = $derived([
@@ -358,6 +370,12 @@
 			nilai: formatMenit(ringkasanDetailPh.pulangCepat),
 			keterangan: 'Total pulang cepat',
 			warna: 'bg-rose-500'
+		},
+		{
+			label: 'Face Match Gagal',
+			nilai: ringkasanDetailPh.faceMatchGagal,
+			keterangan: 'Sesi wajah tidak cocok',
+			warna: 'bg-rose-500'
 		}
 	]);
 
@@ -371,7 +389,8 @@
 			belum: baris.filter((row) => row.masuk_jam === null).length,
 			tc: baris.filter((row) => row.masuk_jam !== null && row.pulang_jam === null).length,
 			telat: baris.reduce((jumlah, row) => jumlah + row.menit_telat, 0),
-			pulangCepat: baris.reduce((jumlah, row) => jumlah + row.menit_pulang_cepat, 0)
+			pulangCepat: baris.reduce((jumlah, row) => jumlah + row.menit_pulang_cepat, 0),
+			faceMatchGagal: baris.filter((row) => row.face_match_lulus === false).length
 		};
 	});
 	const personelHarianPh = $derived.by(() =>
@@ -446,6 +465,14 @@
 			warna: 'bg-rose-500',
 			nilai: formatMenit(ringkasanHarianPh.pulangCepat),
 			baris: harianPh.filter((row) => row.menit_pulang_cepat > 0)
+		},
+		{
+			id: 'face_match_gagal',
+			label: 'Face Match Gagal',
+			keterangan: 'Selfie tidak cocok dengan referensi',
+			warna: 'bg-rose-500',
+			nilai: ringkasanHarianPh.faceMatchGagal,
+			baris: harianPh.filter((row) => row.face_match_lulus === false)
 		}
 	]);
 	const dariAktif = $derived(
@@ -1366,6 +1393,122 @@
 		void goto('/ph?tab=rekap', { reset: false });
 	}
 
+	function titikPetaPh(
+		row: RekapPhHarian,
+		masuk: AbsensiPh | null,
+		pulang: AbsensiPh | null
+	) {
+		const hasil: {
+			latitude: number;
+			longitude: number;
+			label: string;
+			jenis: 'masuk' | 'pulang';
+		}[] = [];
+		const latMasuk = masuk?.latitude ?? row.masuk_latitude;
+		const lngMasuk = masuk?.longitude ?? row.masuk_longitude;
+		if (latMasuk !== null && latMasuk !== undefined && lngMasuk !== null && lngMasuk !== undefined) {
+			hasil.push({
+				latitude: latMasuk,
+				longitude: lngMasuk,
+				label: `Check-in ${row.masuk_jam ?? ''}`.trim(),
+				jenis: 'masuk'
+			});
+		}
+		if (
+			pulang?.latitude !== null &&
+			pulang?.latitude !== undefined &&
+			pulang?.longitude !== null &&
+			pulang?.longitude !== undefined
+		) {
+			hasil.push({
+				latitude: pulang.latitude,
+				longitude: pulang.longitude,
+				label: `Check-out ${row.pulang_jam ?? ''}`.trim(),
+				jenis: 'pulang'
+			});
+		}
+		return hasil;
+	}
+
+	function ringkasLokasiPh(a: AbsensiPh | null): string | null {
+		if (!a) return null;
+		const bagian: string[] = [];
+		if (a.jarak_m !== null) bagian.push(`Jarak ${Math.round(a.jarak_m)} m`);
+		if (a.akurasi_m !== null) bagian.push(`Akurasi ${Math.round(a.akurasi_m)} m`);
+		return bagian.length > 0 ? bagian.join(' · ') : null;
+	}
+
+	function tutupDetailPhSesi() {
+		tokenDetailPh += 1;
+		if (fotoMasukPh) URL.revokeObjectURL(fotoMasukPh);
+		if (fotoPulangPh) URL.revokeObjectURL(fotoPulangPh);
+		fotoMasukPh = null;
+		fotoPulangPh = null;
+		pilihDetailPh = null;
+		memuatDetailPh = false;
+		detailPhError = null;
+		alamatDetailPh = null;
+		memuatAlamatPh = false;
+	}
+
+	function bukaDetailPhSesi(row: RekapPhHarian) {
+		tutupKategoriHarianPh();
+		tutupDetailPhSesi();
+		const token = ++tokenDetailPh;
+		pilihDetailPh = { row, absensi: [] };
+		memuatDetailPh = true;
+		detailPhError = null;
+		void (async () => {
+			try {
+				const data = await api<AbsensiPh[]>(`/ph/absensi/jadwal/${row.jadwal_ph_id}`);
+				if (token !== tokenDetailPh) return;
+				const milik = data.filter((a) => a.personel_id === row.personel_id);
+				pilihDetailPh = { row, absensi: milik };
+				const masuk = milik.find((a) => a.jenis === 'masuk');
+				const pulang = milik.find((a) => a.jenis === 'pulang');
+				const latAlamat = masuk?.latitude ?? row.masuk_latitude ?? pulang?.latitude ?? null;
+				const lngAlamat =
+					masuk?.longitude ?? row.masuk_longitude ?? pulang?.longitude ?? null;
+				if (latAlamat !== null && lngAlamat !== null) {
+					alamatDetailPh = null;
+					memuatAlamatPh = true;
+					void alamatDariKoordinat(latAlamat, lngAlamat).then((hasil) => {
+						if (token === tokenDetailPh) {
+							alamatDetailPh = hasil;
+							memuatAlamatPh = false;
+						}
+					});
+				}
+				if (masuk?.foto_url) {
+					try {
+						const url = await apiBlobUrl(masuk.foto_url);
+						if (token === tokenDetailPh) fotoMasukPh = url;
+						else URL.revokeObjectURL(url);
+					} catch {
+						// abaikan foto yang gagal dimuat
+					}
+				}
+				if (pulang?.foto_url) {
+					try {
+						const url = await apiBlobUrl(pulang.foto_url);
+						if (token === tokenDetailPh) fotoPulangPh = url;
+						else URL.revokeObjectURL(url);
+					} catch {
+						// abaikan foto yang gagal dimuat
+					}
+				}
+			} catch (err) {
+				if (token !== tokenDetailPh) return;
+				detailPhError =
+					err instanceof ApiError
+						? err.message
+						: 'Gagal memuat detail absensi strong point';
+			} finally {
+				if (token === tokenDetailPh) memuatDetailPh = false;
+			}
+		})();
+	}
+
 	function bukaKategoriHarianPh(kategori: KategoriHarianPh) {
 		kategoriHarianPhAktif = kategori;
 	}
@@ -2061,7 +2204,9 @@
 										<th class="th text-center">Check-out</th>
 										<th class="th text-center">Telat</th>
 										<th class="th text-center">P. Cepat</th>
+										<th class="th">Face match</th>
 										<th class="th text-center">Status</th>
+										<th class="th text-center">Aksi</th>
 									</tr>
 								</thead>
 								<tbody class="divide-y divide-slate-100">
@@ -2127,6 +2272,9 @@
 													? formatMenit(row.menit_pulang_cepat)
 													: '-'}
 											</td>
+											<td class="td">
+												<FaceMatchBadge skor={row.face_match_skor} lulus={row.face_match_lulus} />
+											</td>
 											<td class="td text-center">
 												{#if !row.masuk_jam}
 													<Badge tone="red">TA</Badge>
@@ -2136,6 +2284,15 @@
 													<Badge tone="green">Lengkap</Badge>
 												{/if}
 											</td>
+											<td class="td text-center">
+												<button
+													type="button"
+													class="btn btn-ghost border border-slate-300 px-2 py-1 text-xs"
+													onclick={() => bukaDetailPhSesi(row)}
+												>
+													Detail
+												</button>
+											</td>
 										</tr>
 									{/each}
 								</tbody>
@@ -2144,7 +2301,7 @@
 					{/if}
 				</div>
 			{:else}
-				<PetaRekapHarianPh data={harianPh} satker={satkerList} />
+				<PetaRekapHarianPh data={harianPh} satker={satkerList} ondetail={(row) => bukaDetailPhSesi(row)} />
 			{/if}
 		</div>
 	{:else if tab === 'rekap'}
@@ -2206,7 +2363,7 @@
 					{/if}
 				</div>
 
-				<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+				<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-7">
 					{#each kartuDetailPh as kartu (kartu.label)}
 						<div class="card flex flex-col items-start gap-1 p-4">
 							<span class="h-1 w-10 rounded-full {kartu.warna}"></span>
@@ -2235,7 +2392,9 @@
 									<th class="th text-center">Check-out</th>
 									<th class="th text-center">Telat</th>
 									<th class="th text-center">Pulang Cepat</th>
+									<th class="th">Face match</th>
 									<th class="th text-center">Status</th>
+									<th class="th text-center">Aksi</th>
 								</tr>
 							</thead>
 							<tbody class="divide-y divide-slate-100">
@@ -2272,6 +2431,9 @@
 												</div>
 											{/if}
 										</td>
+										<td class="td">
+											<FaceMatchBadge skor={row.face_match_skor} lulus={row.face_match_lulus} />
+										</td>
 										<td
 											class="td text-center {row.menit_telat > 0
 												? 'font-semibold text-amber-700'
@@ -2300,10 +2462,19 @@
 												</p>
 											{/if}
 										</td>
+										<td class="td text-center">
+											<button
+												type="button"
+												class="btn btn-ghost border border-slate-300 px-2 py-1 text-xs"
+												onclick={() => bukaDetailPhSesi(row)}
+											>
+												Detail
+											</button>
+										</td>
 									</tr>
 								{:else}
 									<tr>
-										<td class="td text-center text-slate-500" colspan="8">
+										<td class="td text-center text-slate-500" colspan="10">
 											{memuatDetail
 												? 'Memuat detail…'
 												: 'Tidak ada jadwal strong point untuk personel ini pada rentang filter.'}
@@ -2368,6 +2539,7 @@
 							<th class="th text-center">Telat</th>
 							<th class="th text-center">Pulang Cepat</th>
 							<th class="th text-center">Menunggu</th>
+							<th class="th text-center">Face match</th>
 							<th class="th no-print">Dokumentasi</th>
 						</tr>
 					</thead>
@@ -2431,6 +2603,15 @@
 										<span class="text-slate-300">-</span>
 									{/if}
 								</td>
+								<td class="td text-center">
+									{#if row.face_match_gagal > 0}
+										<Badge tone="red">{row.face_match_gagal} gagal</Badge>
+									{:else if row.face_match_cocok > 0}
+										<Badge tone="green">{row.face_match_cocok} cocok</Badge>
+									{:else}
+										<span class="text-slate-300">-</span>
+									{/if}
+								</td>
 								<td class="td no-print">
 									<button
 										class="btn btn-ghost border border-slate-300 px-2 py-1 text-xs"
@@ -2442,7 +2623,7 @@
 							</tr>
 						{:else}
 							<tr>
-								<td class="td text-center text-slate-500" colspan="9">
+								<td class="td text-center text-slate-500" colspan="10">
 									{memuat ? 'Memuat…' : 'Belum ada data rekap pada rentang ini.'}
 								</td>
 							</tr>
@@ -2467,7 +2648,8 @@
 					<span><b class="text-amber-700">TC</b> tanpa check-out</span>
 					<span><b class="text-amber-700">T</b> telat</span>
 					<span><b class="text-rose-700">PC</b> pulang cepat</span>
-					<span class="text-slate-400">Hanya personel dengan jadwal pada rentang filter · klik nama untuk detail</span>
+					<span><b class="text-emerald-700">FM</b> face match</span>
+					<span class="text-slate-400">Hanya personel dengan jadwal pada rentang filter · klik nama untuk rekap personel · klik sesi untuk detail absensi</span>
 				</div>
 				<div class="max-h-[72vh] overflow-auto">
 					<table class="min-w-full border-collapse text-xs">
@@ -2538,8 +2720,13 @@
 											{#if jadwalHari.length > 0}
 												<div class="space-y-1">
 													{#each jadwalHari as jadwal (jadwal.jadwal_ph_id)}
-														<div class="text-[9px] leading-tight">
-															<p class="font-semibold text-slate-700">
+														<button
+															type="button"
+															class="block w-full rounded px-0.5 text-left text-[9px] leading-tight transition hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-navy-400"
+															title="Klik untuk detail absensi strong point"
+															onclick={() => bukaDetailPhSesi(jadwal)}
+														>
+															<span class="block font-semibold text-slate-700">
 																{jadwal.sesi === 'pagi'
 																	? 'Pagi'
 																	: jadwal.sesi === 'sore'
@@ -2548,8 +2735,8 @@
 																<span class="ml-1 font-mono font-normal text-slate-500">
 																	{jadwal.jam_mulai}–{jadwal.jam_selesai}
 																</span>
-															</p>
-															<div class="mt-0.5 flex flex-wrap gap-0.5">
+															</span>
+															<span class="mt-0.5 flex flex-wrap gap-0.5">
 																{#if jadwal.masuk_jam}
 																	<span
 																		class="inline-flex rounded-full bg-emerald-50 px-1 py-0.5 font-semibold text-emerald-700 ring-1 ring-emerald-200 ring-inset"
@@ -2589,14 +2776,26 @@
 																		PC {formatMenitRingkas(jadwal.menit_pulang_cepat)}
 																	</span>
 																{/if}
-															</div>
-															<p
-																class="mt-0.5 truncate text-slate-400"
+																{#if typeof jadwal.face_match_lulus === 'boolean'}
+																	<span
+																		class="inline-flex rounded-full px-1 py-0.5 font-semibold ring-1 ring-inset {jadwal.face_match_lulus
+																			? 'bg-emerald-50 text-emerald-700 ring-emerald-200'
+																			: 'bg-rose-50 text-rose-700 ring-rose-200'}"
+																		title={jadwal.face_match_lulus
+																			? `Face match lulus${jadwal.face_match_skor != null ? ` · skor ${jadwal.face_match_skor.toFixed(2)}` : ''}`
+																			: `Face match gagal${jadwal.face_match_skor != null ? ` · skor ${jadwal.face_match_skor.toFixed(2)}` : ''}`}
+																	>
+																		FM {jadwal.face_match_skor != null ? jadwal.face_match_skor.toFixed(2) : jadwal.face_match_lulus ? 'OK' : 'gagal'}
+																	</span>
+																{/if}
+															</span>
+															<span
+																class="mt-0.5 block truncate text-slate-400"
 																title={jadwal.strong_point_nama}
 															>
 																{jadwal.strong_point_nama}
-															</p>
-														</div>
+															</span>
+														</button>
 													{/each}
 												</div>
 											{:else}
@@ -3443,6 +3642,14 @@
 										Lanjut {row.lanjut_status === 'dinas_kantor' ? 'Dinas Kantor' : 'Dinas Luar'}
 									</p>
 								{/if}
+								<div class="mt-1 flex flex-wrap justify-end gap-1">
+									<FaceMatchBadge
+										skor={row.face_match_skor}
+										lulus={row.face_match_lulus}
+										ringkas
+										tampilKosong
+									/>
+								</div>
 								<div class="mt-1 flex justify-end">
 									{#if !row.masuk_jam}
 										<Badge tone="red">TA</Badge>
@@ -3452,9 +3659,221 @@
 										<Badge tone="green">Lengkap</Badge>
 									{/if}
 								</div>
+								<button
+									type="button"
+									class="mt-2 text-[11px] font-medium text-navy-700 hover:underline"
+									onclick={() => bukaDetailPhSesi(row)}
+								>
+									Lihat detail absensi
+								</button>
 							</div>
 						</div>
 					{/each}
+				</div>
+			{/if}
+		</div>
+	{/if}
+</Modal>
+
+<Modal
+	open={!!pilihDetailPh}
+	title="Detail Absensi Strong Point"
+	lebar="max-w-4xl"
+	onclose={tutupDetailPhSesi}
+>
+	{#if pilihDetailPh}
+		{@const row = pilihDetailPh.row}
+		{@const masuk = pilihDetailPh.absensi.find((a) => a.jenis === 'masuk') ?? null}
+		{@const pulang = pilihDetailPh.absensi.find((a) => a.jenis === 'pulang') ?? null}
+		{@const titik = titikPetaPh(row, masuk, pulang)}
+		{@const livenessGagal =
+			masuk?.liveness_passed === false || pulang?.liveness_passed === false}
+		{@const livenessLulus =
+			!livenessGagal && (masuk?.liveness_passed === true || pulang?.liveness_passed === true)}
+		{@const livenessSkor = masuk?.liveness_skor ?? pulang?.liveness_skor ?? null}
+		{@const luarRadius =
+			(masuk !== null && !masuk.dalam_radius) || (pulang !== null && !pulang.dalam_radius)}
+		{@const isMock = masuk?.is_mock_suspect === true || pulang?.is_mock_suspect === true}
+		{@const isOffline = masuk?.is_offline === true || pulang?.is_offline === true}
+		{@const perluVerifikasi =
+			masuk?.perlu_verifikasi === true || pulang?.perlu_verifikasi === true}
+		{@const kanalMasuk = masuk?.kanal ?? row.masuk_kanal ?? null}
+		{@const kanalPulang = pulang?.kanal ?? row.pulang_kanal ?? null}
+		{@const lokasiMasuk = ringkasLokasiPh(masuk)}
+		{@const lokasiPulang = ringkasLokasiPh(pulang)}
+		<div class="space-y-4 text-sm">
+			<div class="rounded-lg bg-slate-50 p-3">
+				<div class="flex flex-wrap items-start justify-between gap-2">
+					<div>
+						<p class="font-semibold text-slate-800">{row.nama}</p>
+						<p class="text-xs text-slate-500">{row.pangkat} · {row.nrp}</p>
+						<p class="text-xs text-slate-500">
+							{row.unit ?? satkerMap.get(row.satker_id) ?? '-'}
+						</p>
+					</div>
+					<p class="text-xs font-medium text-slate-600">
+						{tanggalPanjang(row.tanggal)}
+					</p>
+				</div>
+				<p class="mt-2 text-xs text-slate-600">
+					{labelSesiPh(row.sesi)} · {row.jam_mulai}–{row.jam_selesai} ·
+					{row.strong_point_nama}
+					{#if row.regu}
+						· Regu {row.regu}
+					{/if}
+				</p>
+				<div class="mt-2 flex flex-wrap gap-1">
+					{#if !row.masuk_jam}
+						<Badge tone="red">TA · tidak melakukan strong point</Badge>
+					{:else if !row.pulang_jam}
+						<Badge tone="amber">TC · tanpa check-out</Badge>
+					{:else}
+						<Badge tone="green">Lengkap</Badge>
+					{/if}
+					{#if row.lanjut_status}
+						<Badge tone="amber">
+							Lanjut {row.lanjut_status === 'dinas_kantor'
+								? 'Dinas Kantor'
+								: 'Dinas Luar'}
+						</Badge>
+					{/if}
+					{#if livenessLulus}
+						<Badge tone="green">
+							Liveness lulus{livenessSkor !== null
+								? ` · ${livenessSkor.toFixed(2)}`
+								: ''}
+						</Badge>
+					{:else if livenessGagal}
+						<Badge tone="red">
+							Liveness gagal{livenessSkor !== null
+								? ` · ${livenessSkor.toFixed(2)}`
+								: ''}
+						</Badge>
+					{/if}
+					<FaceMatchBadge
+						skor={row.face_match_skor}
+						lulus={row.face_match_lulus}
+						tampilKosong
+					/>
+					{#if luarRadius}<Badge tone="red">Di luar radius</Badge>{/if}
+					{#if isMock}<Badge tone="red">Mock GPS</Badge>{/if}
+					{#if isOffline}<Badge tone="amber">Offline</Badge>{/if}
+					{#if perluVerifikasi}<Badge tone="amber">Perlu verifikasi</Badge>{/if}
+				</div>
+			</div>
+
+			{#if detailPhError}
+				<p class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+					{detailPhError}
+				</p>
+			{:else if memuatDetailPh}
+				<p
+					class="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-500"
+				>
+					Memuat detail…
+				</p>
+			{/if}
+
+			<div class="grid gap-3 sm:grid-cols-2">
+				<div class="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3">
+					<p class="text-[11px] font-semibold uppercase tracking-wide text-emerald-700">
+						Check-in
+					</p>
+					<p class="mt-1 font-mono text-xl font-semibold text-slate-800">
+						{row.masuk_jam ?? '-'}
+					</p>
+					{#if kanalMasuk}
+						<div class="mt-1">
+							<KanalBadge kanal={kanalMasuk} />
+						</div>
+					{/if}
+					{#if row.menit_telat > 0}
+						<p class="text-xs font-medium text-amber-700">
+							Telat {formatMenit(row.menit_telat)}
+						</p>
+					{:else}
+						<p class="text-xs text-slate-400">Tidak telat</p>
+					{/if}
+					{#if lokasiMasuk}
+						<p class="mt-1 text-[11px] text-slate-500">{lokasiMasuk}</p>
+					{/if}
+				</div>
+				<div class="rounded-lg border border-sky-200 bg-sky-50/50 p-3">
+					<p class="text-[11px] font-semibold uppercase tracking-wide text-sky-700">
+						Check-out
+					</p>
+					<p class="mt-1 font-mono text-xl font-semibold text-slate-800">
+						{row.pulang_jam ?? '-'}
+					</p>
+					{#if kanalPulang}
+						<div class="mt-1">
+							<KanalBadge kanal={kanalPulang} />
+						</div>
+					{/if}
+					{#if row.menit_pulang_cepat > 0}
+						<p class="text-xs font-medium text-amber-700">
+							Pulang cepat {formatMenit(row.menit_pulang_cepat)}
+						</p>
+					{:else}
+						<p class="text-xs text-slate-400">
+							{row.pulang_jam ? 'Tidak pulang cepat' : 'Belum check-out'}
+						</p>
+					{/if}
+					{#if lokasiPulang}
+						<p class="mt-1 text-[11px] text-slate-500">{lokasiPulang}</p>
+					{/if}
+				</div>
+			</div>
+
+			{#if titik.length > 0}
+				<div class="space-y-2">
+					<p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+						Lokasi absensi
+					</p>
+					<p class="text-xs text-slate-600">
+						{memuatAlamatPh
+							? 'Mencari alamat…'
+							: alamatDetailPh ?? 'Alamat tidak ditemukan.'}
+					</p>
+					{#if bolehPeta}
+						{#key titik.map((t) => `${t.latitude},${t.longitude},${t.jenis}`).join('|')}
+							<PetaLokasi
+								{titik}
+								label={`Lokasi ${row.nama} · ${row.strong_point_nama}`}
+							/>
+						{/key}
+					{/if}
+				</div>
+			{:else}
+				<div
+					class="rounded-lg border border-dashed border-slate-300 p-3 text-xs text-slate-500"
+				>
+					Lokasi tidak dicatat untuk sesi ini.
+				</div>
+			{/if}
+
+			{#if fotoMasukPh || fotoPulangPh}
+				<div class="grid gap-3 sm:grid-cols-2">
+					{#if fotoMasukPh}
+						<figure class="space-y-1">
+							<img
+								src={fotoMasukPh}
+								alt="Foto check-in {row.nama}"
+								class="max-h-56 w-full rounded-lg object-contain ring-1 ring-slate-200"
+							/>
+							<figcaption class="text-[11px] text-slate-500">Foto check-in</figcaption>
+						</figure>
+					{/if}
+					{#if fotoPulangPh}
+						<figure class="space-y-1">
+							<img
+								src={fotoPulangPh}
+								alt="Foto check-out {row.nama}"
+								class="max-h-56 w-full rounded-lg object-contain ring-1 ring-slate-200"
+							/>
+							<figcaption class="text-[11px] text-slate-500">Foto check-out</figcaption>
+						</figure>
+					{/if}
 				</div>
 			{/if}
 		</div>

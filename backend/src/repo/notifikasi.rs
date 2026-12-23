@@ -1,5 +1,5 @@
 use chrono::{DateTime, Utc};
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::error::AppResult;
@@ -26,6 +26,20 @@ pub async fn kirim(
     ref_type: Option<&str>,
     ref_id: Option<Uuid>,
 ) -> AppResult<()> {
+    let mut conn = pool.acquire().await?;
+    kirim_tx(&mut conn, personel_id, tipe, judul, body, ref_type, ref_id).await
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn kirim_tx(
+    conn: &mut PgConnection,
+    personel_id: Uuid,
+    tipe: &str,
+    judul: &str,
+    body: &str,
+    ref_type: Option<&str>,
+    ref_id: Option<Uuid>,
+) -> AppResult<()> {
     const SQL: &str = r#"
         INSERT INTO notifikasi (id, personel_id, tipe, judul, body, ref_type, ref_id)
         VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -38,7 +52,7 @@ pub async fn kirim(
         .bind(body)
         .bind(ref_type)
         .bind(ref_id)
-        .execute(pool)
+        .execute(&mut *conn)
         .await?;
     Ok(())
 }

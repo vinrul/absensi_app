@@ -135,3 +135,37 @@ export function htmlPenandaSatker(
 		<div style="width:${UKURAN_MARKER_ANGKA}px;height:${UKURAN_MARKER_ANGKA}px;box-sizing:border-box;border:3px solid ${warna};border-radius:50%;background:#fff;box-shadow:0 1px 5px rgba(15,23,42,.4);color:#0f172a;font-size:12px;font-weight:700;line-height:24px;text-align:center">${nomor ?? ''}</div>
 	</div>`;
 }
+
+/**
+ * HTML ringkas face match untuk popup Leaflet: hijau bila lulus, merah bila
+ * gagal, abu-abu bila data belum tersedia.
+ */
+export function htmlFaceMatch(
+	skor: number | null | undefined,
+	lulus: boolean | null | undefined
+): string {
+	const angka = skor !== null && skor !== undefined ? skor.toFixed(2) : '';
+	if (lulus === false) {
+		return `<span style="color:#be123c;font-weight:600">Face match gagal${angka ? ` · ${angka}` : ''}</span>`;
+	}
+	if (lulus === true) {
+		return `<span style="color:#047857;font-weight:600">Face match ${angka || 'cocok'}</span>`;
+	}
+	return '<span style="color:#64748b">Face match —</span>';
+}
+
+/** Tombol Detail di popup Leaflet; klik ditangani `klikTombolDetailPopup`. */
+export const HTML_TOMBOL_DETAIL =
+	'<button type="button" data-detail style="margin-top:8px;display:inline-block;border-radius:6px;border:1px solid #cbd5e1;background:#fff;padding:4px 10px;font-size:11px;font-weight:600;color:#1e293b;cursor:pointer">Detail absensi</button>';
+
+/**
+ * Handler `popupopen` Leaflet: tautkan klik tombol `[data-detail]` di popup ke
+ * aksi tertentu (mis. membuka modal Detail Absensi).
+ */
+export function klikTombolDetailPopup(aksi: () => void) {
+	return (peristiwa: unknown) => {
+		const popup = (peristiwa as { popup?: { getElement(): HTMLElement | null } }).popup;
+		const tombol = popup?.getElement()?.querySelector<HTMLButtonElement>('[data-detail]');
+		if (tombol) tombol.onclick = () => aksi();
+	};
+}

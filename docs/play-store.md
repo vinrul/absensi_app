@@ -3,7 +3,7 @@
 Panduan ini merangkum kesiapan teknis, aset yang sudah dibuat, langkah di Play Console,
 serta keputusan yang harus diambil sebelum unggahan pertama.
 
-> Status terakhir: 22 Desember 2026. AAB release bertanda tangan **versionCode 6 / versionName 1.4.0** sudah dibuat (APK release juga tersedia) dan menyertakan pembaruan otomatis Play In-App Updates; aset store
+> Status terakhir: 23 Desember 2026. AAB release bertanda tangan **versionCode 7 / versionName 1.5.0** sudah dibuat (APK release juga tersedia) dan menyertakan pembaruan otomatis Play In-App Updates; aset store
 > listing, kebijakan privasi, dan akun peninjau produksi sudah disiapkan.
 
 ---
@@ -14,12 +14,12 @@ serta keputusan yang harus diambil sebelum unggahan pertama.
 |---|---|
 | Nama tampilan | **SIAP Bali** |
 | Application ID | `id.jagradewata.siapbali` |
-| Version code / name | `6` / `1.4.0` |
+| Version code / name | `7` / `1.5.0` |
 | minSdk / targetSdk | 26 / 36 |
 | Kanal login | Android (`client=android`) |
 | Server produksi | `https://absensi.jagradewata.id/api/v1/` |
 | Server staging (testing) | `https://absensi-staging.vinrul.my.id/api/v1/` (flavor `staging`, applicationId `id.jagradewata.siapbali.staging`) |
-| AAB siap unggah | `android/app/build/outputs/bundle/produksiRelease/app-produksi-release.aab` (±37,0 MB) |
+| AAB siap unggah | `android/app/build/outputs/bundle/produksiRelease/app-produksi-release.aab` (±37,2 MB) |
 | APK uji release produksi | `android/app/build/outputs/apk/produksi/release/app-produksi-release.apk` |
 | APK release staging | `android/app/build/outputs/apk/staging/release/app-staging-release.apk` |
 | Sertifikat upload | `E:/new_disposisi/siopa.jks` (lewat `android/keystore.properties`) |
@@ -33,8 +33,8 @@ cd F:\absensi_polda_bali\android
 ```
 
 AAB sudah ditandatangani dengan sertifikat upload (SHA-256 `46:04:75…`); APK release produksi
-dari build yang sama terverifikasi `application-id=id.jagradewata.siapbali`, `versionCode=6`,
-`versionName=1.4.0`, dan `targetSdk=36`.
+dari build yang sama terverifikasi `application-id=id.jagradewata.siapbali`, `versionCode=7`,
+`versionName=1.5.0`, dan `targetSdk=36`.
 
 ---
 
@@ -154,8 +154,8 @@ dan pita yang menyerupai atribut instansi. Aset dipisahkan:
 - Risiko: logo Play masih berbentuk perisai dengan pita merah-putih. Jika reviewer tetap
   menolak, ganti ikon listing dengan `store/play/icon-pin-1024.png` (pin + centang).
 
-Saat mengunggah ulang: ganti ikon di **Store listing**, unggah AAB terbaru (`versionCode 6` /
-`versionName 1.4.0`), lalu kirim ulang untuk review.
+Saat mengunggah ulang: ganti ikon di **Store listing**, unggah AAB terbaru (`versionCode 7` /
+`versionName 1.5.0`), lalu kirim ulang untuk review.
 
 ---
 

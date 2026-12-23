@@ -1,6 +1,8 @@
 pub mod akses;
+pub mod face;
 pub mod geofence;
 pub mod laporan;
+pub mod mutasi;
 pub mod pdf;
 pub mod penilaian;
 pub mod push;

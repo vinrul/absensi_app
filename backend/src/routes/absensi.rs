@@ -26,6 +26,7 @@ use crate::repo::satker;
 use crate::repo::titik_dinas;
 use crate::repo::{ListResponse, pagination};
 use crate::service::akses;
+use crate::service::face;
 use crate::service::geofence;
 use crate::service::storage;
 use crate::service::waktu::{self, ke_wita};
@@ -84,6 +85,11 @@ pub struct AbsensiDto {
     pub foto_url: Option<String>,
     /// Kanal klien saat absensi dicatat (web/android/personel_web/ios).
     pub kanal: Option<String>,
+    /// Hasil face match selfie terhadap foto referensi personel.
+    pub face_match_skor: Option<f64>,
+    pub face_match_lulus: Option<bool>,
+    pub face_match_model: Option<String>,
+    pub face_match_foto_id: Option<Uuid>,
 }
 
 impl From<AbsensiRow> for AbsensiDto {
@@ -117,6 +123,10 @@ impl From<AbsensiRow> for AbsensiDto {
             catatan_verifikator: row.catatan_verifikator,
             foto_url: row.foto_path.map(|key| format!("/api/v1/files/{key}")),
             kanal: row.kanal,
+            face_match_skor: row.face_match_skor,
+            face_match_lulus: row.face_match_lulus,
+            face_match_model: row.face_match_model,
+            face_match_foto_id: row.face_match_foto_id,
         }
     }
 }
@@ -665,6 +675,7 @@ pub async fn create_absensi(
 
     // ----------------------------------------------------------------- foto
     let mut foto_path: Option<String> = None;
+    let mut face_match = face::HasilFaceMatch::default();
     if let Some(raw) = req.foto_base64.as_deref().filter(|v| !v.is_empty()) {
         let payload = raw
             .split_once(',')
@@ -691,6 +702,8 @@ pub async fn create_absensi(
             ));
         }
 
+        face_match = face::verifikasi_selfie(&state, personel.id, &bytes).await?;
+
         let key = storage::kunci_absensi(personel.satker_id, tanggal_absensi, Uuid::now_v7(), ext);
         state.storage.save(&key, &bytes).await?;
         foto_path = Some(key);
@@ -701,7 +714,8 @@ pub async fn create_absensi(
         || is_mock
         || akurasi > 100.0
         || (butuh_radius && !hasil.dalam_radius)
-        || req.liveness_passed == Some(false);
+        || req.liveness_passed == Some(false)
+        || face_match.perlu_verifikasi;
 
     let baru = NewAbsensi {
         id,
@@ -733,6 +747,10 @@ pub async fn create_absensi(
         liveness_passed: req.liveness_passed,
         liveness_challenge,
         liveness_skor: req.liveness_skor,
+        face_match_skor: face_match.skor,
+        face_match_lulus: face_match.lulus,
+        face_match_model: face_match.model.as_deref(),
+        face_match_foto_id: face_match.foto_id,
     };
     let inserted = absensi::insert(&state.pool, &baru).await?;
 
@@ -998,6 +1016,10 @@ pub struct AbsensiListDto {
     pub catatan_verifikator: Option<String>,
     pub foto_url: Option<String>,
     pub kanal: Option<String>,
+    pub face_match_skor: Option<f64>,
+    pub face_match_lulus: Option<bool>,
+    pub face_match_model: Option<String>,
+    pub face_match_foto_id: Option<Uuid>,
 }
 
 pub async fn list_absensi(
@@ -1062,6 +1084,10 @@ pub async fn list_absensi(
             catatan_verifikator: row.catatan_verifikator,
             foto_url: row.foto_path.map(|key| format!("/api/v1/files/{key}")),
             kanal: row.kanal,
+            face_match_skor: row.face_match_skor,
+            face_match_lulus: row.face_match_lulus,
+            face_match_model: row.face_match_model,
+            face_match_foto_id: row.face_match_foto_id,
         })
         .collect();
 
@@ -1114,6 +1140,10 @@ pub struct AbsensiHarianDto {
     pub perlu_verifikasi_ids: Vec<Uuid>,
     /// Hasil liveness terakhir yang tercatat pada hari itu (NULL = tidak ada).
     pub liveness_passed: Option<bool>,
+    /// Skor face match terendah pada hari itu (NULL = tidak ada data).
+    pub face_match_skor: Option<f64>,
+    /// `false` bila ada satu saja face match gagal pada hari itu.
+    pub face_match_lulus: Option<bool>,
     pub ph_hadir: bool,
     pub via_apel: bool,
     pub titik_apel_nama: Option<String>,
@@ -1156,6 +1186,8 @@ impl From<AbsensiHarianRow> for AbsensiHarianDto {
             perlu_verifikasi: row.perlu_verifikasi,
             perlu_verifikasi_ids: row.perlu_verifikasi_ids,
             liveness_passed: row.liveness_passed,
+            face_match_skor: row.face_match_skor,
+            face_match_lulus: row.face_match_lulus,
             ph_hadir: row.ph_hadir,
             via_apel: row.via_apel,
             titik_apel_nama: row.titik_apel_nama,
@@ -1280,6 +1312,10 @@ pub struct MatriksHariDto {
     pub perlu_verifikasi: bool,
     /// Hasil liveness terakhir yang tercatat pada hari itu (NULL = tidak ada).
     pub liveness_passed: Option<bool>,
+    /// Skor face match terendah pada hari itu (NULL = tidak ada data).
+    pub face_match_skor: Option<f64>,
+    /// `false` bila ada satu saja face match gagal pada hari itu.
+    pub face_match_lulus: Option<bool>,
     pub foto_masuk_url: Option<String>,
     pub foto_pulang_url: Option<String>,
     /// Hari kerja efektif tanpa catatan absensi sama sekali.
@@ -1321,6 +1357,8 @@ impl MatriksHariDto {
             is_mock_suspect: false,
             perlu_verifikasi: false,
             liveness_passed: None,
+            face_match_skor: None,
+            face_match_lulus: None,
             foto_masuk_url: None,
             foto_pulang_url: None,
             tidak_absen: true,
@@ -1417,6 +1455,7 @@ async fn muat_data_matriks(
             pangkat: None,
             urut_pangkat: false,
             urut_foto: false,
+            hanya_aktif: true,
             limit: 10_000,
             offset: 0,
         },
@@ -1503,6 +1542,8 @@ async fn muat_data_matriks(
             is_mock_suspect: row.is_mock_suspect,
             perlu_verifikasi: row.perlu_verifikasi,
             liveness_passed: row.liveness_passed,
+            face_match_skor: row.face_match_skor,
+            face_match_lulus: row.face_match_lulus,
             foto_masuk_url: row
                 .foto_masuk_path
                 .map(|key| format!("/api/v1/files/{key}")),

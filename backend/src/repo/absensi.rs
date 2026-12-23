@@ -39,6 +39,11 @@ pub struct AbsensiRow {
     pub liveness_skor: Option<f64>,
     pub verified_at: Option<DateTime<Utc>>,
     pub catatan_verifikator: Option<String>,
+    /// Hasil face match selfie terhadap foto referensi personel.
+    pub face_match_skor: Option<f64>,
+    pub face_match_lulus: Option<bool>,
+    pub face_match_model: Option<String>,
+    pub face_match_foto_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -68,6 +73,10 @@ pub struct AbsensiListItem {
     pub foto_path: Option<String>,
     /// Kanal klien saat absensi dicatat.
     pub kanal: Option<String>,
+    pub face_match_skor: Option<f64>,
+    pub face_match_lulus: Option<bool>,
+    pub face_match_model: Option<String>,
+    pub face_match_foto_id: Option<Uuid>,
 }
 
 pub struct NewAbsensi<'a> {
@@ -100,6 +109,10 @@ pub struct NewAbsensi<'a> {
     pub liveness_passed: Option<bool>,
     pub liveness_challenge: Option<&'a str>,
     pub liveness_skor: Option<f64>,
+    pub face_match_skor: Option<f64>,
+    pub face_match_lulus: Option<bool>,
+    pub face_match_model: Option<&'a str>,
+    pub face_match_foto_id: Option<Uuid>,
 }
 
 /// Idempotent terhadap `client_uuid` (antrean offline boleh mengirim ulang).
@@ -134,6 +147,10 @@ pub async fn insert(pool: &PgPool, data: &NewAbsensi<'_>) -> AppResult<u16> {
         .bind(data.tugas_luar)
         .bind(data.lanjut_dari_ph)
         .bind(data.kanal)
+        .bind(data.face_match_skor)
+        .bind(data.face_match_lulus)
+        .bind(data.face_match_model)
+        .bind(data.face_match_foto_id)
         .execute(pool)
         .await?;
 
@@ -146,14 +163,15 @@ const ABSENSI_INSERT_SQL: &str = r#"
         status_kehadiran, piket_jenis, captured_at, jam, latitude, longitude, akurasi_m,
         jarak_m, dalam_radius, is_mock_suspect, is_offline, foto_path, device_id,
         perlu_verifikasi, titik_apel_id, liveness_passed, liveness_challenge, liveness_skor,
-        tugas_luar, lanjut_dari_ph, kanal
+        tugas_luar, lanjut_dari_ph, kanal,
+        face_match_skor, face_match_lulus, face_match_model, face_match_foto_id
     )
     VALUES (
         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
         $11, $12, $13::float8::numeric, $14::float8::numeric,
         $15::float8::numeric, $16::float8::numeric, $17,
         $18, $19, $20, $21, $22, $23, $24, $25, $26::float8::numeric,
-        $27, $28, $29
+        $27, $28, $29, $30::float8, $31, $32, $33
     )
     ON CONFLICT (client_uuid) DO NOTHING
 "#;
@@ -172,7 +190,9 @@ pub async fn find_by_client_uuid(
                dalam_radius, tugas_luar, lanjut_dari_ph, kanal, is_mock_suspect, is_offline, foto_path,
                perlu_verifikasi, liveness_passed, liveness_challenge,
                liveness_skor::float8 AS liveness_skor,
-               verified_at, catatan_verifikator
+               verified_at, catatan_verifikator,
+               face_match_skor::float8 AS face_match_skor, face_match_lulus,
+               face_match_model, face_match_foto_id
           FROM absensi
          WHERE client_uuid = $1
     "#;
@@ -193,7 +213,9 @@ pub async fn find(pool: &PgPool, id: Uuid) -> AppResult<Option<AbsensiRow>> {
                a.dalam_radius, a.tugas_luar, a.lanjut_dari_ph, a.kanal, a.is_mock_suspect, a.is_offline, a.foto_path,
                a.perlu_verifikasi, a.liveness_passed, a.liveness_challenge,
                a.liveness_skor::float8 AS liveness_skor,
-               a.verified_at, a.catatan_verifikator
+               a.verified_at, a.catatan_verifikator,
+               a.face_match_skor::float8 AS face_match_skor, a.face_match_lulus,
+               a.face_match_model, a.face_match_foto_id
           FROM absensi a
          WHERE a.id = $1
     "#;
@@ -335,7 +357,9 @@ pub async fn list_personel(
                a.dalam_radius, a.tugas_luar, a.lanjut_dari_ph, a.kanal, a.is_mock_suspect, a.is_offline, a.foto_path,
                a.perlu_verifikasi, a.liveness_passed, a.liveness_challenge,
                a.liveness_skor::float8 AS liveness_skor,
-               a.verified_at, a.catatan_verifikator
+               a.verified_at, a.catatan_verifikator,
+               a.face_match_skor::float8 AS face_match_skor, a.face_match_lulus,
+               a.face_match_model, a.face_match_foto_id
           FROM absensi a
          WHERE a.personel_id = $1 AND a.tanggal BETWEEN $2 AND $3
          ORDER BY a.tanggal DESC, a.jenis
@@ -358,7 +382,9 @@ const LIST_SELECT: &str = r#"
            a.is_mock_suspect, a.perlu_verifikasi, a.verified_at,
            a.catatan_verifikator, a.foto_path, a.kanal,
            a.liveness_passed, a.liveness_challenge,
-           a.liveness_skor::float8 AS liveness_skor
+           a.liveness_skor::float8 AS liveness_skor,
+           a.face_match_skor::float8 AS face_match_skor, a.face_match_lulus,
+           a.face_match_model, a.face_match_foto_id
       FROM absensi a
       JOIN personel p ON p.id = a.personel_id
      WHERE a.satker_id = ANY($1::uuid[])
@@ -458,6 +484,10 @@ pub struct AbsensiHarianRow {
     pub perlu_verifikasi_ids: Vec<Uuid>,
     /// Hasil liveness terakhir yang tercatat pada hari itu (NULL = tidak ada).
     pub liveness_passed: Option<bool>,
+    /// Skor face match terendah pada hari itu (NULL = tidak ada data).
+    pub face_match_skor: Option<f64>,
+    /// `false` bila ada satu saja face match gagal; `true` bila semua yang ada lulus.
+    pub face_match_lulus: Option<bool>,
     /// Ada jadwal strong point pada tanggal ini (bukan penanda check-in).
     pub ph_hadir: bool,
     pub via_apel: bool,
@@ -600,6 +630,14 @@ const HARIAN_SELECT: &str = r#"
            ) AS perlu_verifikasi_ids,
            (array_agg(a.liveness_passed ORDER BY a.captured_at DESC)
                FILTER (WHERE a.liveness_passed IS NOT NULL))[1] AS liveness_passed,
+           min(a.face_match_skor::float8) FILTER (
+               WHERE a.face_match_skor IS NOT NULL
+           ) AS face_match_skor,
+           CASE
+               WHEN bool_or(a.face_match_lulus IS FALSE) THEN false
+               WHEN bool_or(a.face_match_lulus IS TRUE) THEN true
+               ELSE NULL
+           END AS face_match_lulus,
            bool_or(phd.tanggal IS NOT NULL) AS ph_hadir,
            bool_or(a.titik_apel_id IS NOT NULL) AS via_apel,
            max(ta.nama) FILTER (
@@ -818,6 +856,10 @@ pub struct RekapRow {
     pub libur_nasional: i64,
     pub tanpa_keterangan: i64,
     pub menunggu_verifikasi: i64,
+    /// Jumlah tanggal dengan minimal satu face match gagal.
+    pub face_match_gagal: i64,
+    /// Jumlah tanggal dengan face match lulus dan tidak ada yang gagal.
+    pub face_match_cocok: i64,
 }
 
 const REKAP_SQL: &str = r#"
@@ -875,7 +917,14 @@ const REKAP_SQL: &str = r#"
            count(a.id) FILTER (WHERE a.status_kehadiran = 'libur_nasional') AS libur_nasional,
            count(a.id) FILTER (WHERE a.status_kehadiran = 'tanpa_keterangan') AS tanpa_keterangan,
            count(a.id) FILTER (WHERE a.perlu_verifikasi AND a.verified_at IS NULL)
-               AS menunggu_verifikasi
+               AS menunggu_verifikasi,
+           count(DISTINCT coalesce(a.tanggal, pl.tanggal)) FILTER (
+               WHERE a.face_match_lulus IS FALSE OR pl.face_match_lulus IS FALSE
+           ) AS face_match_gagal,
+           count(DISTINCT coalesce(a.tanggal, pl.tanggal)) FILTER (
+               WHERE (a.face_match_lulus IS TRUE OR pl.face_match_lulus IS TRUE)
+                 AND NOT (a.face_match_lulus IS FALSE OR pl.face_match_lulus IS FALSE)
+           ) AS face_match_cocok
       FROM personel p
       JOIN satker s ON s.id = p.satker_id
       LEFT JOIN absensi a
@@ -906,6 +955,7 @@ const REKAP_SQL: &str = r#"
       ) phd ON phd.personel_id = p.id AND phd.tanggal = a.tanggal
      WHERE p.deleted_at IS NULL
        AND p.jenis_akun = 'personel'
+       AND p.is_active
        AND p.satker_id = ANY($1::uuid[])
      GROUP BY p.id, p.nama, p.nrp, p.pangkat, p.jabatan, p.unit, p.satker_id, s.jam_masuk
      ORDER BY p.nama

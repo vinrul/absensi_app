@@ -5,15 +5,23 @@
 
 	type ModulLeaflet = typeof import('leaflet');
 	type ModePeta = 'peta' | 'satelit';
-
-	let {
-		latitude,
-		longitude,
-		label = 'Lokasi absensi'
-	}: {
+	type TitikPeta = {
 		latitude: number;
 		longitude: number;
+		label: string;
+		jenis?: 'masuk' | 'pulang';
+	};
+
+	let {
+		latitude = 0,
+		longitude = 0,
+		label = 'Lokasi absensi',
+		titik = []
+	}: {
+		latitude?: number;
+		longitude?: number;
 		label?: string;
+		titik?: TitikPeta[];
 	} = $props();
 
 	const URL_PETA = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
@@ -26,20 +34,49 @@
 
 	let kontainer = $state<HTMLDivElement | undefined>();
 	let peta: LeafletMap | null = null;
-	let penanda: Marker | null = null;
+	let penanda: Marker[] = [];
 	let lapisan: TileLayer | null = null;
 	let L: ModulLeaflet | null = null;
 	let siap = $state(false);
 	let mode = $state<ModePeta>('peta');
 
-	const valid = $derived(Number.isFinite(latitude) && Number.isFinite(longitude));
+	const titikAktif = $derived.by<TitikPeta[]>(() => {
+		if (titik.length > 0) {
+			return titik.filter(
+				(t) => Number.isFinite(t.latitude) && Number.isFinite(t.longitude)
+			);
+		}
+		if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
+			return [{ latitude, longitude, label }];
+		}
+		return [];
+	});
+	const utama = $derived(titikAktif[0] ?? null);
+	const valid = $derived(titikAktif.length > 0 && utama !== null);
 
-	function ikon(): DivIcon {
+	function hampirSama(a: TitikPeta, b: TitikPeta) {
+		return Math.abs(a.latitude - b.latitude) < 1e-9 && Math.abs(a.longitude - b.longitude) < 1e-9;
+	}
+
+	function ikon(t: TitikPeta, indeks: number): DivIcon {
+		const masuk = t.jenis === 'masuk';
+		const pulang = t.jenis === 'pulang';
+		const warna = masuk ? '#16a34a' : pulang ? '#2563eb' : '#dc2626';
+		const huruf = masuk ? 'M' : pulang ? 'P' : '';
+		const sama =
+			titikAktif.length > 1 && titikAktif.every((lain) => hampirSama(t, lain));
+		let anchorX = huruf ? 12 : 10;
+		if (sama && titikAktif.length > 1) {
+			anchorX = masuk || indeks === 0 ? 24 : 0;
+		}
+		const html = huruf
+			? `<span style="display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:9999px;background:${warna};color:#fff;font-size:11px;font-weight:700;border:2px solid #fff;box-shadow:0 0 0 2px ${warna}">${huruf}</span>`
+			: `<span style="display:block;box-sizing:border-box;width:20px;height:20px;border-radius:9999px;background:${warna};border:3px solid #fff;box-shadow:0 0 0 2px ${warna}"></span>`;
 		return L!.divIcon({
 			className: 'peta-penanda',
-			html: '<span style="display:block;box-sizing:border-box;width:20px;height:20px;border-radius:9999px;background:#dc2626;border:3px solid #fff;box-shadow:0 0 0 2px #dc2626"></span>',
-			iconSize: [20, 20],
-			iconAnchor: [10, 10]
+			html,
+			iconSize: huruf ? [24, 24] : [20, 20],
+			iconAnchor: [anchorX, huruf ? 12 : 10]
 		});
 	}
 
@@ -54,7 +91,7 @@
 	}
 
 	onMount(() => {
-		if (!valid) return;
+		if (titikAktif.length === 0) return;
 		let dibatalkan = false;
 		let pengamat: ResizeObserver | null = null;
 
@@ -63,11 +100,23 @@
 			if (dibatalkan || !kontainer) return;
 			L = (modul as unknown as { default?: ModulLeaflet }).default ?? modul;
 
-			peta = L.map(kontainer, { zoomControl: true }).setView([latitude, longitude], 17);
+			const lokasi = titikAktif.map((t) => L!.latLng(t.latitude, t.longitude));
+			peta = L.map(kontainer, { zoomControl: true });
+			if (lokasi.length === 1) {
+				peta.setView(lokasi[0], 17);
+			} else {
+				peta.fitBounds(L.latLngBounds(lokasi), { padding: [30, 30], maxZoom: 17 });
+			}
 			pasangLapisan('peta');
-			penanda = L.marker([latitude, longitude], { icon: ikon(), title: label })
-				.addTo(peta)
-				.bindPopup(label);
+			penanda = titikAktif.map((t, indeks) =>
+				L!.marker([t.latitude, t.longitude], {
+					icon: ikon(t, indeks),
+					title: t.label,
+					zIndexOffset: t.jenis === 'pulang' ? 10 : 0
+				})
+					.addTo(peta!)
+					.bindPopup(t.label)
+			);
 
 			pengamat = new ResizeObserver(() => peta?.invalidateSize());
 			pengamat.observe(kontainer);
@@ -80,13 +129,13 @@
 			pengamat?.disconnect();
 			peta?.remove();
 			peta = null;
-			penanda = null;
+			penanda = [];
 			lapisan = null;
 		};
 	});
 </script>
 
-{#if !valid}
+{#if !valid || !utama}
 	<div
 		class="flex h-64 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-500"
 	>
@@ -133,11 +182,32 @@
 				</div>
 			{/if}
 		</div>
-		<div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-			<span>{latitude.toFixed(6)}, {longitude.toFixed(6)}</span>
+		<div class="flex flex-wrap items-start justify-between gap-2 text-[11px] text-slate-500">
+			<div class="space-y-0.5">
+				{#each titikAktif as t}
+					<p>
+						{#if t.jenis === 'masuk'}
+							<span
+								class="mr-1 inline-flex h-4 w-4 items-center justify-center rounded-full bg-emerald-600 text-[9px] font-bold text-white"
+								>M</span
+							>
+							Check-in
+						{:else if t.jenis === 'pulang'}
+							<span
+								class="mr-1 inline-flex h-4 w-4 items-center justify-center rounded-full bg-sky-600 text-[9px] font-bold text-white"
+								>P</span
+							>
+							Check-out
+						{:else}
+							{t.label}
+						{/if}
+						· {t.latitude.toFixed(6)}, {t.longitude.toFixed(6)}
+					</p>
+				{/each}
+			</div>
 			<a
 				class="underline hover:text-slate-700"
-				href="https://www.openstreetmap.org/?mlat={latitude}&mlon={longitude}#map=17/{latitude}/{longitude}"
+				href="https://www.openstreetmap.org/?mlat={utama.latitude}&mlon={utama.longitude}#map=17/{utama.latitude}/{utama.longitude}"
 				target="_blank"
 				rel="noreferrer"
 			>

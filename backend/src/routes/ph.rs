@@ -27,7 +27,7 @@ use crate::repo::satker;
 use crate::service::waktu::{
     akhir_bulan, awal_bulan, geser_bulan, hari_ini_wita, ke_wita, override_aktif, parse_bulan,
 };
-use crate::service::{akses, geofence, laporan, pdf, storage};
+use crate::service::{akses, face, geofence, laporan, pdf, storage};
 use crate::state::AppState;
 
 pub fn routes() -> Router<AppState> {
@@ -236,6 +236,11 @@ pub struct AbsensiPhDto {
     pub lanjut_status: Option<StatusKehadiran>,
     /// Kanal klien saat absensi PH dicatat (web/android/personel_web/ios).
     pub kanal: Option<String>,
+    /// Hasil face match selfie terhadap foto referensi personel.
+    pub face_match_skor: Option<f64>,
+    pub face_match_lulus: Option<bool>,
+    pub face_match_model: Option<String>,
+    pub face_match_foto_id: Option<Uuid>,
 }
 
 impl From<AbsensiPhRow> for AbsensiPhDto {
@@ -270,6 +275,10 @@ impl From<AbsensiPhRow> for AbsensiPhDto {
             menit_pulang_cepat: row.menit_pulang_cepat,
             lanjut_status: row.lanjut_status,
             kanal: row.kanal,
+            face_match_skor: row.face_match_skor,
+            face_match_lulus: row.face_match_lulus,
+            face_match_model: row.face_match_model,
+            face_match_foto_id: row.face_match_foto_id,
         }
     }
 }
@@ -290,6 +299,8 @@ pub struct RekapPhDto {
     pub menunggu_verifikasi: i64,
     pub total_menit_telat: i64,
     pub total_menit_pulang_cepat: i64,
+    pub face_match_gagal: i64,
+    pub face_match_cocok: i64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -435,6 +446,10 @@ async fn buat_lanjutan_ph(
             liveness_passed: None,
             liveness_challenge: None,
             liveness_skor: None,
+            face_match_skor: None,
+            face_match_lulus: None,
+            face_match_model: None,
+            face_match_foto_id: None,
         },
     )
     .await?;
@@ -507,6 +522,10 @@ async fn tutup_lanjutan_ph(
             liveness_passed: None,
             liveness_challenge: None,
             liveness_skor: None,
+            face_match_skor: None,
+            face_match_lulus: None,
+            face_match_model: None,
+            face_match_foto_id: None,
         },
     )
     .await?;
@@ -1975,6 +1994,7 @@ pub async fn create_absensi_ph(
         .ok_or_else(|| AppError::Internal("Titik penempatan tidak ditemukan".into()))?;
 
     let mut foto_path: Option<String> = None;
+    let mut face_match = face::HasilFaceMatch::default();
     if let Some(raw) = req.foto_base64.as_deref().filter(|v| !v.is_empty()) {
         let payload = raw
             .split_once(',')
@@ -1996,6 +2016,7 @@ pub async fn create_absensi_ph(
                 "Format foto harus JPG atau PNG".into(),
             ));
         }
+        face_match = face::verifikasi_selfie(&state, user.id(), &bytes).await?;
         let id = Uuid::now_v7();
         let key = storage::kunci_ph(strong_point.satker_id, tanggal, id, ext);
         state.storage.save(&key, &bytes).await?;
@@ -2005,7 +2026,8 @@ pub async fn create_absensi_ph(
     let perlu_verifikasi = req.is_offline.unwrap_or(false)
         || is_mock
         || akurasi > 100.0
-        || req.liveness_passed == Some(false);
+        || req.liveness_passed == Some(false)
+        || face_match.perlu_verifikasi;
     let kanal = user.kanal().map(KanalLogin::as_str);
     let id = Uuid::now_v7();
     ph::insert_absensi_ph(
@@ -2036,6 +2058,10 @@ pub async fn create_absensi_ph(
             liveness_challenge: liveness_challenge.map(str::to_string),
             liveness_skor: req.liveness_skor,
             kanal: kanal.map(str::to_string),
+            face_match_skor: face_match.skor,
+            face_match_lulus: face_match.lulus,
+            face_match_model: face_match.model.clone(),
+            face_match_foto_id: face_match.foto_id,
         },
     )
     .await?;
@@ -2076,6 +2102,10 @@ pub async fn create_absensi_ph(
             liveness_passed: req.liveness_passed,
             liveness_challenge,
             liveness_skor: req.liveness_skor,
+            face_match_skor: face_match.skor,
+            face_match_lulus: face_match.lulus,
+            face_match_model: face_match.model.as_deref(),
+            face_match_foto_id: face_match.foto_id,
         },
     )
     .await?;
@@ -2219,6 +2249,8 @@ pub async fn rekap_ph(
             menunggu_verifikasi: row.menunggu_verifikasi,
             total_menit_telat: row.total_menit_telat,
             total_menit_pulang_cepat: row.total_menit_pulang_cepat,
+            face_match_gagal: row.face_match_gagal,
+            face_match_cocok: row.face_match_cocok,
         })
         .collect();
     Ok(Json(serde_json::json!({
@@ -2256,6 +2288,10 @@ pub struct RekapPhHarianDto {
     /// Kanal klien saat check-in/check-out (web/android/personel_web/ios).
     pub masuk_kanal: Option<String>,
     pub pulang_kanal: Option<String>,
+    /// Skor face match terendah pada sesi ini (NULL = tidak ada data).
+    pub face_match_skor: Option<f64>,
+    /// `false` bila check-in/check-out ada yang gagal face match.
+    pub face_match_lulus: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -2331,6 +2367,8 @@ pub async fn rekap_ph_harian(
             lanjut_status: row.lanjut_status,
             masuk_kanal: row.masuk_kanal,
             pulang_kanal: row.pulang_kanal,
+            face_match_skor: row.face_match_skor,
+            face_match_lulus: row.face_match_lulus,
         })
         .collect();
     Ok(Json(serde_json::json!({

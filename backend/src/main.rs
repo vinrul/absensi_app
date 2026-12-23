@@ -35,6 +35,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing::info!("API berjalan di http://{addr}");
 
     let state = AppState::new(pool, settings);
+    kinerja_api::service::mutasi::mulai_scheduler(state.clone());
     if state.settings.push_enabled {
         if state.push.siap() {
             kinerja_api::service::push::mulai_scheduler(state.clone());

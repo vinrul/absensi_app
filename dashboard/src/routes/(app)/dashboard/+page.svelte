@@ -15,6 +15,8 @@
 	import { LABEL_STATUS_KEHADIRAN } from '#lib/types';
 	import StatCard from '#lib/components/StatCard.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import DetailAbsensiHarianModal from '#lib/components/DetailAbsensiHarianModal.svelte';
+	import DetailAbsensiPhModal from '#lib/components/DetailAbsensiPhModal.svelte';
 	import PetaDashboard from '#lib/components/PetaDashboard.svelte';
 	import FilterWilayah from '#lib/components/FilterWilayah.svelte';
 	import { labelSemuaSatker, opsiSatkerWilayah, satkerEfektif } from '#lib/satker';
@@ -59,6 +61,8 @@
 	let titikStrongPoint = $state<StrongPoint[]>([]);
 	let phHarian = $state<RekapPhHarian[]>([]);
 	let statusJadwal = $state<StatusJadwalPh | null>(null);
+	let pilihDetailAbsensi = $state<AbsensiHarian | null>(null);
+	let pilihDetailPh = $state<RekapPhHarian | null>(null);
 	let memuat = $state(true);
 	let error = $state<string | null>(null);
 	const profil = $derived(profilAkses());
@@ -251,6 +255,8 @@
 			strongPoint={titikStrongPoint}
 			{phHarian}
 			satker={satkerList}
+			ondetailAbsensi={(row) => (pilihDetailAbsensi = row)}
+			ondetailPh={(row) => (pilihDetailPh = row)}
 		/>
 	{/if}
 
@@ -349,5 +355,27 @@
 			</div>
 		</div>
 	</div>
+	{/if}
+
+	{#if pilihDetailAbsensi}
+		{#key `absensi-${pilihDetailAbsensi.personel_id}-${pilihDetailAbsensi.tanggal}`}
+			<DetailAbsensiHarianModal
+				row={pilihDetailAbsensi}
+				satkerNama={satkerMap.get(pilihDetailAbsensi.satker_id) ??
+					pilihDetailAbsensi.unit ??
+					''}
+				onclose={() => (pilihDetailAbsensi = null)}
+			/>
+		{/key}
+	{/if}
+
+	{#if pilihDetailPh}
+		{#key `ph-${pilihDetailPh.jadwal_ph_id}-${pilihDetailPh.personel_id}`}
+			<DetailAbsensiPhModal
+				row={pilihDetailPh}
+				satkerNama={satkerMap.get(pilihDetailPh.satker_id) ?? pilihDetailPh.unit ?? ''}
+				onclose={() => (pilihDetailPh = null)}
+			/>
+		{/key}
 	{/if}
 </div>

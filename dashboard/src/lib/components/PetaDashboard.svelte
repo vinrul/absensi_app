@@ -13,7 +13,10 @@
 	import { LABEL_STATUS_KEHADIRAN } from '#lib/types';
 	import { labelKanal } from '#lib/kanal';
 	import {
+		htmlFaceMatch,
 		htmlPenandaSatker,
+		HTML_TOMBOL_DETAIL,
+		klikTombolDetailPopup,
 		lepasIkonSatker,
 		muatIkonSatker,
 		UKURAN_IKON_SATKER
@@ -25,13 +28,17 @@
 		titikDinas,
 		strongPoint,
 		phHarian,
-		satker
+		satker,
+		ondetailAbsensi,
+		ondetailPh
 	}: {
 		absensi: AbsensiHarian[];
 		titikDinas: TitikDinas[];
 		strongPoint: StrongPoint[];
 		phHarian: RekapPhHarian[];
 		satker: Satker[];
+		ondetailAbsensi?: (row: AbsensiHarian) => void;
+		ondetailPh?: (row: RekapPhHarian) => void;
 	} = $props();
 
 	type ModulLeaflet = typeof import('leaflet');
@@ -167,6 +174,8 @@
 		if (row.perlu_verifikasi) {
 			bagian.push('<span style="color:#b45309;font-weight:600">Menunggu verifikasi</span>');
 		}
+		bagian.push(htmlFaceMatch(row.face_match_skor, row.face_match_lulus));
+		bagian.push(HTML_TOMBOL_DETAIL);
 		return `<div style="min-width:210px;font-size:12px;line-height:1.55">${bagian.join('<br>')}</div>`;
 	}
 
@@ -192,6 +201,8 @@
 		if (row.menit_pulang_cepat > 0) {
 			bagian.push(`Pulang cepat: <b>${row.menit_pulang_cepat} menit</b>`);
 		}
+		bagian.push(htmlFaceMatch(row.face_match_skor, row.face_match_lulus));
+		bagian.push(HTML_TOMBOL_DETAIL);
 		return `<div style="min-width:210px;font-size:12px;line-height:1.55">${bagian.join('<br>')}</div>`;
 	}
 
@@ -200,6 +211,10 @@
 		const posisi: [number, number] = [row.masuk_latitude, row.masuk_longitude];
 		const status = statusAbsensi(row);
 		const ikon = ikonUrl.get(row.satker_id);
+		const saatKlikDetail = klikTombolDetailPopup(() => {
+			peta?.closePopup();
+			ondetailAbsensi?.(row);
+		});
 		if (ikon) {
 			L.marker(posisi, {
 				icon: L.divIcon({
@@ -212,6 +227,7 @@
 			})
 				.bindTooltip(`${esc(row.personel_nama)} · ${labelStatusAbsensi(row)}`)
 				.bindPopup(popupAbsensi(row))
+				.on('popupopen', saatKlikDetail)
 				.addTo(grup);
 			return;
 		}
@@ -224,6 +240,7 @@
 		})
 			.bindTooltip(`${esc(row.personel_nama)} · ${labelStatusAbsensi(row)}`)
 			.bindPopup(popupAbsensi(row))
+			.on('popupopen', saatKlikDetail)
 			.addTo(grup);
 	}
 
@@ -363,6 +380,10 @@
 			const lengkap = row.pulang_jam !== null;
 			const ikon = ikonUrl.get(row.satker_id);
 			const warna = lengkap ? '#059669' : '#d97706';
+			const saatKlikDetail = klikTombolDetailPopup(() => {
+				peta?.closePopup();
+				ondetailPh?.(row);
+			});
 			if (ikon) {
 				L.marker(posisi, {
 					icon: L.divIcon({
@@ -375,6 +396,7 @@
 				})
 					.bindTooltip(`${esc(row.nama)} · ${lengkap ? 'Lengkap' : 'TC'}`)
 					.bindPopup(popupPh(row))
+					.on('popupopen', saatKlikDetail)
 					.addTo(grupPh);
 				continue;
 			}
@@ -387,6 +409,7 @@
 			})
 				.bindTooltip(`${esc(row.nama)} · ${lengkap ? 'Lengkap' : 'TC'}`)
 				.bindPopup(popupPh(row))
+				.on('popupopen', saatKlikDetail)
 				.addTo(grupPh);
 		}
 
@@ -673,7 +696,7 @@
 		{/if}
 		<span class="text-slate-400">
 			Ikon marker mengikuti foto satker; satker tanpa foto memakai marker bawaan. Klik marker
-			untuk detail.
+			untuk detail; popup menampilkan face match dan tombol Detail absensi.
 		</span>
 	</div>
 </div>

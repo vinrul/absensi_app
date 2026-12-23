@@ -494,7 +494,7 @@
 				nama: form.nama,
 				pangkat: form.pangkat,
 				jabatan: form.jabatan,
-				satker_id: form.satker_id,
+				...(form.id ? {} : { satker_id: form.satker_id }),
 				atasan_id: form.atasan_id || null,
 				hapus_atasan: Boolean(form.id) && !form.atasan_id,
 				phone: form.phone || null,
@@ -932,11 +932,17 @@
 				bind:value={form.satker_id}
 				options={opsiSatker}
 				placeholder="Pilih satker"
+				disabled={Boolean(form.id)}
 				onchange={() => {
 					form.atasan_id = '';
 					void muatKandidatAtasan(form.satker_id);
 				}}
 			/>
+			{#if form.id}
+				<p class="mt-1 text-[11px] text-slate-500">
+					Pindah satker melalui menu <strong>Mutasi Personel</strong>.
+				</p>
+			{/if}
 		</div>
 		<div>
 			<label class="label" for="patasan">Atasan Langsung</label>

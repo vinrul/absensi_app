@@ -3,7 +3,8 @@
 Dokumen ini merangkum kondisi proyek, keputusan teknis, konvensi, dan pekerjaan yang tersisa.
 Baca ini dulu sebelum mengubah kode.
 
-Terakhir diverifikasi: 22 Desember 2026 (68 unit test backend + clippy; `bun run check`/`build`
+Terakhir diverifikasi: 23 Desember 2026 (modul Mutasi Personel: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` **75 lulus**, `bun run check` + `bun run build` dashboard, `openapi-check` **127 path / 22 schema**).
+Verifikasi sebelumnya: 22 Desember 2026 (68 unit test backend + clippy; `bun run check`/`build`
 dashboard & web personel; `gradlew :app:assembleDebug`, `assembleProduksiRelease`,
 `assembleStagingRelease`, `bundleProduksiRelease`; `openapi-check` 122 path; FCM dry-run
 dengan jam palsu: checkin, ph_h1, ph_60, checkout, piket_8, idempotensi; skenario
@@ -89,7 +90,8 @@ Rencana dan status aplikasi iOS (SwiftUI, unlisted App Store): [`ios/README.md`]
 | **Rekap Harian ringkas** | Tab **Rekap Harian** dengan filter tanggal (default hari ini) + satker; sub-tab **Ringkasan** berisi kartu **Tidak Absen**, **Jadwal PH** (rincian **Sudah PH**/**Belum PH**), DK, DL, Piket, Operasi, Cuti, Izin, dan Sakit; sub-tab **Peta** menampilkan marker check-in berwarna status, titik dinas + radius, strong point + radius, basemap Jalan/Satelit, dan legenda. Klik kartu membuka daftar personel + tombol Detail; memakai matriks satu hari dan endpoint titik yang ada, tanpa endpoint baru |
 | Profil Saya di dashboard | `/profil` (admin & pimpinan): avatar bersama `Avatar.svelte` di sidebar + header mengikuti foto wajah pertama yang diunggah, ganti password (`POST /auth/change-password`) dengan tombol mata; unggah foto profil manual dihapus; sukses memicu logout dan redirect `/login` |
 | **Avatar dari foto wajah pertama (semua platform)** | Dashboard, web personel, Android, dan iOS memakai foto wajah (face match) pertama yang diunggah (`created_at ASC, id ASC`) sebagai foto profil/avatar; `GET /auth/foto/{id}` fallback ke `personel.foto_path` lama bila belum ada foto wajah; `POST /auth/foto` dipertahankan legacy untuk aplikasi lama; UI unggah foto profil dihapus dari dashboard, web personel, Android, dan iOS; avatar dimuat ulang setelah unggah/hapus foto wajah; `PersonelDto.foto_wajah_url` dan kolom **Foto Wajah** dashboard memakai foto pertama; verifikasi build/web/Android/API (iOS belum dikompilasi di Windows) |
-| **Foto wajah personel (multi-upload)** | Data Personel → tombol **Foto** membuka modal unggah banyak foto wajah (JPG/PNG, maks. 5 MB/foto, 10 berkas/unggahan, total 20/personel), thumbnail + hapus per foto; tabel **Foto Wajah** menampilkan foto pertama yang diunggah atau label **Belum** sehingga status unggah terlihat langsung; `PersonelDto.foto_wajah_url`; tabel `personel_foto_wajah` (migrasi `0025`), endpoint `GET/POST /personel/{id}/foto-wajah` dan `DELETE /personel/{id}/foto-wajah/{foto_id}`; semua admin dalam cakupan personel; disiapkan untuk **face classification** tahap berikutnya (belum dipakai absensi) |
+| **Foto wajah personel (multi-upload)** | Data Personel → tombol **Foto** membuka modal unggah banyak foto wajah (JPG/PNG, maks. 5 MB/foto, 10 berkas/unggahan, total 20/personel), thumbnail + hapus per foto; tabel **Foto Wajah** menampilkan foto pertama yang diunggah atau label **Belum** sehingga status unggah terlihat langsung; `PersonelDto.foto_wajah_url`; tabel `personel_foto_wajah` (migrasi `0025`), endpoint `GET/POST /personel/{id}/foto-wajah` dan `DELETE /personel/{id}/foto-wajah/{foto_id}`; semua admin dalam cakupan personel; dipakai sebagai referensi face match |
+| **Face match backend (sidecar InsightFace)** | Migrasi `0040_face_match.sql`: tabel `personel_wajah_embedding` (`model`, `embedding double precision[]`, `det_score`, `bbox`, `status` siap/ditolak/gagal, unik `foto_id+model`) dan kolom `face_match_skor/lulus/model/foto_id` di `absensi` + `absensi_ph`. Sidecar Python (`buffalo_sc`, SCRFD-500M + MobileFaceNet 512-d) listen `127.0.0.1:7086`; panduan pasang/uji di `docs/face-match.md`. Kebijakan `APP__FACE_MATCH_POLICY=off|flag|reject` (default `off`), `APP__FACE_SERVICE_URL`, `APP__FACE_MODEL`, `APP__FACE_MATCH_THRESHOLD` (0.45), `APP__FACE_MATCH_MIN_DET_SCORE` (0.5), `APP__FACE_MATCH_MIN_FACE_PX` (80). Saat policy aktif (`flag`/`reject`), unggah foto referensi divalidasi sidecar (tepat 1 wajah, skor & ukuran wajah cukup; gagal → 422/503, batch di-rollback) dan embedding disimpan; selfie `POST /absensi` + `POST /ph/absensi` di-embed dan dibandingkan cosine dengan embedding referensi, hasil disimpan di baris utama + cermin PH dan dikembalikan di DTO (`face_match_*`). Mode `flag` menandai `perlu_verifikasi` bila tidak cocok/ragu/tanpa referensi; `reject` menolak 422 (sidecar mati 503). CLI `backfill_wajah` (`--dry-run`, `--batas N`, `--ditolak`, `--ulang`) menghitung embedding foto lama; default hanya antrean yang belum pernah diproses (foto `ditolak` tidak diulang otomatis agar `--batas` maju), foto rendah kualitas ditandai `ditolak`. Diverifikasi: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` 71 lulus; uji sidecar staging/produksi (1 wajah, dim 512, skor 0.687–0.833); uji API DB uji + fake sidecar: `flag` 7/7 (unggah valid/tolak/rollback, selfie cocok/tidak cocok/tanpa wajah, PH + cermin), `reject` 6/6, SELECT list 5/5, CLI backfill (`siap` + `ditolak`). **Tampilan dashboard**: badge `FaceMatchBadge` (skor cosine + lulus/gagal; ringkas `FM 0.82`/`FM gagal`) di Rekap Kehadiran (matriks, ringkasan, modal detail), Rekap Harian, Verifikasi Offline, Detail per Orang, Riwayat Absensi, Rekap Harian Strong Point, Rekap Strong Point (ringkasan, matriks harian, detail per personel). DTO harian/matriks/rekap absensi + rekap PH membawa agregat face match (`face_match_skor` skor terendah, `face_match_lulus` false bila ada yang gagal; ringkasan `face_match_cocok`/`face_match_gagal`). Rekap Harian (`/absensi/rekap?tab=harian`) kini dapat membuka modal **Detail Absensi** yang sama dengan Rekap Kehadiran lewat klik nama personel atau tombol **Detail** di tabel maupun daftar kategori; peta di modal Detail Absensi menampilkan dua marker berbeda bila keduanya ada (**M** hijau check-in, **P** biru check-out, fit bounds; jika koordinat sama marker digeser kiri/kanan) plus daftar koordinat. Rekap Harian Strong Point (`/ph?tab=harian`) dan **Rekap Strong Point → Matriks Harian** membuka modal **Detail Absensi Strong Point** (status TA/TC/Lengkap, lanjut dinas, liveness, face match, radius/mock/offline/perlu verifikasi, jam & kanal check-in/out, telat/pulang cepat, alamat + peta marker masuk/pulang, foto) lewat tombol **Detail** di tabel, tombol **Lihat detail absensi** di modal kategori, dan klik sel sesi pada matriks. Peta di `/dashboard` (**Peta Absensi**, **Peta Strong Point**, **Peta Operasi**) dan sub-tab **Peta** pada Rekap Harian (`PetaRekapHarian`) serta Rekap Harian Strong Point (`PetaRekapHarianPh`) menampilkan face match pada popup marker + daftar personel, dengan tombol **Detail absensi** yang membuka modal detail absensi/strong point (komponen `DetailAbsensiHarianModal` dan `DetailAbsensiPhModal`). Diverifikasi: `dashboard` `bun run check` + `bun run build` lulus; uji API DB uji untuk endpoint harian/matriks/rekap absensi + rekap/rekap harian PH 5/5 lulus |
 | **Kartu QR titik dinas** | Halaman **Titik Dinas** memiliki tombol **Cetak Kartu** (massal per satker, pilihan sertakan nonaktif) dan tombol **QR** per baris. QR berisi `SIAPBALI:TITIK:<kode>`; kode 12 karakter stabil diturunkan dari UUID (`TitikDinasDto.kode`) dan ditampilkan sebagai `SB-TD-xxxx-xxxx-xxxx`. Kartu dicetak 4 per A4 (QR 56 mm, error correction H, logo, nama titik, satker, instruksi). **Hanya titik dinas**. Android memakai **ZXing embedded**, web personel memakai **BarcodeDetector + fallback jsQR** untuk scan QR **hanya pada status Dinas Kantor** (check-in/check-out); QR harus cocok dengan titik dinas terdekat, sedangkan status lain dan strong point tidak memakai QR. Server memvalidasi kode bila dikirim; absensi offline dan klien lama tanpa kode tetap diterima. |
 | Aplikasi web personel & atasan | Folder `personel/` (SvelteKit SPA, Tailwind, Bun, port 5174): Beranda, Absensi (status → scan QR → GPS → selfie → kirim) + peta OSM + antrean offline, Strong Point (daftar sesi hari ini + wizard), riwayat; halaman kinerja masih ada di disk tetapi tidak dijangkau navigasi; login memakai kanal `personel_web` |
 | Deteksi lokasi tiruan (fake GPS) | Android memeriksa `Location.isMock`/`isFromMockProvider` + peringatan Developer Options/mock app; server `APP__MOCK_LOCATION_POLICY=flag|reject` (default `flag`, produksi `reject`); antrean mencatat penolakan; panduan `docs/fake-gps.md` |
@@ -102,7 +104,8 @@ Rencana dan status aplikasi iOS (SwiftUI, unlisted App Store): [`ios/README.md`]
 | **Ikon satker pada peta** | `POST/DELETE/GET /api/v1/satker/{id}/foto`; halaman Satker memiliki unggah/pratinjau/hapus ikon; dashboard dipisah menjadi tab **Peta Absensi** dan **Peta Strong Point**; marker memakai ikon satker atau marker bawaan |
 | **Peta rekap bernomor** | Rekap absensi harian dan strong point harian memiliki panel **Personel di Peta** (nomor, nama, pangkat, status); marker bernomor; daftar/matriks rekap diurutkan pangkat tertinggi → terendah. Popup Leaflet marker personel pada dashboard, rekap harian absensi/strong point, tracking, dan modal lokasi menampilkan **Satker** personel + unit (bila ada); diuji Chrome headless pada popup dashboard & rekap harian (5 cek lulus) |
 | **Modul Operasi** | Migrasi `0037_operasi.sql` (`operasi`, `titik_operasi`); endpoint `/operasi`, `/titik-operasi`, rekap harian/rentang + ekspor PDF; halaman sidebar **Operasi** (Daftar Operasi, Titik Operasi, Rekap Harian Operasi, Rekap Operasi) dengan `RekapOperasiHasil.svelte`. Pengelolaan hanya superuser/admin Polda/admin Polres; rekap untuk atasan/pimpinan/admin. Titik operasi **aktif** terdekat dipakai sebagai pembanding jarak/radius; tanggal di luar rentang operasi → `di_luar_rentang=true` data kosong; rekap rentang diiris dengan rentang operasi. Diuji 62 unit test, skrip API (CRUD, check-in/out operasi jam palsu 08:00–11:30 → durasi 210 menit & dalam radius, rekap, PDF, 403 personel, hapus cascade → 404), dan 10 cek UI Chrome headless (grup sidebar terlipat lalu dibuka, tambah operasi, tautan Titik, tambah titik, pilih operasi via Combobox di rekap harian/rentang, tombol Export PDF aktif); skrip sementara dihapus setelah uji |
-| Dokumentasi API | `/docs` (121 path), `/api-docs/openapi.json` |
+| **Modul Mutasi Personel** | Migrasi `0041_mutasi.sql` (`mutasi` + `mutasi_personel`, enum `mutasi_status`/`mutasi_jenis`); halaman **Master Data → Mutasi Personel** (`/mutasi`) dengan tab **Riwayat Mutasi** dan **Mutasi Keluar**, modal buat mutasi multi-select dengan tujuan per baris + tombol bulk **Set Jenis & Tujuan untuk Semua**, modal detail, dan tombol batalkan untuk status terjadwal. Hanya superuser dan admin Polda; tanpa persetujuan dan tanpa lampiran SK. Tanggal hari ini langsung diterapkan; tanggal mendatang disimpan `terjadwal` dan diterapkan otomatis oleh penjadwal (`service/mutasi.rs`, interval 60 detik, tick awal 5 detik, `FOR UPDATE SKIP LOCKED`); gagal validasi → batch `gagal` + `alasan_gagal`. Mutasi keluar Polda menonaktifkan personel (`is_active=false`), mencabut refresh token, melepas atasan/bawahan, menghapus penempatan/jadwal PH mulai tanggal mutasi dan seluruh peran; personel nonaktif dieksklusi dari daftar Data Personel (`ListFilter.hanya_aktif`), matriks, `REKAP_SQL`, `rekap_ph`, dan `rekap_ph_harian`; `PATCH /personel/{id}` menolak pindah satker (diarahkan ke Mutasi Personel) |
+| Dokumentasi API | `/docs` (122 path), `/api-docs/openapi.json` |
 | Backup script | `deploy/backup.sh` (belum dijadwalkan di server) |
 
 **Belum / pekerjaan lanjutan** — lihat §9 backlog.
@@ -476,8 +479,8 @@ mengirim `client=personel_web` dan menyegarkan sesi lewat cookie httpOnly; iOS m
     UI unggah foto profil manual sudah dihapus; `POST /auth/foto` dipertahankan sebagai
     endpoint legacy untuk kompatibilitas aplikasi lama. Berkas disajikan
     `/api/v1/files/{key}` dengan cek pemilik/cakupan (pemilik selalu boleh, personel lain 403).
-    Fitur ini disiapkan untuk face classification; **jangan** menganggap foto ini sebagai
-    verifikasi identitas sampai model pencocokan wajah diterapkan.
+    Sejak integrasi face match (keputusan 53), foto referensi yang lolos validasi sidecar
+    menjadi acuan pencocokan identitas selfie; namun face match tetap bukan anti-spoofing.
 40. **QR titik dinas + titik apel, scan dulu untuk Dinas Kantor.** Kode 12 karakter
 diturunkan dari bagian acak UUID (`kode_titik`), sehingga stabil tanpa kolom tambahan. Cetak
 kartu ada di dashboard (Titik Dinas dan Titik Apel). Android memakai **ZXing embedded** dan
@@ -697,6 +700,42 @@ Release/Staging (`production`); APNs Push Notifications harus aktif di App ID ke
 Web personel memilih config Firebase berdasarkan hostname (staging/localhost → staging)
 atau `VITE_FIREBASE_PROJECT_ID`; VAPID wajib diisi lewat env `VITE_FCM_VAPID_*` agar token
 web terdaftar.
+53. **Face match diputuskan di server lewat sidecar InsightFace.** Sidecar Python
+(`/opt/absensi-face`, systemd `absensi-face.service`) hanya listen `127.0.0.1:7086` dan
+menyediakan `POST /embed` (base64 → wajah terbesar, `det_score`, bbox, embedding 512-d);
+jangan menambah location nginx untuk `/embed`. Backend memanggilnya via `service/face.rs`
+(`FaceClient`); `Settings::face_model` harus sama dengan `FACE_MODEL` sidecar. Migrasi
+`0040_face_match.sql` menambah `personel_wajah_embedding` (FK foto cascade) dan kolom
+`face_match_skor/lulus/model/foto_id` di `absensi` + `absensi_ph`. Kebijakan
+`APP__FACE_MATCH_POLICY`: `off` melewati face match dan validasi unggah (kompatibel
+deployment lama), `flag` menyimpan skor dan menandai `perlu_verifikasi` bila tidak
+cocok/ragu/kualitas rendah/tanpa referensi/sidecar mati, `reject` menolak HTTP 422 (sidecar
+mati 503). Saat policy aktif, unggah foto referensi (`routes/foto_wajah.rs`) wajib lolos:
+tepat satu wajah, `det_score >= APP__FACE_MATCH_MIN_DET_SCORE`, sisi bbox >=
+`APP__FACE_MATCH_MIN_FACE_PX`; seluruh batch di-rollback bila satu berkas gagal. Foto lama
+tidak boleh di-resize massal — sidecar menangani resize/alignment sendiri; cukup jalankan
+`backfill_wajah` (default hanya foto yang belum pernah diproses; `--ditolak` untuk mengulang
+foto ditolak, `--ulang` untuk semua foto, `--batas N`, `--dry-run`; aman dihentikan dan
+dijalankan ulang). Foto ditolak disimpan berstatus `ditolak` dengan alasan dan perlu unggah
+ulang; sidecar mati menghentikan CLI. Untuk 10.000+ foto jalankan bertahap dalam `tmux`/
+`nohup` di luar jam sibuk; panduan ada di `docs/face-match.md`. Detail pemasangan, troubleshooting, dan kalibrasi ambang: `docs/face-match.md`.
+54. **Mutasi personel: batch/SK dengan tujuan per baris, tanpa persetujuan.** Tabel `mutasi`
+(header) + `mutasi_personel` (baris) menyimpan snapshot satker/unit/jabatan/atasan asal dan tujuan
+(`satker_tujuan_id` untuk `dalam_polda`, `instansi_tujuan` untuk `keluar_polda`; CHECK memastikan
+salah satu terisi sesuai jenis). Satu batch boleh berisi banyak personel dengan tujuan berbeda —
+jangan memindahkan tujuan ke header. Tanggal mutasi adalah tanggal penerapan: saat dibuat dengan
+tanggal hari ini (`waktu::hari_ini_wita()`), `service/mutasi.rs::buat_mutasi` menjalankan
+`terapkan_tx` dalam transaksi yang sama; tanggal mendatang disimpan `terjadwal` dan diterapkan oleh
+`mulai_scheduler` (dipanggil dari `main.rs` tanpa bergantung flag push; interval 60 detik, tick awal
+5 detik) yang mengunci header `FOR UPDATE SKIP LOCKED`, menerapkan satu batch per transaksi, dan
+menandai `gagal` + `alasan_gagal` bila validasi gagal (tanpa apply sebagian). Mutasi keluar Polda
+memakai `is_active=false` (bukan `deleted_at`) agar arsipnya tetap tampil di `GET /mutasi/keluar`;
+personel keluar dikecualikan dari daftar personel lewat `ListFilter.hanya_aktif`, dari matriks, dan
+dari `REKAP_SQL`/`rekap_ph`/`rekap_ph_harian` (jangan menambah `AND p.is_active` di
+`repo::personel::list` secara global karena matriks membutuhkan logika historis; pakai flag filter).
+`PATCH /personel/{id}` menolak perubahan `satker_id` (kirim 422) dan form dashboard tidak mengirim
+`satker_id` saat edit; pindah satker wajib lewat Mutasi Personel. Notifikasi dikirim lewat
+`notifikasi::kirim_tx` di dalam transaksi. Riwayat absensi/penilaian tidak diubah.
 
 ---
 
@@ -877,6 +916,8 @@ GET    /admin             POST /admin             GET|PATCH /admin/{id}   POST /
 GET    /personel          POST /personel          GET|PATCH /personel/{id}
 GET|POST /personel/{id}/roles    POST /personel/{id}/reset-password
 GET|POST /personel/{id}/foto-wajah     DELETE /personel/{id}/foto-wajah/{foto_id}
+GET|POST /mutasi          GET /mutasi/{id}         POST /mutasi/{id}/batalkan   # superuser & admin Polda
+GET    /mutasi/keluar?q&page&per_page=     GET /mutasi/personel/{personel_id}
 GET    /titik-dinas       POST /titik-dinas       PATCH|DELETE /titik-dinas/{id}
 GET|POST /operasi         PATCH|DELETE /operasi/{id}     # kelola: superuser/admin Polda/admin Polres
 GET    /operasi/rekap-harian?operasi_id&tanggal=     GET /operasi/rekap-harian/ekspor?operasi_id&tanggal=
@@ -930,25 +971,29 @@ GET    /docs              # di luar /api/v1
 `satker` (3 level, +`jam_pulang_sabtu`) · `personel` (+`atasan_id`, `jenis_akun`, `username`, `sedang_pendidikan`; kolom `unit`/`email` lama, tidak diisi UI baru) ·
 `personel_role` (+`scope_satker_id`) · `refresh_token` (+`kanal` audit) · `titik_dinas` ·
 `personel_foto_wajah` (banyak foto wajah per personel; PK `id`) ·
+`personel_wajah_embedding` (embedding referensi per foto+model, status siap/ditolak/gagal, FK cascade) ·
 `operasi` (nama, `tanggal_mulai`, `tanggal_selesai`, soft delete) · `titik_operasi` (FK
 `operasi_id`, koordinat, `radius_m` default 20, `is_active`, soft delete) ·
-`absensi` (unik personel+tanggal+jenis, `client_uuid` unik, `piket_jenis` untuk status `piket`, `kanal` audit) · `strong_point` (+`satker_id` induk
+`absensi` (unik personel+tanggal+jenis, `client_uuid` unik, `piket_jenis` untuk status `piket`, `kanal` audit, `face_match_*`) · `strong_point` (+`satker_id` induk
 Polda/Polres) · `penempatan_ph` (unik pasangan `personel_id`+`strong_point_id`) ·
 `jadwal_ph` (+`sesi` pagi/sore, `is_arsip`, `disalin_dari_bulan`) ·
-`jadwal_ph_personel` · `absensi_ph` (+`menit_telat`, `menit_pulang_cepat`, `lanjut_status`, `kanal` audit) · `rencana_kerja` ·
+`jadwal_ph_personel` · `absensi_ph` (+`menit_telat`, `menit_pulang_cepat`, `lanjut_status`, `kanal` audit, `face_match_*`) · `rencana_kerja` ·
 `rencana_tahapan` · `hasil_kerja` · `output` · `lampiran` · `periode` · `bobot_indikator` ·
 `periode_satker_kesiapan` · `hari_libur` · `pengaturan_absensi` (singleton: `menit_buka_absensi`,
 `menit_buka_strong_point`) · `penilaian` (unik personel+periode) ·
-`penilaian_detail` (jsonb komponen) · `notifikasi` · `audit_log`.
+`penilaian_detail` (jsonb komponen) · `notifikasi` · `audit_log` ·
+`mutasi` (batch/SK: nomor_sk, tanggal_sk, tanggal_mutasi, status terjadwal/diterapkan/dibatalkan/gagal, dibuat_oleh, diterapkan_at, alasan_gagal) ·
+`mutasi_personel` (snapshot asal + tujuan per baris: jenis dalam_polda/keluar_polda, satker/unit/jabatan/atasan asal & tujuan, instansi_tujuan).
 
 `personel.nrp` hanya wajib untuk `jenis_akun='personel'`; `personel.username` hanya wajib
 untuk `jenis_akun='admin'` (constraint `personel_identitas_check`).
 
-Migrasi: `backend/migrations/0001_init.sql` … `0039_push_notifikasi.sql` (penempatan tetap,
+Migrasi: `backend/migrations/0001_init.sql` … `0041_mutasi.sql` (penempatan tetap,
 fallback bulanan, hapus pola mingguan, pengaturan jam buka `0029`, enum status & piket `0030`/`0031`,
 `personel.sedang_pendidikan` `0032`, kolom liveness `0033`, `absensi.tugas_luar` `0034`, kolom lanjutan strong point `0035`, kolom `kanal` audit `0036`,
 tabel modul Operasi `0037`, kolom liveness `absensi_ph` `0038`, tabel token push `personel_push_token`
-dan log `push_terkirim` `0039`). Status absensi `libur_nasional` menggantikan nama lama
+dan log `push_terkirim` `0039`, tabel `personel_wajah_embedding` + kolom `face_match_*` `0040`,
+tabel `mutasi` + `mutasi_personel` + enum status/jenis mutasi `0041`). Status absensi `libur_nasional` menggantikan nama lama
 `ph` (nama `ph` sekarang khusus modul PH).
 Tambah migrasi baru = file `000N_nama.sql` lalu `sqlx migrate run` + `cargo sqlx prepare` bila
 memakai `query!` (saat ini semua runtime query, jadi `.sqlx` belum diperlukan).
@@ -959,10 +1004,13 @@ memakai `query!` (saat ini semua runtime query, jadi `.sqlx` belum diperlukan).
 
 | Lapis | Perintah | Cakupan |
 |---|---|---|
-| Unit | `cd backend; cargo test` | geofence, scoring, deteksi berkas, kanal login (`as_str`/`dari_str`), policy mock GPS, validasi liveness, status PDF DK tugas luar, status PDF lanjutan PH→DK/PH→DL, status matriks, format durasi & titik terdekat operasi (63 test) |
+| Unit | `cd backend; cargo test` | geofence, scoring, deteksi berkas, kanal login (`as_str`/`dari_str`), policy mock GPS, policy face match, cosine & kualitas referensi wajah, validasi liveness, status PDF DK tugas luar, status PDF lanjutan PH→DK/PH→DL, status matriks, format durasi & titik terdekat operasi, normalisasi input mutasi (75 test) |
 | Lint Rust | `cargo clippy --all-targets -- -D warnings` | — |
 | API e2e | `bun tools/uji/api-smoke.js` (DB `kinerja_test`, API :8091) | RBAC ber-scope, CRUD satker/personel/admin/titik dinas, kesiapan, libur, **penempatan tetap**, **salin jadwal bulanan**, **status & fallback jadwal bulan sebelumnya**, sesi, check-in telat/pulang cepat, rekap rentang, PDF, jam palsu, mock GPS flag, **jam buka superuser**, **status pendidikan/piket 8/12/24 jam/bebas/lepas dinas**, **check-out Dinas Kantor di luar kantor (tugas luar)**, **metadata liveness**. Catatan: sebagian tanggal masih hardcode `2026-11`/`2026-12` sehingga bisa gagal bila dijalankan di bulan lain; blok check-out luar memakai tanggal tetap `2026-09-10`/`2026-09-09` dan lolos 10/10 lewat skrip sementara pada jam palsu `2026-10-15`; **lanjutan strong point pagi** diuji 21/21 lewat skrip sementara (jam palsu `2026-10-14` s.d. `2026-10-19`, termasuk auto-close sesi sore dan validasi 422) |
-| OpenAPI | `bun tools/uji/openapi-check.js` | JSON valid + seluruh `$ref` ada (121 path, 22 schema) |
+| OpenAPI | `bun tools/uji/openapi-check.js` | JSON valid + seluruh `$ref` ada (127 path, 22 schema) |
+| **Modul Mutasi Personel** | `cargo fmt --check`; `cargo clippy --all-targets -- -D warnings`; `cargo test`; `cd dashboard; bun run check; bun run build`; `bun tools/uji/openapi-check.js` | 4 unit test normalisasi (minimal 1 personel, duplikat, satker tujuan wajib, instansi tujuan wajib + pembersihan tujuan satker untuk keluar Polda); type-check & build dashboard lulus; OpenAPI 127 path |
+| **Face match backend** | `cargo test` (unit) + uji API DB `kinerja_test`/fake sidecar + CLI `backfill_wajah` | Unit: policy `off`/`flag`/`reject`, cosine, kualitas referensi. API `flag` 7/7: unggah valid + embedding `siap`, 2 wajah 422, batch gagal rollback, selfie cocok `face_match_lulus=true`, selfie tidak cocok `perlu_verifikasi=true`, tanpa wajah tersimpan `lulus=false`, PH menyimpan `face_match_*` + cermin absensi. `reject` 6/6: valid 200, mismatch/tanpa wajah 422. SELECT list 5/5. Backfill `--dry-run`, `siap`, `ditolak` (2 wajah), `--ulang` lulus. Sidecar asli diuji terpisah di staging/produksi |
+| **Face match dashboard** | `cd dashboard; bun run check; bun run build` + uji API DB uji | Badge face match di semua rekap absensi (matriks, ringkasan, modal detail, Rekap Harian, Verifikasi, Detail per Orang, Riwayat) + rekap Strong Point (ringkasan, matriks harian, detail per personel, Rekap Harian); agregat harian/matriks `face_match_skor` (skor terendah) & `face_match_lulus` (false bila ada gagal); ringkasan `face_match_cocok`/`face_match_gagal`; endpoint `/absensi/harian`, `/absensi/matriks`, `/absensi/rekap`, `/ph/rekap/harian`, `/ph/rekap` diuji 5/5 pada DB uji; modal Detail Absensi Strong Point + sel matriks harian klikabel (`bun run check` 0 error, `bun run build` lulus); peta dashboard/rekap harian menampilkan face match & tombol Detail (`DetailAbsensiHarianModal`, `DetailAbsensiPhModal`; `bun run check` + `bun run build` lulus) |
 | Audit kanal & foto wajah | skrip sementara (DB `kinerja_test`, API :8097) | 47 cek lulus: kanal `android`/`ios`/`personel_web` tersimpan di check-in/check-out (termasuk setelah refresh), riwayat/rekap harian/matriks memuat kanal; self-service unggah/daftar/unduh/hapus foto wajah, lintas pengguna 404/403, admin tetap dapat mengelola; skrip dihapus setelah uji |
 | **Deteksi & crop foto wajah** | uji browser web personel + compile Android | Web: `bun run check`/`build` lulus; modul `wajah.ts` diuji di Chrome (Face Landmarker IMAGE dimuat dari `/mediapipe`, geometri kotak landmark, kanvas/foto tanpa wajah ditolak dengan pesan). Android: `:app:compileProduksiDebugKotlin` lulus (kamera `KameraFotoWajah.kt` + `FotoWajah.kt`). iOS: `FotoWajahProcessor`, `KameraFotoWajahView`, dan pilihan Kamera/Galeri ditambahkan (belum dikompilasi di Windows) |
 | **Modul Operasi** | skrip sementara API + Chrome headless (DB `kinerja_test`, API :8080, Vite :5173) | API: CRUD operasi/titik, check-in/out status operasi jam palsu 08:00–11:30 → durasi 210 menit & dalam radius, rekap harian/rentang + flag luar rentang, PDF valid, personel 403, hapus operasi cascade. UI: grup Operasi terlipat (buka → 4 submenu), tambah operasi, tautan Titik, titik terikat operasi, tambah titik, pilih operasi via Combobox di rekap harian/rentang, tombol Export PDF aktif (10 cek lulus); skrip dihapus setelah uji |

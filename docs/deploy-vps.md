@@ -77,6 +77,7 @@ sudo chmod 750 /var/lib/absensi /var/lib/absensi/uploads
 |---|---|
 | `/opt/absensi/kinerja-api` | Biner API |
 | `/opt/absensi/seed` | Biner seed demo |
+| `/opt/absensi/backfill_wajah` | CLI backfill embedding foto wajah (face match) |
 | `/etc/absensi/absensi.env` | Konfigurasi rahasia (root:absensi, 640) |
 | `/var/lib/absensi/uploads` | Foto absensi/strong point, lampiran, bukti output |
 | `/var/www/absensi` | Hasil `dashboard/build` |
@@ -93,16 +94,17 @@ berarsitektur Linux, build harus dilakukan di Linux (atau container Linux) agar 
 
 ```bash
 cd backend
-cargo build --release --bin kinerja-api --bin seed
-ls -lh target/release/kinerja-api target/release/seed
+cargo build --release --bin kinerja-api --bin seed --bin backfill_wajah
+ls -lh target/release/kinerja-api target/release/seed target/release/backfill_wajah
 ```
 
 Salin ke VPS:
 
 ```bash
 scp backend/target/release/kinerja-api backend/target/release/seed \
-    user@vps:/tmp/
-sudo install -m 755 -o absensi -g absensi /tmp/kinerja-api /tmp/seed /opt/absensi/
+    backend/target/release/backfill_wajah user@vps:/tmp/
+sudo install -m 755 -o absensi -g absensi \
+    /tmp/kinerja-api /tmp/seed /tmp/backfill_wajah /opt/absensi/
 ```
 
 ### 3.2 Dashboard
@@ -189,6 +191,12 @@ APP__PUSH_DRY_RUN=false
 APP__PUSH_INTERVAL_DETIK=300
 APP__FCM_PROJECT_ID=
 APP__FCM_SERVICE_ACCOUNT_PATH=
+APP__FACE_MATCH_POLICY=off
+APP__FACE_SERVICE_URL=http://127.0.0.1:7086
+APP__FACE_MODEL=buffalo_sc
+APP__FACE_MATCH_THRESHOLD=0.45
+APP__FACE_MATCH_MIN_DET_SCORE=0.5
+APP__FACE_MATCH_MIN_FACE_PX=80
 EOF
 
 sudo chown root:absensi /etc/absensi/absensi.env
@@ -244,6 +252,14 @@ Catatan:
   diakses di root domain web personel. Domain `https://personel-staging.vinrul.my.id` otomatis
   memakai konfigurasi Firebase staging, sedangkan `https://personel.jagradewata.id` memakai
   produksi; kedua VAPID key di-embed saat build lalu dipilih menurut hostname.
+- **Face match** (`APP__FACE_MATCH_POLICY=off|flag|reject`, default `off`): backend memanggil
+  sidecar InsightFace di `APP__FACE_SERVICE_URL` (default `http://127.0.0.1:7086`, hanya
+  localhost). `APP__FACE_MODEL` harus sama dengan `FACE_MODEL` sidecar. `flag` menyimpan skor
+  dan menandai `perlu_verifikasi=true` bila tidak cocok/ragu; `reject` menolak selfie dengan
+  HTTP 422 (sidecar mati → 503). Saat kebijakan aktif (`flag`/`reject`), unggah foto referensi
+  divalidasi sidecar (tepat satu wajah, `det_score` dan ukuran wajah cukup) dan embedding
+  disimpan; foto lama dihitung lewat CLI `/opt/absensi/backfill_wajah`. Pemasangan sidecar,
+  konfigurasi, backfill, dan kalibrasi ambang: [`face-match.md`](face-match.md).
 
 ---
 
@@ -556,6 +572,7 @@ Salin hasil backup ke luar VPS (mis. object storage) secara berkala.
 # backend
 sudo systemctl stop absensi-api
 sudo install -m 755 -o absensi -g absensi kinerja-api /opt/absensi/kinerja-api
+sudo install -m 755 -o absensi -g absensi backfill_wajah /opt/absensi/backfill_wajah
 sudo systemctl start absensi-api
 
 # frontend (dari mesin pengembang)
@@ -572,6 +589,18 @@ sudo chown -R www-data:www-data /var/www/absensi /var/www/personel
 
 Migrasi baru dijalankan otomatis saat API start (`APP__RUN_MIGRATIONS=true`). Jangan jalankan
 seed `--reset` pada database produksi.
+
+Setelah biner API baru (migrasi `0040_face_match.sql`) terpasang dan sidecar face match
+berjalan, jalankan backfill embedding foto wajah yang sudah ada (panduan lengkap di
+[`face-match.md`](face-match.md)):
+
+```bash
+sudo -u absensi bash -c 'set -a; . /etc/absensi/absensi.env; set +a; /opt/absensi/backfill_wajah --dry-run'
+sudo -u absensi bash -c 'set -a; . /etc/absensi/absensi.env; set +a; /opt/absensi/backfill_wajah'
+```
+
+Untuk antrean besar (10.000+ foto), jalankan bertahap dengan `--batas` di sesi `tmux`/
+`nohup` di luar jam sibuk; panduan lengkap ada di [`face-match.md`](face-match.md).
 
 Untuk mengaktifkan mode ketat liveness setelah pembaruan aplikasi mobile tersebar, ubah di
 `/etc/absensi/absensi.env` (staging maupun produksi sesuai kesiapan masing-masing):

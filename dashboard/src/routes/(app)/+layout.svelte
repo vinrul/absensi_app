@@ -63,7 +63,8 @@
 					roles: ['admin_sistem', 'admin_polda', 'admin_polres']
 				},
 				{ href: '/libur', label: 'Hari Libur', roles: semuaRole },
-				{ href: '/personel', label: 'Data Personel', roles: adminRole }
+				{ href: '/personel', label: 'Data Personel', roles: adminRole },
+				{ href: '/mutasi', label: 'Mutasi Personel', roles: adminPenuhRole }
 			]
 		},
 		{
@@ -188,6 +189,7 @@
 			'/satker',
 			'/personel',
 			'/libur',
+			'/mutasi',
 			'/absensi/titik-dinas',
 			'/absensi/titik-apel'
 		];
@@ -311,6 +313,7 @@
 			'/satker',
 			'/personel',
 			'/libur',
+			'/mutasi',
 			'/absensi/titik-dinas',
 			'/absensi/titik-apel'
 		];

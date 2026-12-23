@@ -216,8 +216,16 @@ memperoleh akses pengelolaan titik apel.
   0..1. Cuti/izin/sakit tidak memerlukan selfie.
 - Deteksi wajah dan liveness gerak tahap 1 hanya membuktikan ada wajah yang bergerak sesuai
   tantangan pada frame kamera, bukan bahwa wajah itu milik pemilik akun atau bebas dari
-  replay. Verifikasi identitas (pencocokan dengan selfie acuan) dan anti-spoofing lapisan
-  kedua direncanakan sebagai tahap berikutnya; lihat `docs/selfie.md`.
+  replay. **Face match** selfie terhadap foto referensi personel diputuskan di server lewat
+  sidecar InsightFace (SCRFD-500M + ArcFace MobileFaceNet, embedding 512-d) dengan kebijakan
+  `APP__FACE_MATCH_POLICY=off|flag|reject`; skor cosine, status lulus, model, dan foto
+  referensi disimpan di `absensi`/`absensi_ph` (`face_match_*`) dan dikembalikan di DTO.
+  Mode `flag` menandai `perlu_verifikasi` bila wajah tidak cocok/ragu, mode `reject` menolak
+  HTTP 422. Rincian pemasangan, backfill foto lama, dan kalibrasi: `docs/face-match.md`.
+  Dashboard menampilkan hasil face match (skor cosine dan badge lulus/gagal) di Rekap
+  Kehadiran (matriks & ringkasan), Rekap Harian, Verifikasi Offline, Detail per Orang,
+  Riwayat Absensi, Rekap Harian Strong Point, Rekap Strong Point, dan detail per personel
+  Strong Point. Anti-spoofing lapisan kedua belum diterapkan; lihat `docs/selfie.md`.
 - Dashboard **Rekap Kehadiran** menampilkan status liveness (lulus/gagal) pada matriks harian
   dan modal verifikasi. Strong Point (web personel, Android, iOS) memakai selfie wajib dengan
   active liveness `kedip_tengok` untuk check-in dan check-out; metadata disimpan di
@@ -243,9 +251,10 @@ memperoleh akses pengelolaan titik apel.
   di perangkat (MediaPipe Face Landmarker/Face Detector di web personel & Android, Vision di
   iOS), menolak foto tanpa wajah, lalu memotong persegi di sekitar wajah (1,6x sisi wajah
   terbesar, hasil JPEG maks. 640 px) sebelum diunggah. Berkas `foto_url` disajikan lewat
-  `/api/v1/files/{key}` dengan cek pemilik atau pengelola dalam cakupan satker. Foto ini
-  **belum dipakai** untuk absensi; disiapkan untuk face classification/pencocokan wajah tahap
-  berikutnya.
+  `/api/v1/files/{key}` dengan cek pemilik atau pengelola dalam cakupan satker. Saat kebijakan
+  face match aktif (`flag`/`reject`), unggahan divalidasi sidecar (tepat satu wajah,
+  `det_score` dan ukuran wajah minimal) dan embedding-nya disimpan di
+  `personel_wajah_embedding` (migrasi `0040`); foto lama dihitung lewat CLI `backfill_wajah`.
 - Foto bukti absensi yang diunggah dari Android dapat dilihat di dashboard: galeri pada rekap
   absensi dan tombol Masuk/Pulang pada detail per orang. Berkas hanya dapat diakses pemilik atau
   pengelola dalam cakupan satker.
@@ -802,6 +811,38 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
   push; kanal notifikasi Android `pengingat`. Web personel memakai service worker
   `firebase-messaging-sw.js` dengan konfigurasi Firebase dipilih menurut hostname/lingkungan.
 - Detail operasional dan pengujian: [`deploy-vps.md`](deploy-vps.md) dan [`HANDOFF.md`](HANDOFF.md).
+
+### FR-27 Mutasi personel
+- Menu **Master Data → Mutasi Personel** hanya untuk **superuser (`admin_sistem`)** dan **admin Polda**
+  (`admin_polda`). Tidak ada alur pengajuan/persetujuan dan tidak ada lampiran SK; `nomor_sk` serta
+  `tanggal_sk` opsional.
+- Dua jenis mutasi: **Dalam Polda** (pindah `satker` tujuan, boleh Polres atau Satker) dan
+  **Keluar Polda** (personel dinonaktifkan dan tidak dihitung lagi di Data Personel maupun seluruh
+  dashboard/rekap).
+- Satu batch/SK dapat berisi banyak personel (**multi-select**) dan **tujuan disimpan per baris**
+  sehingga satu SK boleh berisi tujuan berbeda. Form menyediakan tombol **Set Jenis & Tujuan untuk
+  Semua** (lalu tiap baris tetap dapat diubah) untuk menangani personel yang mutasinya berbeda
+  satker/instansi.
+- **Tanggal mutasi = tanggal diterapkan**. Tanggal hari ini (default) langsung diterapkan dalam
+  satu transaksi; tanggal mendatang disimpan berstatus **terjadwal** lalu diterapkan otomatis oleh
+  penjadwal latar belakang saat tanggal tiba. Tanggal sebelum hari ini ditolak. Mutasi berstatus
+  terjadwal dapat dibatalkan.
+- Efek **dalam Polda**: `satker_id`, unit, jabatan, dan atasan tujuan diperbarui; atasan lama di
+  satker asal dilepas; bawahan di satker asal yang mengarah ke personel dilepas; penempatan PH,
+  jadwal PH mulai tanggal mutasi, dan peran ber-scope satker asal dihapus; notifikasi dikirim.
+- Efek **keluar Polda**: `is_active=false` (bukan hapus data), atasan/bawahan dilepas, seluruh
+  refresh token dicabut, penempatan PH, jadwal PH mulai tanggal mutasi, dan semua peran dihapus;
+  baris mutasi tampil di tab **Mutasi Keluar** di Master Data. Riwayat absensi, absensi PH, rencana,
+  hasil, output, dan penilaian tidak diubah.
+- Validasi saat penerapan mencakup personel aktif, belum punya mutasi terjadwal lain, satker tujuan
+  aktif dan bukan satker asal, atasan tujuan berada di satker tujuan serta berperan atasan/pimpinan,
+  dan `instansi_tujuan` wajib untuk mutasi keluar. Bila gagal saat penerapan terjadwal, seluruh
+  batch di-rollback dan ditandai **gagal** beserta alasannya.
+- Perpindahan satker tidak dapat dilakukan lewat `PATCH /personel/{id}`; perubahan satker wajib
+  melalui menu Mutasi Personel.
+- Endpoint: `GET|POST /api/v1/mutasi`, `GET /api/v1/mutasi/{id}`,
+  `POST /api/v1/mutasi/{id}/batalkan`, `GET /api/v1/mutasi/keluar`, dan
+  `GET /api/v1/mutasi/personel/{personel_id}`.
 
 ## 6. Kebutuhan non-fungsional
 

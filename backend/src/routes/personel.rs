@@ -181,6 +181,7 @@ pub async fn list_personel(
             pangkat,
             urut_pangkat,
             urut_foto,
+            hanya_aktif: true,
             limit: per_page,
             offset,
         },
@@ -431,10 +432,10 @@ pub async fn update_personel(
     }
 
     if let Some(satker_id) = req.satker_id
-        && !akses::boleh_kelola_personel_id(&state.pool, user.role_scopes(), satker_id).await?
+        && satker_id != existing.satker_id
     {
-        return Err(AppError::Forbidden(
-            "Satker tujuan berada di luar cakupan admin".into(),
+        return Err(AppError::Unprocessable(
+            "Pindah satker personel dilakukan melalui menu Mutasi Personel".into(),
         ));
     }
 

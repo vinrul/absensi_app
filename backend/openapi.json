@@ -20,6 +20,7 @@
     { "name": "laporan", "description": "Laporan cetak dan CSV" },
     { "name": "pengaturan", "description": "Pengaturan global jam buka absensi dan strong point (superuser)" },
     { "name": "operasi", "description": "Operasi: daftar operasi, titik operasi, rekap harian dan rekap rentang tanggal" },
+    { "name": "mutasi", "description": "Mutasi personel: dalam Polda (pindah satker) dan keluar Polda (nonaktif)" },
     { "name": "sistem", "description": "Kesehatan, notifikasi, audit" }
   ],
   "components": {
@@ -560,7 +561,7 @@
       "post": {
         "tags": ["auth"],
         "summary": "Unggah foto wajah milik sendiri (multipart, JPG/PNG maks. 5 MB)",
-        "description": "Personel dapat mengunggah beberapa foto referensi face match. Maksimal 10 berkas per unggahan dan total 20 foto per personel. Foto pertama yang diunggah dipakai sebagai foto profil/avatar.",
+        "description": "Personel dapat mengunggah beberapa foto referensi face match. Maksimal 10 berkas per unggahan dan total 20 foto per personel. Foto pertama yang diunggah dipakai sebagai foto profil/avatar. Saat APP__FACE_MATCH_POLICY aktif (flag/reject), setiap foto divalidasi sidecar: harus tepat satu wajah dengan det_score dan ukuran wajah minimal; foto tidak valid ditolak 422 dan sidecar mati 503.",
         "requestBody": {
           "required": true,
           "content": {
@@ -575,7 +576,7 @@
             }
           }
         },
-        "responses": { "200": { "description": "Daftar foto wajah terbaru", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/FotoWajah" } } } } }, "413": { "description": "Foto lebih dari 5 MB" }, "422": { "description": "Format bukan JPG/PNG atau batas jumlah foto terlampaui" } }
+        "responses": { "200": { "description": "Daftar foto wajah terbaru", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/FotoWajah" } } } } }, "413": { "description": "Foto lebih dari 5 MB" }, "422": { "description": "Format bukan JPG/PNG, batas jumlah foto terlampaui, atau wajah tidak memenuhi syarat face match" }, "503": { "description": "Sidecar face match tidak tersedia saat kebijakan face match aktif" } }
       }
     },
     "/foto-wajah/{foto_id}": {
@@ -991,7 +992,7 @@
       "post": {
         "tags": ["master"],
         "summary": "Unggah beberapa foto wajah personel (admin dalam cakupan)",
-        "description": "Menerima multipart dengan satu atau lebih field `foto` (JPG/PNG, maks. 5 MB per foto, maks. 10 berkas per unggahan, total 20 foto per personel). Foto pertama yang diunggah dipakai sebagai foto profil/avatar personel.",
+        "description": "Menerima multipart dengan satu atau lebih field `foto` (JPG/PNG, maks. 5 MB per foto, maks. 10 berkas per unggahan, total 20 foto per personel). Foto pertama yang diunggah dipakai sebagai foto profil/avatar personel. Saat APP__FACE_MATCH_POLICY aktif (flag/reject), setiap foto divalidasi sidecar: harus tepat satu wajah dengan det_score dan ukuran wajah minimal; foto tidak valid ditolak 422 dan sidecar mati 503.",
         "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
         "requestBody": {
           "required": true,
@@ -1007,7 +1008,7 @@
             }
           }
         },
-        "responses": { "200": { "description": "Daftar foto wajah terbaru", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/FotoWajah" } } } } }, "403": { "description": "Bukan admin atau di luar cakupan" }, "413": { "description": "Foto lebih dari 5 MB" }, "422": { "description": "Format bukan JPG/PNG atau batas jumlah foto terlampaui" } }
+        "responses": { "200": { "description": "Daftar foto wajah terbaru", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/FotoWajah" } } } } }, "403": { "description": "Bukan admin atau di luar cakupan" }, "413": { "description": "Foto lebih dari 5 MB" }, "422": { "description": "Format bukan JPG/PNG, batas jumlah foto terlampaui, atau wajah tidak memenuhi syarat face match" }, "503": { "description": "Sidecar face match tidak tersedia saat kebijakan face match aktif" } }
       }
     },
     "/personel/{id}/foto-wajah/{foto_id}": {
@@ -1343,7 +1344,7 @@
       "post": {
         "tags": ["ph"],
         "summary": "Check-in / check-out Strong Point (wajib lokasi)",
-          "description": "Lokasi wajib berada dalam radius salah satu titik penempatan anggota (server memilih titik terdekat dan menyimpannya). Satu jadwal = satu sesi pagi/sore, satu check-in dan satu check-out. Check-in hanya dalam jendela sesi (30 menit sebelum mulai sampai jam selesai); keterlambatan dicatat dalam menit. Check-out setelah check-in dan dicatat sebagai pulang cepat bila sebelum jam selesai. Khusus check-out strong point pagi, `lanjut_status` (`dinas_kantor` atau `dinas_luar`) membuat sesi absensi lanjutan otomatis dalam satu hari: Dinas Kantor cukup check-out di akhir hari, Dinas Luar dimulai dari check-out strong point dan cukup check-out di akhir tugas; kosong/null berarti selesai. Lanjutan berakhir otomatis saat check-in strong point sore. Klien baru mengirim metadata active liveness (`liveness_passed`, `liveness_challenge`, `liveness_skor`); nilai `liveness_passed=false` (gagal/fallback unggah foto) membuat absensi PH ditandai `perlu_verifikasi`, sedangkan `null`/tidak ada untuk kompatibilitas klien lama. Dengan `APP__STRONG_POINT_REQUIRE_LIVENESS=true`, server mewajibkan `foto_base64` dan metadata liveness lulus (`liveness_passed=true` dan `liveness_challenge` tidak kosong) untuk check-in maupun check-out, menolak 422 bila tidak ada. Mock GPS ditolak bila kebijakan server reject.",
+          "description": "Lokasi wajib berada dalam radius salah satu titik penempatan anggota (server memilih titik terdekat dan menyimpannya). Satu jadwal = satu sesi pagi/sore, satu check-in dan satu check-out. Check-in hanya dalam jendela sesi (30 menit sebelum mulai sampai jam selesai); keterlambatan dicatat dalam menit. Check-out setelah check-in dan dicatat sebagai pulang cepat bila sebelum jam selesai. Khusus check-out strong point pagi, `lanjut_status` (`dinas_kantor` atau `dinas_luar`) membuat sesi absensi lanjutan otomatis dalam satu hari: Dinas Kantor cukup check-out di akhir hari, Dinas Luar dimulai dari check-out strong point dan cukup check-out di akhir tugas; kosong/null berarti selesai. Lanjutan berakhir otomatis saat check-in strong point sore. Klien baru mengirim metadata active liveness (`liveness_passed`, `liveness_challenge`, `liveness_skor`); nilai `liveness_passed=false` (gagal/fallback unggah foto) membuat absensi PH ditandai `perlu_verifikasi`, sedangkan `null`/tidak ada untuk kompatibilitas klien lama. Dengan `APP__STRONG_POINT_REQUIRE_LIVENESS=true`, server mewajibkan `foto_base64` dan metadata liveness lulus (`liveness_passed=true` dan `liveness_challenge` tidak kosong) untuk check-in maupun check-out, menolak 422 bila tidak ada. Mock GPS ditolak bila kebijakan server reject. Face match selfie mengikuti kebijakan APP__FACE_MATCH_POLICY yang sama dengan absensi harian dan hasilnya disimpan di absensi_ph (face_match_skor/lulus/model/foto_id) serta baris cermin absensi.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1371,7 +1372,7 @@
             }
           }
         },
-        "responses": { "200": { "description": "Tercatat; respons absensi memuat `kanal` klien (web/android/personel_web/ios) dan metadata `liveness_passed`/`liveness_challenge`/`liveness_skor`" }, "403": { "description": "Bukan peserta jadwal" }, "409": { "description": "Sudah check-in/check-out pada sesi ini" }, "422": { "description": "Di luar radius / GPS tidak ada / di luar jam sesi / check-out tanpa check-in / skor liveness di luar 0..1 / selfie atau liveness wajib belum lulus" } }
+        "responses": { "200": { "description": "Tercatat; respons absensi memuat `kanal` klien (web/android/personel_web/ios) dan metadata `liveness_passed`/`liveness_challenge`/`liveness_skor`" }, "403": { "description": "Bukan peserta jadwal" }, "409": { "description": "Sudah check-in/check-out pada sesi ini" }, "422": { "description": "Di luar radius / GPS tidak ada / di luar jam sesi / check-out tanpa check-in / skor liveness di luar 0..1 / selfie atau liveness wajib belum lulus / face match ditolak" }, "503": { "description": "Sidecar face match tidak tersedia saat APP__FACE_MATCH_POLICY=reject" } }
       }
     },
     "/ph/absensi/saya": {
@@ -1481,12 +1482,13 @@
       "post": {
         "tags": ["absensi"],
         "summary": "Catat absensi check-in/check-out",
-          "description": "Idempoten terhadap client_uuid. Server menentukan check-in atau check-out: bila ada catatan terbuka yang masih dalam batas, permintaan menjadi check-out tanpa perlu status baru. Bila catatan terbuka adalah Dinas Kantor dan klien mengirim `status_kehadiran=dinas_luar` atau `checkout_luar=true`, server mencatat satu check-out Dinas Kantor di luar kantor (tugas luar, boleh di luar radius tanpa QR; status tetap `dinas_kantor`, `tugas_luar=true`, jam pulang terisi) tanpa membuat sesi Dinas Luar baru; data lama dua siklus tetap ditandai `alih_dari=dinas_kantor` (DK → DL). Check-out Dinas Luar boleh di luar jam kerja dan tanpa radius, tetapi tetap harus pada hari yang sama (sebelum tengah malam). Klien baru mengirim metadata active liveness (`liveness_passed`, `liveness_challenge`, `liveness_skor`); nilai `liveness_passed=false` (gagal/fallback unggah foto) membuat absensi ditandai `perlu_verifikasi`, sedangkan `null`/tidak ada untuk kompatibilitas klien lama. Dengan `APP__ABSENSI_REQUIRE_LIVENESS=true`, status yang wajib selfie juga wajib metadata liveness lulus (`liveness_passed=true` dan `liveness_challenge` tidak kosong), menolak 422 bila tidak ada. Piket 8/12/24 jam dibuka check-out maksimal durasi + 1 jam (9/13/25 jam); lewat batas itu permintaan berikutnya menjadi check-in baru. Piket Bebas, Pendidikan, dan Lepas Dinas cukup check-in tanpa check-out; Piket Bebas tanpa kewajiban radius, Pendidikan hanya untuk personel yang ditandai admin (sedang_pendidikan). Dinas Kantor memakai jendela jam masuk − menit_buka_absensi (pengaturan superuser) s.d. jam pulang, strong point memakai jadwalnya, dan Dinas Kantor ditolak bila hari itu ada jadwal strong point pagi (PH sore tetap memperbolehkan Dinas Kantor/Apel pada pagi hari). `kode_apel` menandai check-in via titik apel global (radius titik apel); check-out wajib di titik dinas dan QR apel ditolak. Absensi via apel tetap berstatus `dinas_kantor` dengan `via_apel=true`. Menolak (422) bila di luar radius titik dinas untuk status yang membutuhkan radius. Check-out piket lebih awal dari durasi diterima dan dicatat sebagai menit pulang cepat. Bila server memakai `APP__MOCK_LOCATION_POLICY=reject`, permintaan dengan `is_mock_suspect=true` ditolak 422; policy `flag` menyimpan data dengan `perlu_verifikasi=true`.",
+          "description": "Idempoten terhadap client_uuid. Server menentukan check-in atau check-out: bila ada catatan terbuka yang masih dalam batas, permintaan menjadi check-out tanpa perlu status baru. Bila catatan terbuka adalah Dinas Kantor dan klien mengirim `status_kehadiran=dinas_luar` atau `checkout_luar=true`, server mencatat satu check-out Dinas Kantor di luar kantor (tugas luar, boleh di luar radius tanpa QR; status tetap `dinas_kantor`, `tugas_luar=true`, jam pulang terisi) tanpa membuat sesi Dinas Luar baru; data lama dua siklus tetap ditandai `alih_dari=dinas_kantor` (DK → DL). Check-out Dinas Luar boleh di luar jam kerja dan tanpa radius, tetapi tetap harus pada hari yang sama (sebelum tengah malam). Klien baru mengirim metadata active liveness (`liveness_passed`, `liveness_challenge`, `liveness_skor`); nilai `liveness_passed=false` (gagal/fallback unggah foto) membuat absensi ditandai `perlu_verifikasi`, sedangkan `null`/tidak ada untuk kompatibilitas klien lama. Dengan `APP__ABSENSI_REQUIRE_LIVENESS=true`, status yang wajib selfie juga wajib metadata liveness lulus (`liveness_passed=true` dan `liveness_challenge` tidak kosong), menolak 422 bila tidak ada. Piket 8/12/24 jam dibuka check-out maksimal durasi + 1 jam (9/13/25 jam); lewat batas itu permintaan berikutnya menjadi check-in baru. Piket Bebas, Pendidikan, dan Lepas Dinas cukup check-in tanpa check-out; Piket Bebas tanpa kewajiban radius, Pendidikan hanya untuk personel yang ditandai admin (sedang_pendidikan). Dinas Kantor memakai jendela jam masuk − menit_buka_absensi (pengaturan superuser) s.d. jam pulang, strong point memakai jadwalnya, dan Dinas Kantor ditolak bila hari itu ada jadwal strong point pagi (PH sore tetap memperbolehkan Dinas Kantor/Apel pada pagi hari). `kode_apel` menandai check-in via titik apel global (radius titik apel); check-out wajib di titik dinas dan QR apel ditolak. Absensi via apel tetap berstatus `dinas_kantor` dengan `via_apel=true`. Menolak (422) bila di luar radius titik dinas untuk status yang membutuhkan radius. Check-out piket lebih awal dari durasi diterima dan dicatat sebagai menit pulang cepat. Bila server memakai `APP__MOCK_LOCATION_POLICY=reject`, permintaan dengan `is_mock_suspect=true` ditolak 422; policy `flag` menyimpan data dengan `perlu_verifikasi=true`. Face match selfie terhadap foto referensi personel diputuskan server lewat sidecar InsightFace sesuai APP__FACE_MATCH_POLICY (off/flag/reject): flag menyimpan face_match_skor/lulus/model/foto_id dan menandai perlu_verifikasi bila tidak cocok/ragu; reject menolak 422 bila wajah tidak cocok atau referensi belum ada, dan 503 bila sidecar tidak tersedia.",
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AbsensiRequest" } } } },
         "responses": {
           "200": { "description": "Tercatat; field `aksi` bernilai `checkin`, `checkout`, atau `ulang`" },
           "409": { "description": "Absensi hari ini sudah lengkap / status sekali sehari sudah tercatat" },
-          "422": { "description": "Di luar radius, GPS tidak ada, di luar jendela waktu, hari ini wajib strong point, atau selfie/liveness wajib belum lulus" }
+          "422": { "description": "Di luar radius, GPS tidak ada, di luar jendela waktu, hari ini wajib strong point, selfie/liveness wajib belum lulus, atau face match ditolak" },
+                    "503": { "description": "Sidecar face match tidak tersedia saat APP__FACE_MATCH_POLICY=reject" }
         }
       },
       "get": {
@@ -2301,6 +2303,95 @@
           { "name": "personel_id", "in": "query", "schema": { "type": "string", "format": "uuid" } }
         ],
         "responses": { "200": { "description": "Daftar lokasi terakhir", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/LokasiTerakhir" } } } } }, "403": { "description": "Hanya pimpinan/atasan/admin global/admin Polda; admin satker/polres ditolak" } }
+      }
+    },
+    "/mutasi": {
+      "get": {
+        "tags": ["mutasi"],
+        "summary": "Daftar batch mutasi personel (superuser dan admin Polda)",
+        "parameters": [
+          { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["terjadwal", "diterapkan", "dibatalkan", "gagal"] } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1 } },
+          { "name": "per_page", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 200 } }
+        ],
+        "responses": { "200": { "description": "Daftar batch mutasi beserta jumlah personel, ringkasan tujuan, dan status" }, "403": { "description": "Hanya superuser dan admin Polda" } }
+      },
+      "post": {
+        "tags": ["mutasi"],
+        "summary": "Buat mutasi personel (multi-select, tujuan per baris)",
+        "description": "Satu batch/SK dapat berisi banyak personel dengan tujuan berbeda. Bila tanggal_mutasi hari ini, mutasi langsung diterapkan dalam satu transaksi; bila tanggal mendatang, status terjadwal dan diterapkan otomatis oleh penjadwal. Tanggal sebelum hari ini ditolak. Tanpa lampiran SK dan tanpa alur persetujuan.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["tanggal_mutasi", "personel"],
+                "properties": {
+                  "nomor_sk": { "type": "string", "nullable": true },
+                  "tanggal_sk": { "type": "string", "format": "date", "nullable": true },
+                  "tanggal_mutasi": { "type": "string", "format": "date" },
+                  "keterangan": { "type": "string", "nullable": true },
+                  "personel": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 500,
+                    "items": {
+                      "type": "object",
+                      "required": ["personel_id", "jenis"],
+                      "properties": {
+                        "personel_id": { "type": "string", "format": "uuid" },
+                        "jenis": { "type": "string", "enum": ["dalam_polda", "keluar_polda"] },
+                        "satker_tujuan_id": { "type": "string", "format": "uuid", "nullable": true, "description": "Wajib untuk dalam_polda; boleh Polres atau Satker" },
+                        "instansi_tujuan": { "type": "string", "nullable": true, "description": "Wajib untuk keluar_polda" },
+                        "unit_tujuan": { "type": "string", "nullable": true },
+                        "jabatan_tujuan": { "type": "string", "nullable": true },
+                        "atasan_tujuan_id": { "type": "string", "format": "uuid", "nullable": true, "description": "Opsional; harus personel aktif di satker tujuan berperan atasan/pimpinan" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Mutasi dibuat dan detailnya dikembalikan (status diterapkan bila tanggal hari ini, terjadwal bila tanggal mendatang)" }, "403": { "description": "Hanya superuser dan admin Polda, atau di luar cakupan" }, "422": { "description": "Validasi gagal (tanggal lampau, personel nonaktif/duplikat, satker tujuan tidak valid, instansi kosong, atasan tidak valid)" } }
+      }
+    },
+    "/mutasi/{id}": {
+      "get": {
+        "tags": ["mutasi"],
+        "summary": "Detail batch mutasi beserta seluruh baris personel",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": { "200": { "description": "Detail mutasi dan daftar personel" }, "403": { "description": "Hanya superuser dan admin Polda" }, "404": { "description": "Mutasi tidak ditemukan" } }
+      }
+    },
+    "/mutasi/{id}/batalkan": {
+      "post": {
+        "tags": ["mutasi"],
+        "summary": "Batalkan mutasi berstatus terjadwal",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": { "200": { "description": "Mutasi dibatalkan; detail terbaru dikembalikan" }, "403": { "description": "Hanya superuser dan admin Polda" }, "404": { "description": "Mutasi tidak ditemukan" }, "409": { "description": "Mutasi tidak berstatus terjadwal" } }
+      }
+    },
+    "/mutasi/keluar": {
+      "get": {
+        "tags": ["mutasi"],
+        "summary": "Arsip personel mutasi keluar Polda yang sudah diterapkan",
+        "parameters": [
+          { "name": "q", "in": "query", "schema": { "type": "string" }, "description": "Cari nama, NRP, atau instansi tujuan" },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1 } },
+          { "name": "per_page", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 200 } }
+        ],
+        "responses": { "200": { "description": "Daftar arsip mutasi keluar (nama, NRP, pangkat, satker asal, instansi tujuan, tanggal mutasi, nomor SK, keterangan)" }, "403": { "description": "Hanya superuser dan admin Polda" } }
+      }
+    },
+    "/mutasi/personel/{personel_id}": {
+      "get": {
+        "tags": ["mutasi"],
+        "summary": "Riwayat mutasi seorang personel",
+        "parameters": [{ "name": "personel_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": { "200": { "description": "Daftar riwayat mutasi personel" }, "403": { "description": "Hanya superuser dan admin Polda" } }
       }
     }
   }

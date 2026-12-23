@@ -36,11 +36,11 @@
 		{ nilai: 'dinas_luar', label: 'Dinas Luar', ikon: 'pin' },
 		{ nilai: 'ph', label: 'PH', ikon: 'user', ket: 'Perintah Hadir' },
 		{ nilai: 'piket', label: 'Piket / Shift', ikon: 'lock', ket: '8/12/24 jam, bebas, atau lepas dinas' },
+		{ nilai: 'operasi', label: 'Operasi / Pam', ikon: 'alert', ket: 'Boleh di luar radius kantor' },
 		{ nilai: 'pendidikan', label: 'Pendidikan', ikon: 'user', ket: 'Khusus personel pendidikan' },
 		{ nilai: 'cuti', label: 'Cuti', ikon: 'calendar' },
 		{ nilai: 'izin', label: 'Izin', ikon: 'file' },
-		{ nilai: 'sakit', label: 'Sakit', ikon: 'shield' },
-		{ nilai: 'tanpa_keterangan', label: 'Tanpa Keterangan', ikon: 'alert' }
+		{ nilai: 'sakit', label: 'Sakit', ikon: 'shield' }
 	];
 
 	type PilihanPiket = PiketJenis | 'lepas_dinas';

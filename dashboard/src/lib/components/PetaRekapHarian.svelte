@@ -10,9 +10,13 @@
 		StrongPoint,
 		TitikDinas
 	} from '#lib/types';
+	import FaceMatchBadge from '#lib/components/FaceMatchBadge.svelte';
 	import {
 		bandingPangkat,
+		htmlFaceMatch,
 		htmlPenandaSatker,
+		HTML_TOMBOL_DETAIL,
+		klikTombolDetailPopup,
 		lepasIkonSatker,
 		muatIkonSatker,
 		UKURAN_IKON_SATKER,
@@ -24,13 +28,15 @@
 		tanggal,
 		titikDinas,
 		strongPoint,
-		satker
+		satker,
+		ondetail
 	}: {
 		data: AbsensiMatriksPersonel[];
 		tanggal: string;
 		titikDinas: TitikDinas[];
 		strongPoint: StrongPoint[];
 		satker: Satker[];
+		ondetail?: (orang: AbsensiMatriksPersonel, hari: AbsensiMatriksHari) => void;
 	} = $props();
 
 	type ModulLeaflet = typeof import('leaflet');
@@ -172,6 +178,8 @@
 					`${esc(sesi.masuk_jam ?? '-')}–${esc(sesi.pulang_jam ?? '-')}`
 			);
 		}
+		bagian.push(htmlFaceMatch(hari.face_match_skor, hari.face_match_lulus));
+		bagian.push(HTML_TOMBOL_DETAIL);
 		return `<div style="min-width:210px;font-size:12px;line-height:1.55">${bagian.join('<br>')}</div>`;
 	}
 
@@ -278,6 +286,13 @@
 			})
 				.bindTooltip(`${nomor}. ${esc(orang.nama)} · ${status ? LABEL_PENDEK[status] : '-'}`)
 				.bindPopup(popupPersonel(orang, hari))
+				.on(
+					'popupopen',
+					klikTombolDetailPopup(() => {
+						peta?.closePopup();
+						ondetail?.(orang, hari);
+					})
+				)
 				.addTo(grupPersonel);
 			penanda.set(nomor, marker);
 		}
@@ -370,31 +385,51 @@
 		<div class="max-h-[560px] divide-y divide-slate-100 overflow-y-auto">
 			{#each daftarPeta as item, i (item.orang.personel_id)}
 				{@const status = statusEfektif(item.hari)}
-				<button
-					type="button"
-					class="flex w-full items-start gap-2 px-3 py-2 text-left transition hover:bg-slate-50"
-					onclick={() => fokus(i + 1)}
-				>
-					<span
-						class="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-navy-800 text-[10px] font-semibold text-white"
+				<div class="flex items-start gap-2 px-3 py-2 transition hover:bg-slate-50">
+					<button
+						type="button"
+						class="flex min-w-0 flex-1 items-start gap-2 text-left"
+						onclick={() => fokus(i + 1)}
 					>
-						{i + 1}
-					</span>
-					<span class="min-w-0 flex-1">
-						<span class="block truncate text-xs font-medium text-slate-800">
-							{item.orang.nama}
+						<span
+							class="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-navy-800 text-[10px] font-semibold text-white"
+						>
+							{i + 1}
 						</span>
-						<span class="block text-[10px] text-slate-500">
-							{item.orang.pangkat} · {item.orang.nrp}
+						<span class="min-w-0 flex-1">
+							<span class="block truncate text-xs font-medium text-slate-800">
+								{item.orang.nama}
+							</span>
+							<span class="block text-[10px] text-slate-500">
+								{item.orang.pangkat} · {item.orang.nrp}
+							</span>
+							<span class="mt-1 block">
+								<FaceMatchBadge
+									skor={item.hari.face_match_skor}
+									lulus={item.hari.face_match_lulus}
+									ringkas
+									tampilKosong
+								/>
+							</span>
 						</span>
-					</span>
-					<span
-						class="mt-0.5 rounded-full px-1.5 py-0.5 text-[9px] font-semibold text-white"
-						style="background:{warnaStatus(status)}"
-					>
-						{status ? LABEL_PENDEK[status] : '-'}
-					</span>
-				</button>
+						<span
+							class="mt-0.5 rounded-full px-1.5 py-0.5 text-[9px] font-semibold text-white"
+							style="background:{warnaStatus(status)}"
+						>
+							{status ? LABEL_PENDEK[status] : '-'}
+						</span>
+					</button>
+					{#if ondetail}
+						<button
+							type="button"
+							class="mt-0.5 shrink-0 rounded-md border border-slate-300 px-1.5 py-1 text-[10px] font-medium text-navy-700 transition hover:bg-slate-100"
+							title="Buka detail absensi"
+							onclick={() => ondetail?.(item.orang, item.hari)}
+						>
+							Detail
+						</button>
+					{/if}
+				</div>
 			{:else}
 				<p class="px-3 py-6 text-center text-xs text-slate-500">
 					Tidak ada personel dengan koordinat check-in.
@@ -490,7 +525,10 @@
 			></span>
 			Strong point
 		</span>
-		<span class="text-slate-400">Lingkaran putus-putus = radius titik</span>
+		<span class="text-slate-400">
+			Lingkaran putus-putus = radius titik · FM = face match · tombol Detail membuka rincian
+			absensi
+		</span>
 	</div>
 
 	{#if jumlahPersonel === 0}

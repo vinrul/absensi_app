@@ -318,7 +318,7 @@ nilai di [`penilaian.md`](penilaian.md), dan skenario uji di [`UAT.md`](UAT.md).
 
 | # | Item | Status | Catatan |
 |---|---|---|---|
-| 10.1 | AAB release bertanda tangan | ✅ | `android/app/build/outputs/bundle/produksiRelease/app-produksi-release.aab` (±37,0 MB); package `id.jagradewata.siapbali`, **versionCode 6 / versionName 1.4.0**, targetSdk 36; APK release di `android/app/build/outputs/apk/produksi/release/app-produksi-release.apk`; keduanya ditandatangani sertifikat upload (SHA-256 `46:04:75…`); menyertakan Play In-App Updates mode IMMEDIATE |
+| 10.1 | AAB release bertanda tangan | ✅ | `android/app/build/outputs/bundle/produksiRelease/app-produksi-release.aab` (±37,2 MB); package `id.jagradewata.siapbali`, **versionCode 7 / versionName 1.5.0**, targetSdk 36; APK release di `android/app/build/outputs/apk/produksi/release/app-produksi-release.apk`; keduanya ditandatangani sertifikat upload (SHA-256 `46:04:75…`); menyertakan Play In-App Updates mode IMMEDIATE |
 | 10.2 | Aset store listing | ✅ | `store/play/`: ikon 512×512, feature graphic 1024×500, 4 screenshot 720×1600; ikon/logo netral tanpa atribut instansi |
 | 10.3 | Kebijakan privasi & hapus data | ✅ | `dashboard/static/privacy-policy.html` & `hapus-data.html`; perlu deploy ke VPS |
 | 10.4 | Akun peninjau produksi | ✅ | NRP `99999999` (DITRESKRIMSUS); password disimpan di luar repo; APK release berhasil login ke produksi |

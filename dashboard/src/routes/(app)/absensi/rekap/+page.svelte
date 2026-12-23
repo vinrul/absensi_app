@@ -22,6 +22,7 @@
 	import { LABEL_STATUS_KEHADIRAN } from '#lib/types';
 	import Badge from '#lib/components/Badge.svelte';
 	import Combobox from '#lib/components/Combobox.svelte';
+	import FaceMatchBadge from '#lib/components/FaceMatchBadge.svelte';
 	import KanalBadge from '#lib/components/KanalBadge.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Modal from '#lib/components/Modal.svelte';
@@ -403,6 +404,42 @@
 	        return bagian.join(' · ');
 	    }
 
+	    function titikPetaHari(hari: AbsensiMatriksHari) {
+	        const hasil: {
+	            latitude: number;
+	            longitude: number;
+	            label: string;
+	            jenis: 'masuk' | 'pulang';
+	        }[] = [];
+	        if (hari.masuk_latitude !== null && hari.masuk_longitude !== null) {
+	            hasil.push({
+	                latitude: hari.masuk_latitude,
+	                longitude: hari.masuk_longitude,
+	                label: `Check-in ${hari.masuk_jam ?? ''}`.trim(),
+	                jenis: 'masuk'
+	            });
+	        }
+	        if (hari.pulang_latitude !== null && hari.pulang_longitude !== null) {
+	            hasil.push({
+	                latitude: hari.pulang_latitude,
+	                longitude: hari.pulang_longitude,
+	                label: `Check-out ${hari.pulang_jam ?? ''}`.trim(),
+	                jenis: 'pulang'
+	            });
+	        }
+	        return hasil;
+	    }
+
+	    function judulFaceMatch(skor: number | null, lulus: boolean | null) {
+	        if (lulus === true) {
+	            return `Face match lulus${skor != null ? ` · skor ${skor.toFixed(2)}` : ''}`;
+	        }
+	        if (lulus === false) {
+	            return `Face match gagal${skor != null ? ` · skor ${skor.toFixed(2)}` : ''}`;
+	        }
+	        return 'Face match belum tersedia';
+	    }
+
 	    function judulMatriks(
 	        orang: AbsensiMatriksPersonel,
 	        tanggal: string,
@@ -423,6 +460,15 @@
 	        if (hari.tc) bagian.push('check-in tanpa check-out');
 	        if (hari.liveness_passed === true) bagian.push('liveness lulus (kedip + tengok)');
 	        if (hari.liveness_passed === false) bagian.push('liveness gagal');
+	        if (hari.face_match_lulus === true) {
+	            bagian.push(
+	                `face match lulus${hari.face_match_skor != null ? ` (${hari.face_match_skor.toFixed(2)})` : ''}`
+	            );
+	        } else if (hari.face_match_lulus === false) {
+	            bagian.push(
+	                `face match gagal${hari.face_match_skor != null ? ` (${hari.face_match_skor.toFixed(2)})` : ''}`
+	            );
+	        }
 	        if (hari.masuk_jam === null && hari.pulang_jam) bagian.push('check-out tanpa check-in');
 	        if (hari.sesi_strong.length > 0) {
 	            for (const sesi of hari.sesi_strong) {
@@ -625,6 +671,13 @@
 	            keterangan: 'Absensi menunggu verifikasi',
 	            tone: 'blue',
 	            ambil: (row) => row.menunggu_verifikasi
+	        },
+	        {
+	            id: 'face_match_gagal',
+	            label: 'Face Match Gagal',
+	            keterangan: 'Hari dengan wajah tidak cocok',
+	            tone: 'red',
+	            ambil: (row) => row.face_match_gagal
 	        }
 	    ];
 
@@ -1581,7 +1634,9 @@
 										<th class="th text-center">Masuk</th>
 										<th class="th text-center">Pulang</th>
 										<th class="th text-center">Telat</th>
-										<th class="th">Keterangan</th>
+										<th class="th">Face match</th>
+																				<th class="th">Keterangan</th>
+										<th class="th text-center">Aksi</th>
 									</tr>
 								</thead>
 								<tbody class="divide-y divide-slate-100">
@@ -1591,7 +1646,17 @@
 										<tr class="hover:bg-slate-50/70">
 											<td class="td text-center text-xs text-slate-500">{indeks + 1}</td>
 											<td class="td">
-												<p class="font-medium text-slate-800">{orang.nama}</p>
+												{#if hari}
+													<button
+														type="button"
+														class="text-left font-medium text-slate-800 hover:text-navy-700 hover:underline"
+														onclick={() => bukaDetailHarian(orang)}
+													>
+														{orang.nama}
+													</button>
+												{:else}
+													<p class="font-medium text-slate-800">{orang.nama}</p>
+												{/if}
 												<p class="text-[11px] text-slate-500">
 													{orang.pangkat} · {orang.nrp}
 												</p>
@@ -1626,6 +1691,9 @@
 												{/if}
 											</td>
 											<td class="td">
+												<FaceMatchBadge skor={hari?.face_match_skor ?? null} lulus={hari?.face_match_lulus ?? null} />
+											</td>
+											<td class="td">
 												<div class="flex flex-wrap gap-1">
 													{#if hari?.jadwal_strong}<Badge tone="blue">PH</Badge>{/if}
 													{#if hari?.tc}<Badge tone="red">TC</Badge>{/if}
@@ -1636,6 +1704,19 @@
 													{#if hari?.is_offline}<Badge tone="amber">Offline</Badge>{/if}
 													{#if !hari}<span class="text-xs text-slate-400">Tidak ada catatan</span>{/if}
 												</div>
+											</td>
+											<td class="td text-center">
+												{#if hari}
+													<button
+														type="button"
+														class="btn btn-ghost border border-slate-300 px-2 py-1 text-xs"
+														onclick={() => bukaDetailHarian(orang)}
+													>
+														Detail
+													</button>
+												{:else}
+													<span class="text-xs text-slate-400">-</span>
+												{/if}
 											</td>
 										</tr>
 									{/each}
@@ -1651,6 +1732,8 @@
 					titikDinas={titikDinasHarian}
 					strongPoint={strongPointHarian}
 					satker={satkerList}
+					ondetail={(orang, hari) =>
+						void bukaDetailMatriks(orang, filter.harian.tanggal, hari)}
 				/>
 			{/if}
 		</div>
@@ -1751,6 +1834,16 @@
 															)}"
 														>
 															{labelMatriks(status, hari.alih_dari, hari.lanjut_status)}
+														</span>
+													{/if}
+													{#if typeof hari.face_match_lulus === 'boolean'}
+														<span
+															class="inline-flex rounded-full px-1.5 py-0.5 text-[10px] font-semibold ring-1 ring-inset {hari.face_match_lulus
+																? 'bg-emerald-50 text-emerald-700 ring-emerald-200'
+																: 'bg-rose-50 text-rose-700 ring-rose-200'}"
+															title={judulFaceMatch(hari.face_match_skor, hari.face_match_lulus)}
+														>
+															FM {hari.face_match_skor != null ? hari.face_match_skor.toFixed(2) : ''}
 														</span>
 													{/if}
 													{#if hari.via_apel}
@@ -1921,6 +2014,7 @@
 							<th class="th text-center">PH</th>
 							<th class="th text-center">TK</th>
 							<th class="th text-center">Menunggu</th>
+							<th class="th text-center">Face match</th>
 							<th class="th text-center">Dokumentasi</th>
 						</tr>
 					</thead>
@@ -1970,6 +2064,15 @@
 									{/if}
 								</td>
 								<td class="td text-center">
+									{#if row.face_match_gagal > 0}
+										<Badge tone="red">{row.face_match_gagal} gagal</Badge>
+									{:else if row.face_match_cocok > 0}
+										<Badge tone="green">{row.face_match_cocok} cocok</Badge>
+									{:else}
+										<span class="text-slate-300">-</span>
+									{/if}
+								</td>
+								<td class="td text-center">
 									<button
 										class="btn btn-ghost border border-slate-300 px-2 py-1 text-xs"
 										onclick={() => bukaGaleri(row)}
@@ -1980,7 +2083,7 @@
 							</tr>
 						{:else}
 							<tr>
-								<td class="td text-center text-slate-500" colspan="16">
+								<td class="td text-center text-slate-500" colspan="17">
 									{memuat ? 'Memuat…' : 'Belum ada data.'}
 								</td>
 							</tr>
@@ -2069,6 +2172,12 @@
 										{#if !row.is_offline && !row.is_mock_suspect && !row.luar_radius}
 											<Badge tone="green">normal</Badge>
 										{/if}
+										<FaceMatchBadge
+											skor={row.face_match_skor}
+											lulus={row.face_match_lulus}
+											ringkas
+											tampilKosong
+										/>
 									</div>
 								</td>
 								<td class="td no-print">
@@ -2142,6 +2251,7 @@
 								<th class="th text-center">Masuk</th>
 								<th class="th text-center">Pulang</th>
 								<th class="th">Status</th>
+								<th class="th">Face match</th>
 								<th class="th text-center">Telat</th>
 								<th class="th text-center">Radius</th>
 								<th class="th">Kondisi</th>
@@ -2192,6 +2302,9 @@
 										{:else}
 											<span class="text-xs text-slate-400">—</span>
 										{/if}
+									</td>
+									<td class="td">
+										<FaceMatchBadge skor={row.face_match_skor} lulus={row.face_match_lulus} />
 									</td>
 									<td
 										class="td text-center {row.menit_telat > 0
@@ -2282,7 +2395,7 @@
 								</tr>
 							{:else}
 								<tr>
-									<td class="td text-center text-slate-500" colspan={bolehPeta ? 11 : 10}>
+									<td class="td text-center text-slate-500" colspan={bolehPeta ? 12 : 11}>
 										{memuat
 											? 'Memuat…'
 											: 'Belum ada absensi untuk personel ini pada periode terpilih.'}
@@ -2357,6 +2470,11 @@
 					{#if !pilihVerifikasi.is_offline && !pilihVerifikasi.is_mock_suspect && !pilihVerifikasi.luar_radius}
 						<Badge tone="green">normal</Badge>
 					{/if}
+					<FaceMatchBadge
+						skor={pilihVerifikasi.face_match_skor}
+						lulus={pilihVerifikasi.face_match_lulus}
+						tampilKosong
+					/>
 				</div>
 			</div>
 
@@ -2509,6 +2627,7 @@
 		{@const status = statusEfektif(hari)}
 		{@const lat = hari.masuk_latitude ?? hari.pulang_latitude}
 		{@const lng = hari.masuk_longitude ?? hari.pulang_longitude}
+		{@const titikPeta = titikPetaHari(hari)}
 		<div class="space-y-4 text-sm">
 			<div class="rounded-lg bg-slate-50 p-3">
 				<div class="flex flex-wrap items-start justify-between gap-2">
@@ -2535,6 +2654,11 @@
 					{:else if hari.liveness_passed === false}
 						<Badge tone="red">Liveness gagal</Badge>
 					{/if}
+					<FaceMatchBadge
+						skor={hari.face_match_skor}
+						lulus={hari.face_match_lulus}
+						tampilKosong
+					/>
 					{#if hari.masuk_jam === null && hari.pulang_jam}
 						<Badge tone="red">TM · tanpa check-in</Badge>
 					{/if}
@@ -2641,10 +2765,9 @@
 						{memuatAlamat ? 'Mencari alamat…' : alamatMatriks ?? 'Alamat tidak ditemukan.'}
 					</p>
 					{#if bolehPeta}
-						{#key `${lat},${lng}`}
+						{#key titikPeta.map((t) => `${t.latitude},${t.longitude}`).join('|')}
 							<PetaLokasi
-								latitude={lat}
-								longitude={lng}
+								titik={titikPeta}
 								label={`Lokasi ${orang.nama} · ${orang.satker_nama || satkerMap.get(orang.satker_id) || '-'}`}
 							/>
 						{/key}
@@ -2725,7 +2848,17 @@
 						{@const status = hari ? statusEfektif(hari) : null}
 						<div class="flex flex-wrap items-start justify-between gap-3 p-3">
 							<div class="min-w-0">
-								<p class="font-medium text-slate-800">{orang.nama}</p>
+								{#if hari}
+									<button
+										type="button"
+										class="text-left font-medium text-slate-800 hover:text-navy-700 hover:underline"
+										onclick={() => bukaDetailHarian(orang)}
+									>
+										{orang.nama}
+									</button>
+								{:else}
+									<p class="font-medium text-slate-800">{orang.nama}</p>
+								{/if}
 								<p class="text-[11px] text-slate-500">
 									{orang.pangkat} · {orang.nrp}
 								</p>
@@ -2739,6 +2872,12 @@
 									{#if hari?.tidak_absen}<Badge tone="slate">TA</Badge>{/if}
 									{#if hari?.lepas_dinas}<Badge tone="green">Lepas Dinas</Badge>{/if}
 									{#if hari?.tc}<Badge tone="red">TC</Badge>{/if}
+									<FaceMatchBadge
+										skor={hari?.face_match_skor ?? null}
+										lulus={hari?.face_match_lulus ?? null}
+										ringkas
+										tampilKosong
+									/>
 									{#if hari?.jadwal_strong && status !== 'ph'}
 										<Badge tone="blue">Jadwal PH</Badge>
 									{/if}

@@ -288,6 +288,8 @@ pub struct ListFilter<'a> {
     pub urut_pangkat: bool,
     /// Personel yang sudah punya foto wajah lebih dulu.
     pub urut_foto: bool,
+    /// Hanya tampilkan personel berstatus aktif (mutasi keluar tidak ikut).
+    pub hanya_aktif: bool,
     pub limit: i64,
     pub offset: i64,
 }
@@ -359,6 +361,7 @@ pub async fn list(
                )
            AND ($4::uuid IS NULL OR p.id = $4)
            AND ($5::text IS NULL OR p.pangkat = $5)
+           AND (NOT $11::bool OR p.is_active)
          ORDER BY
            CASE WHEN $10::boolean
                 THEN EXISTS (
@@ -385,6 +388,7 @@ pub async fn list(
                )
            AND ($4::uuid IS NULL OR p.id = $4)
            AND ($5::text IS NULL OR p.pangkat = $5)
+           AND (NOT $6::bool OR p.is_active)
     "#;
 
     let urutan: Vec<String> = URUTAN_PANGKAT.iter().map(|v| (*v).to_string()).collect();
@@ -399,6 +403,7 @@ pub async fn list(
         .bind(filter.urut_pangkat)
         .bind(&urutan)
         .bind(filter.urut_foto)
+        .bind(filter.hanya_aktif)
         .fetch_all(pool)
         .await?;
 
@@ -408,6 +413,7 @@ pub async fn list(
         .bind(filter.q)
         .bind(filter.personel_id)
         .bind(filter.pangkat)
+        .bind(filter.hanya_aktif)
         .fetch_one(pool)
         .await?;
 

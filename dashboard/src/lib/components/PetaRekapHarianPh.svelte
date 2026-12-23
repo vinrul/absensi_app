@@ -3,16 +3,28 @@
 	import 'leaflet/dist/leaflet.css';
 	import type { LayerGroup, Map as LeafletMap, Marker, TileLayer } from 'leaflet';
 	import type { RekapPhHarian, Satker } from '#lib/types';
+	import FaceMatchBadge from '#lib/components/FaceMatchBadge.svelte';
 	import {
 		bandingPangkat,
+		htmlFaceMatch,
 		htmlPenandaSatker,
+		HTML_TOMBOL_DETAIL,
+		klikTombolDetailPopup,
 		lepasIkonSatker,
 		muatIkonSatker,
 		UKURAN_IKON_SATKER,
 		UKURAN_MARKER_ANGKA
 	} from '#lib/peta';
 
-	let { data, satker }: { data: RekapPhHarian[]; satker: Satker[] } = $props();
+	let {
+		data,
+		satker,
+		ondetail
+	}: {
+		data: RekapPhHarian[];
+		satker: Satker[];
+		ondetail?: (row: RekapPhHarian) => void;
+	} = $props();
 
 	type ModulLeaflet = typeof import('leaflet');
 	type ModePeta = 'peta' | 'satelit';
@@ -126,6 +138,8 @@
 		if (row.menit_pulang_cepat > 0) {
 			bagian.push(`Pulang cepat: <b>${row.menit_pulang_cepat} menit</b>`);
 		}
+		bagian.push(htmlFaceMatch(row.face_match_skor, row.face_match_lulus));
+		bagian.push(HTML_TOMBOL_DETAIL);
 		return `<div style="min-width:210px;font-size:12px;line-height:1.55">${bagian.join('<br>')}</div>`;
 	}
 
@@ -197,6 +211,13 @@
 			})
 				.bindTooltip(`${nomor}. ${esc(row.nama)} · ${statusCheckIn(row)}`)
 				.bindPopup(popupCheckIn(row))
+				.on(
+					'popupopen',
+					klikTombolDetailPopup(() => {
+						peta?.closePopup();
+						ondetail?.(row);
+					})
+				)
 				.addTo(grupCheckIn);
 			penanda.set(nomor, marker);
 		}
@@ -283,32 +304,52 @@
 		</div>
 		<div class="max-h-[560px] divide-y divide-slate-100 overflow-y-auto">
 			{#each checkIn as row, i (row.jadwal_ph_id + row.personel_id)}
-				<button
-					type="button"
-					class="flex w-full items-start gap-2 px-3 py-2 text-left transition hover:bg-slate-50"
-					onclick={() => fokus(i + 1)}
-				>
-					<span
-						class="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-navy-800 text-[10px] font-semibold text-white"
+				<div class="flex items-start gap-2 px-3 py-2 transition hover:bg-slate-50">
+					<button
+						type="button"
+						class="flex min-w-0 flex-1 items-start gap-2 text-left"
+						onclick={() => fokus(i + 1)}
 					>
-						{i + 1}
-					</span>
-					<span class="min-w-0 flex-1">
-						<span class="block truncate text-xs font-medium text-slate-800">{row.nama}</span>
-						<span class="block text-[10px] text-slate-500">
-							{row.pangkat} · {row.nrp}
+						<span
+							class="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-navy-800 text-[10px] font-semibold text-white"
+						>
+							{i + 1}
 						</span>
-						<span class="block text-[10px] text-slate-400">
-							{labelSesi(row.sesi)} {row.jam_mulai}–{row.jam_selesai} · {row.strong_point_nama}
+						<span class="min-w-0 flex-1">
+							<span class="block truncate text-xs font-medium text-slate-800">{row.nama}</span>
+							<span class="block text-[10px] text-slate-500">
+								{row.pangkat} · {row.nrp}
+							</span>
+							<span class="block text-[10px] text-slate-400">
+								{labelSesi(row.sesi)} {row.jam_mulai}–{row.jam_selesai} · {row.strong_point_nama}
+							</span>
+							<span class="mt-1 block">
+								<FaceMatchBadge
+									skor={row.face_match_skor}
+									lulus={row.face_match_lulus}
+									ringkas
+									tampilKosong
+								/>
+							</span>
 						</span>
-					</span>
-					<span
-						class="mt-0.5 rounded-full px-1.5 py-0.5 text-[9px] font-semibold text-white"
-						style="background:{row.pulang_jam ? '#059669' : '#d97706'}"
-					>
-						{statusCheckIn(row)}
-					</span>
-				</button>
+						<span
+							class="mt-0.5 rounded-full px-1.5 py-0.5 text-[9px] font-semibold text-white"
+							style="background:{row.pulang_jam ? '#059669' : '#d97706'}"
+						>
+							{statusCheckIn(row)}
+						</span>
+					</button>
+					{#if ondetail}
+						<button
+							type="button"
+							class="mt-0.5 shrink-0 rounded-md border border-slate-300 px-1.5 py-1 text-[10px] font-medium text-navy-700 transition hover:bg-slate-100"
+							title="Buka detail absensi strong point"
+							onclick={() => ondetail?.(row)}
+						>
+							Detail
+						</button>
+					{/if}
+				</div>
 			{:else}
 				<p class="px-3 py-6 text-center text-xs text-slate-500">
 					Belum ada check-in berkoordinat pada tanggal ini.
@@ -387,6 +428,9 @@
 		<span class="flex items-center gap-1 text-slate-400">
 			<span class="inline-block h-2.5 w-2.5 rounded-full bg-slate-300"></span> Belum check-in tidak
 			ditampilkan di peta
+		</span>
+		<span class="text-slate-400">
+			FM = face match · tombol Detail membuka rincian absensi strong point
 		</span>
 	</div>
 	</div>

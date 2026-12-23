@@ -4,6 +4,7 @@
 	import type { Absensi } from '#lib/types';
 	import { LABEL_STATUS_KEHADIRAN } from '#lib/types';
 	import Badge from '#lib/components/Badge.svelte';
+	import FaceMatchBadge from '#lib/components/FaceMatchBadge.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import KanalBadge from '#lib/components/KanalBadge.svelte';
 	import Pagination from '#lib/components/Pagination.svelte';
@@ -184,6 +185,7 @@
 						<th class="th">Status</th>
 						<th class="th">Jam</th>
 						<th class="th">Kanal</th>
+						<th class="th">Face match</th>
 						<th class="th text-center">Jarak</th>
 						<th class="th">Catatan</th>
 					</tr>
@@ -204,6 +206,14 @@
 							</td>
 							<td class="td font-medium text-slate-800">{row.jam}</td>
 							<td class="td"><KanalBadge kanal={row.kanal} /></td>
+							<td class="td">
+								<FaceMatchBadge
+									skor={row.face_match_skor}
+									lulus={row.face_match_lulus}
+									model={row.face_match_model}
+									tampilKosong
+								/>
+							</td>
 							<td class="td text-center text-slate-600">
 								{row.jarak_m != null ? `${row.jarak_m.toFixed(0)} m` : '-'}
 								{#if row.dalam_radius === false && row.status_kehadiran === 'dinas_kantor' && !row.tugas_luar}
@@ -218,7 +228,7 @@
 						</tr>
 					{:else}
 						<tr>
-							<td class="td text-center text-slate-500" colspan="7">
+							<td class="td text-center text-slate-500" colspan="8">
 								{memuat ? 'Memuat…' : 'Belum ada data absensi pada rentang ini.'}
 							</td>
 						</tr>

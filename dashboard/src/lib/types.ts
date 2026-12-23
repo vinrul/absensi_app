@@ -159,7 +159,12 @@ export interface Absensi {
 		foto_url?: string | null;
 		/** Kanal klien saat absensi dicatat (web/android/personel_web/ios). */
 		kanal?: string | null;
-	}
+		/** Face match selfie terhadap foto referensi (null = belum ada data). */
+		face_match_skor?: number | null;
+		face_match_lulus?: boolean | null;
+		face_match_model?: string | null;
+		face_match_foto_id?: string | null;
+		}
 
 	/** Satu baris per personel per tanggal: absen masuk dan pulang digabung. */
 export interface AbsensiHarian {
@@ -185,6 +190,8 @@ export interface AbsensiHarian {
 	masuk_kanal?: string | null;
 	pulang_kanal?: string | null;
 	liveness_passed: boolean | null;
+	face_match_skor: number | null;
+	face_match_lulus: boolean | null;
 	is_offline: boolean;
 	is_mock_suspect: boolean;
 	luar_radius: boolean;
@@ -230,6 +237,8 @@ export interface AbsensiMatriksHari {
 	masuk_kanal?: string | null;
 	pulang_kanal?: string | null;
 	liveness_passed: boolean | null;
+	face_match_skor: number | null;
+	face_match_lulus: boolean | null;
 	masuk_jam: string | null;
 	pulang_jam: string | null;
 	menit_telat: number;
@@ -306,6 +315,8 @@ export interface RekapAbsensi {
 	libur_nasional: number;
 	tanpa_keterangan: number;
 	menunggu_verifikasi: number;
+	face_match_gagal: number;
+	face_match_cocok: number;
 }
 
 export interface AuditLog {
@@ -602,6 +613,83 @@ export interface ListResponse<T> {
 	meta: { page: number; per_page: number; total: number };
 }
 
+export type StatusMutasi = 'terjadwal' | 'diterapkan' | 'dibatalkan' | 'gagal';
+
+export type JenisMutasi = 'dalam_polda' | 'keluar_polda';
+
+export interface MutasiList {
+	id: string;
+	nomor_sk: string | null;
+	tanggal_sk: string | null;
+	tanggal_mutasi: string;
+	keterangan: string | null;
+	status: StatusMutasi;
+	dibuat_oleh: string | null;
+	dibuat_oleh_nama: string | null;
+	dibuat_at: string;
+	diterapkan_at: string | null;
+	alasan_gagal: string | null;
+	jumlah_personel: number;
+	jumlah_dalam_polda: number;
+	jumlah_keluar_polda: number;
+	ringkasan_tujuan: string;
+}
+
+export interface MutasiPersonel {
+	id: string;
+	mutasi_id: string;
+	personel_id: string;
+	jenis: JenisMutasi;
+	personel_nama: string;
+	personel_nrp: string;
+	personel_pangkat: string;
+	personel_is_active: boolean;
+	satker_asal_id: string | null;
+	satker_asal_nama: string | null;
+	unit_asal: string | null;
+	jabatan_asal: string | null;
+	atasan_asal_id: string | null;
+	satker_tujuan_id: string | null;
+	satker_tujuan_nama: string | null;
+	instansi_tujuan: string | null;
+	unit_tujuan: string | null;
+	jabatan_tujuan: string | null;
+	atasan_tujuan_id: string | null;
+	atasan_tujuan_nama: string | null;
+}
+
+export interface MutasiDetail {
+	id: string;
+	nomor_sk: string | null;
+	tanggal_sk: string | null;
+	tanggal_mutasi: string;
+	keterangan: string | null;
+	status: StatusMutasi;
+	dibuat_oleh: string | null;
+	dibuat_oleh_nama: string | null;
+	dibuat_at: string;
+	diterapkan_at: string | null;
+	alasan_gagal: string | null;
+	personel: MutasiPersonel[];
+}
+
+export interface MutasiKeluarRow {
+	id: string;
+	mutasi_id: string;
+	personel_id: string;
+	nrp: string;
+	nama: string;
+	pangkat: string;
+	satker_asal_id: string | null;
+	satker_asal_nama: string | null;
+	instansi_tujuan: string | null;
+	tanggal_mutasi: string;
+	nomor_sk: string | null;
+	tanggal_sk: string | null;
+	keterangan: string | null;
+	diterapkan_at: string | null;
+}
+
 export const LABEL_STATUS_KEHADIRAN: Record<StatusKehadiran, string> = {
 	dinas_kantor: 'Dinas Kantor',
 	dinas_luar: 'Dinas Luar',
@@ -751,6 +839,9 @@ export interface AbsensiPh {
 	is_offline: boolean;
 	is_mock_suspect: boolean;
 	perlu_verifikasi: boolean;
+	liveness_passed?: boolean | null;
+	liveness_challenge?: string | null;
+	liveness_skor?: number | null;
 	verified_at: string | null;
 	catatan_verifikator: string | null;
 	menit_telat: number;
@@ -758,6 +849,10 @@ export interface AbsensiPh {
 	lanjut_status?: StatusKehadiran | null;
 	/** Kanal klien saat absensi PH dicatat. */
 	kanal?: string | null;
+	face_match_skor: number | null;
+	face_match_lulus: boolean | null;
+	face_match_model?: string | null;
+	face_match_foto_id?: string | null;
 }
 
 export interface RekapPh {
@@ -775,6 +870,8 @@ export interface RekapPh {
 	menunggu_verifikasi: number;
 	total_menit_telat: number;
 	total_menit_pulang_cepat: number;
+	face_match_gagal: number;
+	face_match_cocok: number;
 }
 
 export interface RekapPhHarian {
@@ -804,6 +901,8 @@ export interface RekapPhHarian {
 	lanjut_status: StatusKehadiran | null;
 	masuk_kanal?: string | null;
 	pulang_kanal?: string | null;
+	face_match_skor: number | null;
+	face_match_lulus: boolean | null;
 }
 
 export interface PenempatanPh {

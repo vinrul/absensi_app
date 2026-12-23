@@ -422,6 +422,23 @@ pg_enum!(
     [Disetujui => "disetujui", PerluPerbaikan => "perlu_perbaikan"]
 );
 
+pg_enum!(
+    StatusMutasi,
+    "mutasi_status",
+    [
+        Terjadwal => "terjadwal",
+        Diterapkan => "diterapkan",
+        Dibatalkan => "dibatalkan",
+        Gagal => "gagal",
+    ]
+);
+
+pg_enum!(
+    JenisMutasi,
+    "mutasi_jenis",
+    [DalamPolda => "dalam_polda", KeluarPolda => "keluar_polda"]
+);
+
 #[cfg(test)]
 mod tests {
     use super::*;

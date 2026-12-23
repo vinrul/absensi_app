@@ -1,9 +1,11 @@
 pub mod absensi;
 pub mod audit;
+pub mod face;
 pub mod hasil;
 pub mod lampiran;
 pub mod libur;
 pub mod lokasi;
+pub mod mutasi;
 pub mod notifikasi;
 pub mod operasi;
 pub mod output;

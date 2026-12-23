@@ -119,6 +119,11 @@ pub struct AbsensiPhRow {
     pub lanjut_status: Option<StatusKehadiran>,
     /// Kanal klien saat check-in/check-out (web/android/personel_web/ios).
     pub kanal: Option<String>,
+    /// Hasil face match selfie terhadap foto referensi personel.
+    pub face_match_skor: Option<f64>,
+    pub face_match_lulus: Option<bool>,
+    pub face_match_model: Option<String>,
+    pub face_match_foto_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -146,6 +151,10 @@ pub struct RekapPhRow {
     pub menunggu_verifikasi: i64,
     pub total_menit_telat: i64,
     pub total_menit_pulang_cepat: i64,
+    /// Jumlah sesi jadwal dengan minimal satu face match gagal.
+    pub face_match_gagal: i64,
+    /// Jumlah sesi jadwal dengan face match lulus dan tidak ada yang gagal.
+    pub face_match_cocok: i64,
 }
 
 /// Satu baris jadwal × personel untuk rekap strong point per tanggal.
@@ -178,6 +187,10 @@ pub struct RekapPhHarianRow {
     /// Kanal klien saat check-in/check-out (web/android/personel_web/ios).
     pub masuk_kanal: Option<String>,
     pub pulang_kanal: Option<String>,
+    /// Skor face match terendah pada sesi ini (NULL = tidak ada data).
+    pub face_match_skor: Option<f64>,
+    /// `false` bila check-in/check-out ada yang gagal face match.
+    pub face_match_lulus: Option<bool>,
 }
 
 pub struct NewAbsensiPh {
@@ -207,6 +220,10 @@ pub struct NewAbsensiPh {
     pub liveness_skor: Option<f64>,
     /// Kanal klien saat check-in/check-out (web/android/personel_web/ios).
     pub kanal: Option<String>,
+    pub face_match_skor: Option<f64>,
+    pub face_match_lulus: Option<bool>,
+    pub face_match_model: Option<String>,
+    pub face_match_foto_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -1405,7 +1422,9 @@ pub async fn find_absensi_ph(pool: &PgPool, id: Uuid) -> AppResult<Option<Absens
                ap.perlu_verifikasi, ap.liveness_passed, ap.liveness_challenge,
                ap.liveness_skor::float8 AS liveness_skor,
                ap.verified_at, ap.catatan_verifikator,
-               ap.menit_telat, ap.menit_pulang_cepat, ap.lanjut_status, ap.kanal
+               ap.menit_telat, ap.menit_pulang_cepat, ap.lanjut_status, ap.kanal,
+               ap.face_match_skor::float8 AS face_match_skor, ap.face_match_lulus,
+               ap.face_match_model, ap.face_match_foto_id
           FROM absensi_ph ap
           JOIN personel p ON p.id = ap.personel_id
           JOIN strong_point sp ON sp.id = ap.strong_point_id
@@ -1432,7 +1451,9 @@ pub async fn find_absensi_ph_by_client(
                ap.perlu_verifikasi, ap.liveness_passed, ap.liveness_challenge,
                ap.liveness_skor::float8 AS liveness_skor,
                ap.verified_at, ap.catatan_verifikator,
-               ap.menit_telat, ap.menit_pulang_cepat, ap.lanjut_status, ap.kanal
+               ap.menit_telat, ap.menit_pulang_cepat, ap.lanjut_status, ap.kanal,
+               ap.face_match_skor::float8 AS face_match_skor, ap.face_match_lulus,
+               ap.face_match_model, ap.face_match_foto_id
           FROM absensi_ph ap
           JOIN personel p ON p.id = ap.personel_id
           JOIN strong_point sp ON sp.id = ap.strong_point_id
@@ -1585,12 +1606,13 @@ pub async fn insert_absensi_ph(pool: &PgPool, data: &NewAbsensiPh) -> AppResult<
              jenis, captured_at, jam, latitude, longitude, akurasi_m, jarak_m,
              dalam_radius, foto_path, is_offline, is_mock_suspect, perlu_verifikasi,
              menit_telat, menit_pulang_cepat, lanjut_status, kanal,
-             liveness_passed, liveness_challenge, liveness_skor
+             liveness_passed, liveness_challenge, liveness_skor,
+             face_match_skor, face_match_lulus, face_match_model, face_match_foto_id
          )
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
                  $10::float8::numeric, $11::float8::numeric, $12::float8::numeric,
                  $13::float8::numeric, $14, $15, $16, $17, $18, $19, $20, $21, $22,
-                 $23, $24, $25::float8::numeric)
+                 $23, $24, $25::float8::numeric, $26::float8, $27, $28, $29)
          ON CONFLICT (client_uuid) DO NOTHING",
     )
     .bind(data.id)
@@ -1618,6 +1640,10 @@ pub async fn insert_absensi_ph(pool: &PgPool, data: &NewAbsensiPh) -> AppResult<
     .bind(data.liveness_passed)
     .bind(data.liveness_challenge.as_deref())
     .bind(data.liveness_skor)
+    .bind(data.face_match_skor)
+    .bind(data.face_match_lulus)
+    .bind(data.face_match_model.as_deref())
+    .bind(data.face_match_foto_id)
     .execute(pool)
     .await?;
     Ok(result.rows_affected() as i64)
@@ -1640,7 +1666,9 @@ pub async fn list_absensi_ph_saya(
                ap.perlu_verifikasi, ap.liveness_passed, ap.liveness_challenge,
                ap.liveness_skor::float8 AS liveness_skor,
                ap.verified_at, ap.catatan_verifikator,
-               ap.menit_telat, ap.menit_pulang_cepat, ap.lanjut_status, ap.kanal
+               ap.menit_telat, ap.menit_pulang_cepat, ap.lanjut_status, ap.kanal,
+               ap.face_match_skor::float8 AS face_match_skor, ap.face_match_lulus,
+               ap.face_match_model, ap.face_match_foto_id
           FROM absensi_ph ap
           JOIN personel p ON p.id = ap.personel_id
           JOIN strong_point sp ON sp.id = ap.strong_point_id
@@ -1673,7 +1701,9 @@ pub async fn list_absensi_ph_jadwal(
                ap.perlu_verifikasi, ap.liveness_passed, ap.liveness_challenge,
                ap.liveness_skor::float8 AS liveness_skor,
                ap.verified_at, ap.catatan_verifikator,
-               ap.menit_telat, ap.menit_pulang_cepat, ap.lanjut_status, ap.kanal
+               ap.menit_telat, ap.menit_pulang_cepat, ap.lanjut_status, ap.kanal,
+               ap.face_match_skor::float8 AS face_match_skor, ap.face_match_lulus,
+               ap.face_match_model, ap.face_match_foto_id
           FROM absensi_ph ap
           JOIN personel p ON p.id = ap.personel_id
           JOIN strong_point sp ON sp.id = ap.strong_point_id
@@ -1747,7 +1777,29 @@ pub async fn rekap_ph(
                coalesce(sum(ap.menit_telat) FILTER (WHERE ap.jenis = 'masuk'), 0)::bigint
                    AS total_menit_telat,
                coalesce(sum(ap.menit_pulang_cepat) FILTER (WHERE ap.jenis = 'pulang'), 0)::bigint
-                   AS total_menit_pulang_cepat
+                   AS total_menit_pulang_cepat,
+               count(DISTINCT jp.jadwal_ph_id) FILTER (
+                   WHERE EXISTS (
+                       SELECT 1 FROM absensi_ph apf
+                        WHERE apf.jadwal_ph_id = jp.jadwal_ph_id
+                          AND apf.personel_id = p.id
+                          AND apf.face_match_lulus IS FALSE
+                   )
+               ) AS face_match_gagal,
+               count(DISTINCT jp.jadwal_ph_id) FILTER (
+                   WHERE EXISTS (
+                       SELECT 1 FROM absensi_ph apc
+                        WHERE apc.jadwal_ph_id = jp.jadwal_ph_id
+                          AND apc.personel_id = p.id
+                          AND apc.face_match_lulus IS TRUE
+                   )
+                   AND NOT EXISTS (
+                       SELECT 1 FROM absensi_ph apf
+                        WHERE apf.jadwal_ph_id = jp.jadwal_ph_id
+                          AND apf.personel_id = p.id
+                          AND apf.face_match_lulus IS FALSE
+                   )
+               ) AS face_match_cocok
           FROM jadwal_ph j
           JOIN jadwal_ph_personel jp ON jp.jadwal_ph_id = j.id
           JOIN personel p ON p.id = jp.personel_id
@@ -1755,6 +1807,7 @@ pub async fn rekap_ph(
                  ON ap.jadwal_ph_id = j.id AND ap.personel_id = p.id
          WHERE j.satker_id = ANY($1::uuid[]) AND j.tanggal BETWEEN $2 AND $3
            AND NOT j.is_arsip
+           AND p.is_active
          GROUP BY p.id, p.nama, p.nrp, p.pangkat, p.unit
          ORDER BY p.nama
     "#;
@@ -1817,7 +1870,15 @@ pub async fn rekap_ph_harian(
                ))[1] AS masuk_kanal,
                (array_agg(ap.kanal ORDER BY ap.captured_at DESC) FILTER (
                    WHERE ap.jenis = 'pulang' AND ap.kanal IS NOT NULL
-               ))[1] AS pulang_kanal
+               ))[1] AS pulang_kanal,
+               min(ap.face_match_skor::float8) FILTER (
+                   WHERE ap.face_match_skor IS NOT NULL
+               ) AS face_match_skor,
+               CASE
+                   WHEN bool_or(ap.face_match_lulus IS FALSE) THEN false
+                   WHEN bool_or(ap.face_match_lulus IS TRUE) THEN true
+                   ELSE NULL
+               END AS face_match_lulus
           FROM jadwal_ph j
           JOIN jadwal_ph_personel jp ON jp.jadwal_ph_id = j.id
           JOIN personel p ON p.id = jp.personel_id
@@ -1827,6 +1888,7 @@ pub async fn rekap_ph_harian(
           LEFT JOIN strong_point spa ON spa.id = ap.strong_point_id
          WHERE j.satker_id = ANY($1::uuid[]) AND j.tanggal BETWEEN $2 AND $3
            AND NOT j.is_arsip
+           AND p.is_active
            AND ($4::uuid IS NULL OR jp.personel_id = $4)
          GROUP BY j.tanggal, j.id, j.sesi, j.jam_mulai, j.jam_selesai, sp.nama, sp.id,
                   sp.latitude, sp.longitude, sp.radius_m, j.regu, j.sesuai_penempatan,
