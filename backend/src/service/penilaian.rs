@@ -95,6 +95,8 @@ pub async fn hitung_periode(
             pangkat: None,
             urut_pangkat: false,
             urut_foto: false,
+            urut_siap_face: false,
+            face_model: &state.settings.face_model,
             hanya_aktif: true,
             limit: 1000,
             offset: 0,

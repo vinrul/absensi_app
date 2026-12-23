@@ -572,6 +572,8 @@ export interface Penilaian {
 	computed_at: string;
 }
 
+export type FaceStatus = 'belum' | 'menunggu' | 'ditolak' | 'siap';
+
 export interface Personel {
 	id: string;
 	nrp: string;
@@ -593,6 +595,34 @@ export interface Personel {
 	roles: RoleScope[];
 	/** Satu foto wajah perwakilan bila personel sudah mengunggah foto. */
 	foto_wajah_url?: string | null;
+	/** Status kesiapan foto wajah untuk face verifikasi. */
+	face_status: FaceStatus;
+	/** Alasan penolakan terakhir bila status `ditolak`. */
+	face_status_alasan: string | null;
+}
+
+export interface FotoWajahDitolak {
+	foto_id: string;
+	personel_id: string;
+	nrp: string;
+	nama: string;
+	pangkat: string;
+	jabatan: string;
+	unit: string | null;
+	satker_id: string;
+	satker_nama: string;
+	personel_is_active: boolean;
+	foto_url: string;
+	alasan: string | null;
+	model: string;
+	jumlah_wajah: number;
+	det_score: number | null;
+	lebar: number | null;
+	tinggi: number | null;
+	bbox: number[];
+	pengunggah_nama: string | null;
+	diunggah_at: string;
+	ditolak_at: string;
 }
 
 export interface RingkasanDashboard {

@@ -64,6 +64,7 @@
 				},
 				{ href: '/libur', label: 'Hari Libur', roles: semuaRole },
 				{ href: '/personel', label: 'Data Personel', roles: adminRole },
+				{ href: '/foto-wajah-ditolak', label: 'Foto Wajah Ditolak', roles: adminRole },
 				{ href: '/mutasi', label: 'Mutasi Personel', roles: adminPenuhRole }
 			]
 		},
@@ -188,6 +189,7 @@
 		const jalurMaster = [
 			'/satker',
 			'/personel',
+			'/foto-wajah-ditolak',
 			'/libur',
 			'/mutasi',
 			'/absensi/titik-dinas',
@@ -204,6 +206,7 @@
 			const jalurSatker = [
 				'/satker',
 				'/personel',
+				'/foto-wajah-ditolak',
 				'/libur',
 				'/absensi/titik-dinas',
 				'/absensi/titik-apel',
@@ -312,6 +315,7 @@
 		const jalurMaster = [
 			'/satker',
 			'/personel',
+			'/foto-wajah-ditolak',
 			'/libur',
 			'/mutasi',
 			'/absensi/titik-dinas',
@@ -351,6 +355,7 @@
 			const jalurSatker = [
 				'/satker',
 				'/personel',
+				'/foto-wajah-ditolak',
 				'/libur',
 				'/absensi/titik-dinas',
 				'/absensi/titik-apel',

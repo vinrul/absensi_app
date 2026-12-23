@@ -1,15 +1,16 @@
-use axum::extract::{Multipart, Path, State};
+use axum::extract::{Multipart, Path, Query, State};
 use axum::routing::{delete, get};
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::auth::extractor::AuthUser;
 use crate::error::{AppError, AppResult};
+use crate::repo::face::{self as face_repo, FotoDitolakRow};
 use crate::repo::personel_foto::{self, FotoWajahRow};
-use crate::service::face;
-use crate::service::storage;
+use crate::repo::{ListResponse, pagination};
+use crate::service::{akses, face, storage};
 use crate::state::AppState;
 
 pub const MAX_FOTO_WAJAH: i64 = 20;
@@ -18,6 +19,7 @@ pub const MAX_FOTO_WAJAH_PER_UNGGAH: usize = 10;
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/", get(list_saya).post(unggah))
+        .route("/ditolak", get(list_ditolak))
         .route("/{foto_id}", delete(hapus))
 }
 
@@ -36,6 +38,67 @@ impl From<FotoWajahRow> for FotoWajahDto {
             created_at: row.created_at,
         }
     }
+}
+
+#[derive(Debug, Serialize)]
+pub struct FotoDitolakDto {
+    pub foto_id: Uuid,
+    pub personel_id: Uuid,
+    pub nrp: String,
+    pub nama: String,
+    pub pangkat: String,
+    pub jabatan: String,
+    pub unit: Option<String>,
+    pub satker_id: Uuid,
+    pub satker_nama: String,
+    pub personel_is_active: bool,
+    pub foto_url: String,
+    pub alasan: Option<String>,
+    pub model: String,
+    pub jumlah_wajah: i32,
+    pub det_score: Option<f64>,
+    pub lebar: Option<i32>,
+    pub tinggi: Option<i32>,
+    pub bbox: Vec<f64>,
+    pub pengunggah_nama: Option<String>,
+    pub diunggah_at: DateTime<Utc>,
+    pub ditolak_at: DateTime<Utc>,
+}
+
+impl From<FotoDitolakRow> for FotoDitolakDto {
+    fn from(row: FotoDitolakRow) -> Self {
+        Self {
+            foto_id: row.foto_id,
+            personel_id: row.personel_id,
+            nrp: row.nrp,
+            nama: row.nama,
+            pangkat: row.pangkat,
+            jabatan: row.jabatan,
+            unit: row.unit,
+            satker_id: row.satker_id,
+            satker_nama: row.satker_nama,
+            personel_is_active: row.personel_is_active,
+            foto_url: format!("/api/v1/files/{}", row.foto_path),
+            alasan: row.alasan,
+            model: row.model,
+            jumlah_wajah: row.jumlah_wajah,
+            det_score: row.det_score,
+            lebar: row.lebar,
+            tinggi: row.tinggi,
+            bbox: row.bbox,
+            pengunggah_nama: row.pengunggah_nama,
+            diunggah_at: row.diunggah_at,
+            ditolak_at: row.ditolak_at,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct DitolakQuery {
+    pub q: Option<String>,
+    pub satker_id: Option<Uuid>,
+    pub page: Option<i64>,
+    pub per_page: Option<i64>,
 }
 
 /// Daftar foto wajah milik seorang personel (terbaru lebih dulu).
@@ -169,6 +232,44 @@ pub async fn list_saya(
     user: AuthUser,
 ) -> AppResult<Json<Vec<FotoWajahDto>>> {
     Ok(Json(daftar(&state, user.id()).await?))
+}
+
+/// Daftar foto wajah yang ditolak face match (khusus admin dalam cakupan satker).
+pub async fn list_ditolak(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Query(query): Query<DitolakQuery>,
+) -> AppResult<Json<ListResponse<FotoDitolakDto>>> {
+    if !user.is_admin_any() {
+        return Err(AppError::Forbidden(
+            "Hanya admin yang dapat melihat foto wajah ditolak".into(),
+        ));
+    }
+    let (page, per_page, offset) = pagination(query.page, query.per_page);
+    let base = crate::routes::personel::scope_for(&state, &user).await?;
+    let scope = akses::scope_filter(
+        &state.pool,
+        base,
+        query.satker_id,
+        "Anda tidak berhak melihat satker tersebut",
+    )
+    .await?;
+    let q = query
+        .q
+        .as_deref()
+        .map(str::trim)
+        .filter(|teks| !teks.is_empty());
+    let (rows, total) = face_repo::list_foto_ditolak(
+        &state.pool,
+        &state.settings.face_model,
+        &scope,
+        q,
+        per_page,
+        offset,
+    )
+    .await?;
+    let data = rows.into_iter().map(FotoDitolakDto::from).collect();
+    Ok(Json(ListResponse::new(data, page, per_page, total)))
 }
 
 /// Unggah foto wajah milik sendiri untuk kebutuhan face match.

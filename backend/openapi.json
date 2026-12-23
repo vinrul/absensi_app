@@ -587,6 +587,20 @@
         "responses": { "200": { "description": "Foto wajah dihapus" }, "404": { "description": "Foto wajah milik sendiri tidak ditemukan" } }
       }
     },
+    "/foto-wajah/ditolak": {
+      "get": {
+        "tags": ["master"],
+        "summary": "Daftar foto wajah yang ditolak face match (admin dalam cakupan satker)",
+        "description": "Menampilkan foto referensi berstatus `ditolak` untuk model face match aktif beserta alasan penolakan, NRP/nama/pangkat/jabatan personel, satker, pengunggah, waktu unggah/ditolak, jumlah wajah terdeteksi, skor deteksi, dimensi foto, dan bbox wajah.",
+        "parameters": [
+          { "name": "q", "in": "query", "schema": { "type": "string" }, "description": "Cari nama, NRP, satker, atau alasan penolakan" },
+          { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" }, "description": "Filter satker hierarkis dalam cakupan akses" },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1 } },
+          { "name": "per_page", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 200 } }
+        ],
+        "responses": { "200": { "description": "Daftar foto wajah ditolak" }, "403": { "description": "Hanya admin dalam cakupan satker" } }
+      }
+    },
     "/auth/change-password": {
       "post": {
         "tags": ["auth"],
@@ -869,9 +883,9 @@
           { "name": "q", "in": "query", "schema": { "type": "string" } },
           { "name": "pangkat", "in": "query", "schema": { "type": "string" } },
           { "name": "tepat_satker", "in": "query", "schema": { "type": "boolean" }, "description": "Batasi hasil ke satker itu sendiri (tanpa turunan)" },
-          { "name": "urut", "in": "query", "schema": { "type": "string", "enum": ["nama", "pangkat_desc", "foto"] } }
+          { "name": "urut", "in": "query", "schema": { "type": "string", "enum": ["nama", "pangkat_desc", "foto", "siap_verifikasi"] }, "description": "`siap_verifikasi` menaruh personel dengan embedding foto wajah siap face match lebih dulu" }
         ],
-        "responses": { "200": { "description": "Daftar personel" } }
+        "responses": { "200": { "description": "Daftar personel; tiap item memuat `face_status` (`belum`/`menunggu`/`ditolak`/`siap`) dan `face_status_alasan`" } }
       },
       "post": {
         "tags": ["master"],

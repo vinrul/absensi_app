@@ -225,7 +225,12 @@ memperoleh akses pengelolaan titik apel.
   Dashboard menampilkan hasil face match (skor cosine dan badge lulus/gagal) di Rekap
   Kehadiran (matriks & ringkasan), Rekap Harian, Verifikasi Offline, Detail per Orang,
   Riwayat Absensi, Rekap Harian Strong Point, Rekap Strong Point, dan detail per personel
-  Strong Point. Anti-spoofing lapisan kedua belum diterapkan; lihat `docs/selfie.md`.
+  Strong Point. Halaman **Master Data → Foto Wajah Ditolak** (`/foto-wajah-ditolak`)
+  menampilkan foto referensi yang ditolak beserta alasan penolakan, identitas personel
+  (NRP, nama, pangkat, jabatan/unit), satker, foto, waktu unggah/ditolak, model, jumlah
+  wajah terdeteksi, skor deteksi, dimensi foto/wajah, pengunggah, pencarian, filter satker
+  hierarkis, pagination, dan aksi hapus foto. Anti-spoofing lapisan kedua belum diterapkan;
+  lihat `docs/selfie.md`.
 - Dashboard **Rekap Kehadiran** menampilkan status liveness (lulus/gagal) pada matriks harian
   dan modal verifikasi. Strong Point (web personel, Android, iOS) memakai selfie wajib dengan
   active liveness `kedip_tengok` untuk check-in dan check-out; metadata disimpan di
@@ -237,8 +242,9 @@ memperoleh akses pengelolaan titik apel.
   check-in/check-out Strong Point; pelanggaran ditolak HTTP 422.
 - Admin dalam cakupan personel dapat mengunggah **banyak foto wajah acuan** per personel melalui
   **Data Personel → Foto** (JPG/PNG, maks. 5 MB/foto, 10 berkas/unggahan, total 20/personel).
-  Tabel personel menampilkan **satu foto perwakilan** (foto pertama yang diunggah) atau label
-  **Belum** pada kolom Foto Wajah. Foto pertama yang diunggah juga dipakai sebagai foto
+  Tabel personel menampilkan **satu foto perwakilan** (foto pertama yang diunggah) pada kolom
+  Foto Wajah beserta status kesiapan face match (`Siap face verifikasi`, `Foto ditolak` +
+  alasan, `Belum siap`, atau `Belum ada foto`). Foto pertama yang diunggah juga dipakai sebagai foto
   profil/avatar personel di dashboard, web personel, Android, dan iOS; unggah foto profil manual
   dihapus dari UI. Foto disimpan di tabel `personel_foto_wajah` dan endpoint `GET/POST
   /personel/{id}/foto-wajah` serta `DELETE /personel/{id}/foto-wajah/{foto_id}`.
@@ -624,8 +630,11 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
 - Peran admin tidak dapat diberikan lewat halaman Data Personel; gunakan halaman Akun Admin.
 - Daftar personel memiliki filter **pangkat** dan pilihan urutan **pangkat tertinggi–terendah**
   (default) atau **nama A–Z**. Tersedia juga urutan **foto** yang menaruh personel sudah
-  mengunggah foto wajah lebih dulu, lalu yang belum. Filter dan urutan diproses server agar
-  pagination konsisten; parameter API: `pangkat` dan `urut=pangkat_desc|nama|foto`.
+  mengunggah foto wajah lebih dulu, lalu yang belum, serta urutan **Siap face verifikasi
+  lebih dulu** (`urut=siap_verifikasi`) yang menaruh personel dengan embedding wajah `siap`
+  untuk model aktif di atas. Kolom Foto Wajah menampilkan status `face_status` per personel
+  beserta alasannya bila ditolak. Filter dan urutan diproses server agar pagination konsisten;
+  parameter API: `pangkat` dan `urut=pangkat_desc|nama|foto|siap_verifikasi`.
 
 ### FR-17 Titik dinas berbasis peta
 - Admin dan atasan mengelola titik dinas per satker (nama, jenis kantor/luar, koordinat, radius).

@@ -288,6 +288,10 @@ pub struct ListFilter<'a> {
     pub urut_pangkat: bool,
     /// Personel yang sudah punya foto wajah lebih dulu.
     pub urut_foto: bool,
+    /// Personel dengan embedding wajah siap face match lebih dulu.
+    pub urut_siap_face: bool,
+    /// Model embedding yang dianggap siap (mis. `buffalo_sc`).
+    pub face_model: &'a str,
     /// Hanya tampilkan personel berstatus aktif (mutasi keluar tidak ikut).
     pub hanya_aktif: bool,
     pub limit: i64,
@@ -363,6 +367,15 @@ pub async fn list(
            AND ($5::text IS NULL OR p.pangkat = $5)
            AND (NOT $11::bool OR p.is_active)
          ORDER BY
+           CASE WHEN $12::boolean
+                THEN EXISTS (
+                      SELECT 1
+                        FROM personel_foto_wajah f
+                        JOIN personel_wajah_embedding e
+                          ON e.foto_id = f.id AND e.model = $13::text
+                       WHERE f.personel_id = p.id AND e.status = 'siap'
+                     )
+           END DESC NULLS LAST,
            CASE WHEN $10::boolean
                 THEN EXISTS (
                       SELECT 1 FROM personel_foto_wajah f WHERE f.personel_id = p.id
@@ -404,6 +417,8 @@ pub async fn list(
         .bind(&urutan)
         .bind(filter.urut_foto)
         .bind(filter.hanya_aktif)
+        .bind(filter.urut_siap_face)
+        .bind(filter.face_model)
         .fetch_all(pool)
         .await?;
 

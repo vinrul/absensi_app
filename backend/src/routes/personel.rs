@@ -12,6 +12,7 @@ use crate::auth::extractor::AuthUser;
 use crate::auth::password;
 use crate::domain::enums::{AppRole, JenisAkun, SatkerLevel};
 use crate::error::{AppError, AppResult};
+use crate::repo::face::{self as face_repo, FaceStatus};
 use crate::repo::personel::{self, PersonelListItem, RoleScopeInput, RoleScopeRow};
 use crate::repo::personel_foto;
 use crate::repo::satker;
@@ -78,6 +79,10 @@ pub struct PersonelDto {
     pub roles: Vec<RoleScopeDto>,
     /// Satu foto wajah perwakilan (pertama yang diunggah) bila sudah ada.
     pub foto_wajah_url: Option<String>,
+    /// Status kesiapan foto wajah untuk face verifikasi.
+    pub face_status: FaceStatus,
+    /// Alasan penolakan terakhir bila status `ditolak`.
+    pub face_status_alasan: Option<String>,
 }
 
 fn url_foto_wajah(path: Option<&String>) -> Option<String> {
@@ -88,6 +93,8 @@ fn dari_list(
     row: PersonelListItem,
     roles: Vec<RoleScopeDto>,
     foto_wajah_url: Option<String>,
+    face_status: FaceStatus,
+    face_status_alasan: Option<String>,
 ) -> PersonelDto {
     PersonelDto {
         id: row.id,
@@ -107,6 +114,8 @@ fn dari_list(
         sedang_pendidikan: row.sedang_pendidikan,
         roles,
         foto_wajah_url,
+        face_status,
+        face_status_alasan,
     }
 }
 
@@ -121,7 +130,8 @@ pub struct ListQuery {
     /// Batasi hasil ke satker itu sendiri (tanpa personel satker turunan).
     pub tepat_satker: Option<bool>,
     /// `pangkat_desc` mengurutkan pangkat tertinggi ke terendah, `foto`
-    /// menaruh personel yang sudah punya foto wajah lebih dulu; default nama A–Z.
+    /// menaruh personel yang sudah punya foto wajah lebih dulu, `siap_verifikasi`
+    /// menaruh personel dengan foto siap face verifikasi lebih dulu; default nama A–Z.
     pub urut: Option<String>,
 }
 
@@ -166,6 +176,7 @@ pub async fn list_personel(
     let pangkat = query.pangkat.as_deref().filter(|v| !v.is_empty());
     let urut_pangkat = query.urut.as_deref() == Some("pangkat_desc");
     let urut_foto = query.urut.as_deref() == Some("foto");
+    let urut_siap_face = query.urut.as_deref() == Some("siap_verifikasi");
 
     // Personel biasa hanya boleh melihat dirinya sendiri.
     let hanya_admin = user.is_admin_any() || user.is_pimpinan_any() || user.is_atasan();
@@ -181,6 +192,8 @@ pub async fn list_personel(
             pangkat,
             urut_pangkat,
             urut_foto,
+            urut_siap_face,
+            face_model: &state.settings.face_model,
             hanya_aktif: true,
             limit: per_page,
             offset,
@@ -191,6 +204,12 @@ pub async fn list_personel(
     let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
     let role_rows = personel::role_scopes_for_ids(&state.pool, &ids).await?;
     let foto_wajah = personel_foto::satu_per_personel(&state.pool, &ids).await?;
+    let status_face =
+        face_repo::status_per_personel(&state.pool, &ids, &state.settings.face_model).await?;
+    let mut peta_face: HashMap<Uuid, face_repo::FaceStatusRow> = status_face
+        .into_iter()
+        .map(|row| (row.personel_id, row))
+        .collect();
     let mut peta: HashMap<Uuid, Vec<RoleScopeDto>> = HashMap::new();
     for row in role_rows {
         peta.entry(row.personel_id).or_default().push(RoleScopeDto {
@@ -206,7 +225,11 @@ pub async fn list_personel(
         .map(|row| {
             let roles = peta.remove(&row.id).unwrap_or_default();
             let foto_wajah_url = url_foto_wajah(foto_wajah.get(&row.id));
-            dari_list(row, roles, foto_wajah_url)
+            let (face_status, face_status_alasan) = match peta_face.remove(&row.id) {
+                Some(face) => (face.status(), face.alasan_ditolak),
+                None => (FaceStatus::Belum, None),
+            };
+            dari_list(row, roles, foto_wajah_url, face_status, face_status_alasan)
         })
         .collect();
 
@@ -232,6 +255,13 @@ async fn detail(state: &AppState, id: Uuid) -> AppResult<PersonelDto> {
         None => None,
     };
     let foto_wajah = personel_foto::satu_per_personel(&state.pool, &[row.id]).await?;
+    let (face_status, face_status_alasan) =
+        face_repo::status_per_personel(&state.pool, &[row.id], &state.settings.face_model)
+            .await?
+            .into_iter()
+            .next()
+            .map(|face| (face.status(), face.alasan_ditolak))
+            .unwrap_or((FaceStatus::Belum, None));
 
     Ok(PersonelDto {
         id: row.id,
@@ -251,6 +281,8 @@ async fn detail(state: &AppState, id: Uuid) -> AppResult<PersonelDto> {
         sedang_pendidikan: row.sedang_pendidikan,
         roles,
         foto_wajah_url: url_foto_wajah(foto_wajah.get(&row.id)),
+        face_status,
+        face_status_alasan,
     })
 }
 

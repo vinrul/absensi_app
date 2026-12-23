@@ -2,7 +2,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { api, apiBlobUrl, ApiError } from '#lib/api/client';
 	import { adalahAdmin, segarkanAvatar, session, type Pengguna } from '#lib/stores/session.svelte';
-	import type { FotoWajah, ListResponse, Personel, Role, RoleScope, Satker } from '#lib/types';
+	import type { FaceStatus, FotoWajah, ListResponse, Personel, Role, RoleScope, Satker } from '#lib/types';
 	import Badge from '#lib/components/Badge.svelte';
 	import Combobox from '#lib/components/Combobox.svelte';
 	import FilterWilayah from '#lib/components/FilterWilayah.svelte';
@@ -38,6 +38,20 @@
 		pimpinan_satker_polres: 'Pimpinan Satker Polres',
 		atasan: 'Atasan Langsung',
 		personel: 'Personel'
+	};
+
+	const LABEL_FACE: Record<FaceStatus, string> = {
+		siap: 'Siap face verifikasi',
+		ditolak: 'Foto ditolak',
+		menunggu: 'Belum siap',
+		belum: 'Belum ada foto'
+	};
+
+	const TONE_FACE: Record<FaceStatus, 'green' | 'red' | 'amber' | 'slate'> = {
+		siap: 'green',
+		ditolak: 'red',
+		menunggu: 'amber',
+		belum: 'slate'
 	};
 
 	const ROLE_ADMIN: Role[] = [
@@ -814,6 +828,7 @@
 						<option value="pangkat_desc">Pangkat tertinggi–terendah</option>
 						<option value="nama">Nama A–Z</option>
 						<option value="foto">Foto: sudah upload</option>
+						<option value="siap_verifikasi">Siap face verifikasi lebih dulu</option>
 					</select>
 				</div>
 				<button class="btn btn-ghost border border-slate-300" onclick={() => muat(1)}>
@@ -861,13 +876,19 @@
 											<Icon name="image" size={14} />
 										</span>
 									{/if}
-									<span
-										class="text-[11px] {row.foto_wajah_url
-											? 'text-emerald-700'
-											: 'text-slate-400'}"
-									>
-										{row.foto_wajah_url ? 'Sudah' : 'Belum'}
-									</span>
+									<div class="flex min-w-0 flex-col items-start gap-1">
+										<Badge tone={TONE_FACE[row.face_status] ?? 'slate'}>
+											{LABEL_FACE[row.face_status] ?? 'Belum ada foto'}
+										</Badge>
+										{#if row.face_status === 'ditolak' && row.face_status_alasan}
+											<span
+												class="max-w-40 truncate text-[10px] text-rose-600"
+												title={row.face_status_alasan}
+											>
+												{row.face_status_alasan}
+											</span>
+										{/if}
+									</div>
 								</div>
 							</td>
 							<td class="td text-slate-600">{row.pangkat}</td>

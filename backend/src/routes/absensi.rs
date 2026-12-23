@@ -1455,6 +1455,8 @@ async fn muat_data_matriks(
             pangkat: None,
             urut_pangkat: false,
             urut_foto: false,
+            urut_siap_face: false,
+            face_model: &state.settings.face_model,
             hanya_aktif: true,
             limit: 10_000,
             offset: 0,
