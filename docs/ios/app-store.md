@@ -1,6 +1,6 @@
 # App Store & TestFlight — SIAP Bali (iOS)
 
-Dokumen ini adalah runbook rilis iOS. Status terakhir: **22 Desember 2026, 10.01 WITA — build `1.0.1 (2)` diunggah ke App Store Connect (PROCESSING)**.
+Dokumen ini adalah runbook rilis iOS. Status terakhir: **23 Desember 2026, 20.50 WITA — build `1.0.2 (3)` diunggah ke App Store Connect (PROCESSING)**.
 
 ## 1. Identitas build
 
@@ -12,7 +12,7 @@ Dokumen ini adalah runbook rilis iOS. Status terakhir: **22 Desember 2026, 10.01
 | **Team ID** | `NNLKN2Q54M` |
 | Bundle ID | `id.jagradewata.siapbali` |
 | Bundle ID staging | `id.jagradewata.siapbali.staging` (nama **SIAP Bali Staging**) |
-| Version / Build | `1.0.1` / `2` (sebelumnya `1.0.0` / `1` disubmit ke App Review 13 Desember 2026) |
+| Version / Build | `1.0.2` / `3` (sebelumnya `1.0.1` / `2` dan `1.0.0` / `1`) |
 | Deployment target | iOS 16.0 |
 | Perangkat | iPhone, portrait |
 | Server produksi | `https://absensi.jagradewata.id/api/v1/` |
@@ -48,19 +48,19 @@ xcodebuild -project SiapBali.xcodeproj \
   -scheme SiapBali \
   -configuration Release \
   -destination 'generic/platform=iOS' \
-  -archivePath DerivedData/Archives/SiapBali-1.0.0.xcarchive \
+  -archivePath DerivedData/Archives/SiapBali-produksi.xcarchive \
   -allowProvisioningUpdates archive
 
 xcodebuild -exportArchive \
-  -archivePath DerivedData/Archives/SiapBali-1.0.0.xcarchive \
+  -archivePath DerivedData/Archives/SiapBali-produksi.xcarchive \
   -exportOptionsPlist ExportOptions.plist \
   -exportPath DerivedData/Export \
   -allowProvisioningUpdates
 ```
 
-Hasil yang sudah diverifikasi (22 Desember 2026):
+Hasil yang sudah diverifikasi (23 Desember 2026):
 
-- Unit test: **94/94 lulus** di simulator iPhone 15 Pro iOS 17.2 dengan deployment target 16.0.
+- Unit test: **99/99 lulus** di simulator iPhone 15 Pro iOS 17.2 dengan deployment target 16.0.
 - Archive: `ios/DerivedData/Archives/SiapBali-produksi.xcarchive`
 - IPA: `ios/DerivedData/Export/SiapBali.ipa`
 - Signature IPA: **Apple Distribution: Nur Widyastomo (NNLKN2Q54M)**
@@ -79,21 +79,18 @@ xcodebuild -exportArchive \
   -allowProvisioningUpdates
 ```
 
-**Upload 22 Desember 2026 pukul 10.01 WITA berhasil.**
+**Upload 23 Desember 2026 pukul 20.50 WITA berhasil.**
 
-- Delivery UUID: `886358d4-b001-4499-be90-605485a22253`
+- Delivery UUID: `91300a59-e528-4191-85e3-0e1bcbcaa1de`
 - Status awal: `PROCESSING`
 - App record: **SIAP Bali**, ID `6846654876`, bundle ID `id.jagradewata.siapbali`
-- Build yang diunggah: `1.0.1 (2)`
-- Versi yang sudah dipilih untuk App Review: `1.0.0 (1)` (13 Desember 2026)
+- Build yang diunggah: `1.0.2 (3)`
+- Perlu tindakan di App Store Connect: buat/pilih versi App Store `1.0.2`, lalu pilih build `1.0.2 (3)` setelah processing selesai.
 
-Perlu tindakan di App Store Connect: buat versi App Store `1.0.1` (jika belum ada), lalu
-pilih build `1.0.1 (2)` setelah processing selesai. Build baru tidak dapat menggantikan
-build pada versi `1.0.0` yang sudah diajukan/dirilis.
-
-Riwayat upload sebelumnya: **13 Desember 2026 pukul 15.42 WITA**, build `1.0.0 (1)`,
-delivery `81529fe9-c55f-4af3-893f-363bf7d189ec`, disubmit ke App Review pukul 17.37 WITA
-dengan release method **manual**.
+Riwayat upload sebelumnya: **22 Desember 2026 pukul 10.01 WITA**, build `1.0.1 (2)`,
+delivery `886358d4-b001-4499-be90-605485a22253`; **13 Desember 2026 pukul 15.42 WITA**,
+build `1.0.0 (1)`, delivery `81529fe9-c55f-4af3-893f-363bf7d189ec`, disubmit ke App Review
+pukul 17.37 WITA dengan release method **manual**.
 
 Catatan: untuk `destination=upload`, `-exportPath` tidak menghasilkan folder IPA;
 log upload ada di folder sementara `SiapBali_*.xcdistributionlogs`.
@@ -196,10 +193,10 @@ Metadata yang siap disalin ke App Store Connect ada di
 Setelah upload dan processing selesai:
 
 1. App Store Connect → app **SIAP Bali** → **TestFlight**.
-2. Tunggu build `1.0.1 (2)` berstatus **Ready to Submit**/processing selesai.
+2. Tunggu build `1.0.2 (3)` berstatus **Ready to Submit**/processing selesai.
 3. Buka **Internal Testing** → **+** grup, misalnya `Pilot Polda Bali`.
 4. Tambahkan tester internal menggunakan email Apple ID mereka.
-5. Pilih build `1.0.1 (2)`.
+5. Pilih build `1.0.2 (3)`.
 6. Bagikan TestFlight link.
 7. Internal tester tidak melewati App Review; build berlaku hingga 90 hari.
 
@@ -269,20 +266,21 @@ Alternatif untuk perangkat organisasi: **Apple Business Manager Custom Apps**.
 ## 9. Checklist
 
 - [x] Team ID dan bundle ID
-- [x] Version `1.0.1` / build `2`
+- [x] Version `1.0.2` / build `3`
 - [x] Ikon 1024 tanpa alpha
 - [x] Permission strings kamera, lokasi, galeri
 - [x] `PrivacyInfo.xcprivacy`
 - [x] Archive Release
 - [x] IPA tersigned Apple Distribution + profile TestFlight
-- [x] 94/94 unit test lulus
+- [x] 99/99 unit test lulus
 - [x] Build Debug terbaru dipasang di iPhone 13 fisik
 - [x] Akun demo diverifikasi login
 - [x] Privacy policy, support, dan hapus data URL aktif
 - [x] Metadata App Store siap salin (`app-store-metadata.md`)
 - [x] App Store Connect app record (ID `6846654876`)
+- [x] Upload build `1.0.2 (3)` ke App Store Connect (delivery `91300a59-e528-4191-85e3-0e1bcbcaa1de`, 23 Des 2026 20.50 WITA)
+- [ ] Build `1.0.2 (3)` selesai processing dan versi `1.0.2` dibuat di App Store Connect
 - [x] Upload build `1.0.1 (2)` ke App Store Connect (delivery `886358d4-b001-4499-be90-605485a22253`, 22 Des 2026 10.01 WITA)
-- [ ] Build `1.0.1 (2)` selesai processing dan versi `1.0.1` dibuat di App Store Connect
 - [x] Build `1.0.0 (1)` selesai processing dan dipilih untuk versi
 - [x] Versi App Store `1.0.0` disamakan dan disubmit ke App Review
 - [ ] Reset/bersihkan data absensi akun demo sebelum review

@@ -3,9 +3,10 @@
 Teks di bawah siap disalin ke App Store Connect. **Jangan menulis password akun demo
 di repository.** Password diisi langsung pada kolom Sign-In Information di App Store Connect.
 
-Status: build `1.0.1 (2)` **diunggah ke App Store Connect** pada 22 Desember 2026 pukul 10.01 WITA
-(delivery `886358d4-b001-4499-be90-605485a22253`, status `PROCESSING`). Sebelumnya build
-`1.0.0 (1)` submitted to App Review pada 13 Desember 2026 pukul 17.37 WITA.
+Status: build `1.0.2 (3)` **diunggah ke App Store Connect** pada 23 Desember 2026 pukul 20.50 WITA
+(delivery `91300a59-e528-4191-85e3-0e1bcbcaa1de`, status `PROCESSING`). Sebelumnya build
+`1.0.1 (2)` diunggah 22 Desember 2026 dan build `1.0.0 (1)` submitted to App Review pada
+13 Desember 2026 pukul 17.37 WITA.
 
 ## 1. App Information
 
@@ -32,22 +33,23 @@ Status: build `1.0.1 (2)` **diunggah ke App Store Connect** pada 22 Desember 202
 | Marketing | `https://absensi.jagradewata.id` |
 | Account Deletion | `https://absensi.jagradewata.id/hapus-data.html` |
 
-## 3. Versi 1.0.1
+## 3. Versi 1.0.2
 
-App Store Connect perlu versi baru `1.0.1` (jika belum ada) untuk memilih build `1.0.1 (2)`
-setelah processing selesai; build baru tidak dapat dipakai pada versi `1.0.0` yang sudah
-diajukan ke App Review.
+App Store Connect perlu versi baru `1.0.2` untuk memilih build `1.0.2 (3)` setelah processing
+selesai; build baru tidak dapat dipakai pada versi `1.0.1` atau `1.0.0` yang sudah diajukan.
 
-### What's New in 1.0.1
+### What's New in 1.0.2
 
 ```text
 Pembaruan:
-- Dukungan iOS 16.
-- Unggah foto wajah dari kamera atau galeri untuk foto profil dan face match.
-- Panduan oval wajah pada kamera selfie absensi dan Strong Point.
-- Verifikasi liveness pada Strong Point.
-- Perbaikan ukuran foto selfie setelah crop dan resize.
-- Perbaikan tampilan Beranda (logo dan foto profil).
+- Pengingat jadwal Strong Point dan absensi kini dikirim sebagai notifikasi push (FCM),
+  termasuk pengingat check-in dan check-out.
+- Kartu Izin Aplikasi di halaman Profil: lihat status kamera, lokasi, dan notifikasi,
+  buka Pengaturan iOS, serta penjelasan ulang izin lewat wizard.
+- Wizard izin dapat meminta izin kamera dan mengarahkan ke Pengaturan iOS bila izin ditolak.
+- Pemeriksaan pembaruan otomatis saat aplikasi dibuka; bila tersedia versi baru,
+  pengguna diarahkan ke App Store.
+- Perbaikan pesan izin kamera pada layar selfie dan pemindai QR.
 ```
 
 ### Promotional Text
@@ -142,7 +144,7 @@ Ikuti tabel pada [`app-store.md`](app-store.md) §4. Ringkasnya:
 
 1. Buat grup **Pilot Polda Bali**.
 2. Tambahkan email Apple ID tester internal.
-3. Setelah processing selesai, pilih build `1.0.1 (2)` pada grup internal.
+3. Setelah processing selesai, pilih build `1.0.2 (3)` pada grup internal.
 4. Bagikan link TestFlight.
 5. Build internal berlaku 90 hari dan tidak melewati App Review.
 
