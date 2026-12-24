@@ -731,10 +731,14 @@ pub struct RefreshRow {
     pub personel_id: Uuid,
     pub device_id: Option<String>,
     pub kanal: Option<String>,
+    pub app_platform: Option<String>,
+    pub app_channel: Option<String>,
+    pub app_version_code: Option<i32>,
     pub expires_at: DateTime<Utc>,
     pub revoked_at: Option<DateTime<Utc>>,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn create_refresh_token(
     pool: &PgPool,
     personel_id: Uuid,
@@ -743,11 +747,16 @@ pub async fn create_refresh_token(
     user_agent: Option<&str>,
     expires_at: DateTime<Utc>,
     kanal: Option<&str>,
+    app_platform: Option<&str>,
+    app_channel: Option<&str>,
+    app_version_code: Option<i32>,
 ) -> AppResult<Uuid> {
     let id = Uuid::now_v7();
     sqlx::query(
-        "INSERT INTO refresh_token (id, personel_id, token_hash, device_id, user_agent, expires_at, kanal)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        "INSERT INTO refresh_token
+            (id, personel_id, token_hash, device_id, user_agent, expires_at, kanal,
+             app_platform, app_channel, app_version_code)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
     )
     .bind(id)
     .bind(personel_id)
@@ -756,6 +765,9 @@ pub async fn create_refresh_token(
     .bind(user_agent)
     .bind(expires_at)
     .bind(kanal)
+    .bind(app_platform)
+    .bind(app_channel)
+    .bind(app_version_code)
     .execute(pool)
     .await?;
     Ok(id)
@@ -763,7 +775,8 @@ pub async fn create_refresh_token(
 
 pub async fn find_refresh_token(pool: &PgPool, token_hash: &str) -> AppResult<Option<RefreshRow>> {
     Ok(sqlx::query_as::<_, RefreshRow>(
-        "SELECT id, personel_id, device_id, kanal, expires_at, revoked_at
+        "SELECT id, personel_id, device_id, kanal, app_platform, app_channel,
+                app_version_code, expires_at, revoked_at
            FROM refresh_token
           WHERE token_hash = $1",
     )

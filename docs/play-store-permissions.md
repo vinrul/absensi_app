@@ -155,3 +155,31 @@ after check-out or 30 minutes after the session's scheduled end time.
   untuk piket malam, batas jam harus diubah dan deklarasi diperbarui.
 - Fitur dapat dinonaktifkan pengguna dengan mencabut izin lokasi; aplikasi tetap
   dapat dipakai untuk absensi selama izin lokasi “saat digunakan” tersedia.
+
+---
+
+## 6. Request install packages (pembaruan APK kanal sideload)
+
+Aplikasi mendeklarasikan `android.permission.REQUEST_INSTALL_PACKAGES` agar kanal APK
+(bukan Play Store) dapat mengunduh APK pembaruan, memverifikasi SHA-256, lalu membuka
+pemasang sistem (`FileProvider` + intent `application/vnd.android.package-archive`).
+Pengguna tetap melihat dan menyetujui dialog instalasi Android; aplikasi tidak memasang
+diam-diam.
+
+- **Play Console → App content → Request install packages**: bila formulir muncul,
+  pilih kategori yang paling mendekati (mis. *App updates* / *App functionality*) dan
+  isi:
+
+  > SIAP Bali is an attendance app for police personnel. The app checks a server-side
+  > minimum version policy. On devices where the app was sideloaded as an APK (not
+  > installed from Google Play), the app can download the newer APK from the official
+  > server over HTTPS and open the Android package installer for the user to confirm.
+  > Installation always requires explicit user confirmation; nothing is installed
+  > silently. The permission is never used to install apps from other sources.
+
+- **Fallback bila reviewer menolak**: hapus izin `REQUEST_INSTALL_PACKAGES` dari
+  `AndroidManifest.xml`, ganti tombol **Unduh APK Terbaru** di `LayarPembaruan.kt`
+  menjadi membuka `apk_url` di browser (`Intent.ACTION_VIEW`); pengguna mengunduh dan
+  memasang lewat browser/berkas. Kanal Play Store tidak terpengaruh karena memakai Play
+  In-App Updates.
+- Checklist: tambahkan centang deklarasi ini di Play Console bila izin tetap dipakai.

@@ -98,6 +98,25 @@ struct ApiErrorBody: Decodable, Sendable {
 struct ApiErrorDetail: Decodable, Sendable {
     let code: String?
     let message: String?
+    let platform: String?
+    let channel: String?
+    let minVersionCode: Int?
+    let minVersionName: String?
+    let storeUrl: String?
+    let apkUrl: String?
+    let apkSha256: String?
+
+    enum CodingKeys: String, CodingKey {
+        case code
+        case message
+        case platform
+        case channel
+        case minVersionCode = "min_version_code"
+        case minVersionName = "min_version_name"
+        case storeUrl = "store_url"
+        case apkUrl = "apk_url"
+        case apkSha256 = "apk_sha256"
+    }
 }
 
 // -------------------------------------------------------------------- pengguna

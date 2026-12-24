@@ -102,6 +102,13 @@ pub struct Settings {
     pub face_min_det_score: f64,
     /// Ukuran minimal sisi wajah (piksel) untuk foto referensi.
     pub face_min_face_px: u32,
+    /// Batasi login kanal web personel hanya untuk personel yang terdaftar di
+    /// allowlist `akses_web_personel`. Default `false` (mode transisi).
+    pub web_personel_allowlist_enabled: bool,
+    /// Saklar utama penegakan versi minimum aplikasi Android/iOS (HTTP 426).
+    /// Default `false` (mode rilis jembatan); set `true` setelah semua kanal
+    /// memiliki rilis yang mengenali header versi dan menangani 426.
+    pub version_gate_enabled: bool,
 }
 
 fn var(key: &str) -> Option<String> {
@@ -203,6 +210,8 @@ impl Settings {
                 .transpose()
                 .map_err(|_| "APP__FACE_MATCH_MIN_FACE_PX harus berupa angka".to_string())?
                 .unwrap_or(80),
+            web_personel_allowlist_enabled: flag_var("WEB_PERSONEL_ALLOWLIST_ENABLED", false),
+            version_gate_enabled: flag_var("VERSION_GATE_ENABLED", false),
         })
     }
 }

@@ -25,8 +25,9 @@ object PembaruanAplikasi {
     private var sudahDiperiksa = false
     private var sedangMemeriksa = false
 
-    /** Dipanggil sekali saat proses aplikasi dibuka. */
+    /** Dipanggil sekali saat proses aplikasi dibuka. Khusus kanal Play Store. */
     fun saatDibuka(activity: Activity) {
+        if (InfoAplikasi.kanal(activity) != InfoAplikasi.KANAL_PLAY) return
         if (sudahDiperiksa) return
         sudahDiperiksa = true
         periksa(activity, bolehMemulaiBaru = true)
@@ -34,10 +35,37 @@ object PembaruanAplikasi {
 
     /** Dipanggil saat activity kembali aktif untuk melanjutkan alur yang terputus. */
     fun saatKembali(activity: Activity) {
+        if (InfoAplikasi.kanal(activity) != InfoAplikasi.KANAL_PLAY) return
         periksa(activity, bolehMemulaiBaru = false)
     }
 
+    /**
+     * Dipanggil dari layar pembaruan wajib (HTTP 426) untuk kanal Play Store.
+     * Bila Play In-App Update tidak tersedia, pemanggil diarahkan membuka
+     * halaman Play Store di browser.
+     */
+    fun cobaPerbarui(activity: Activity, onTidakTersedia: () -> Unit) {
+        if (InfoAplikasi.kanal(activity) != InfoAplikasi.KANAL_PLAY) {
+            onTidakTersedia()
+            return
+        }
+        val m = manajer ?: AppUpdateManagerFactory.create(activity).also { manajer = it }
+        m.appUpdateInfo
+            .addOnSuccessListener(activity) { info ->
+                val bisa =
+                    info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE &&
+                            info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE)
+                if (bisa) {
+                    mulai(m, activity, info)
+                } else {
+                    onTidakTersedia()
+                }
+            }
+            .addOnFailureListener(activity) { onTidakTersedia() }
+    }
+
     private fun periksa(activity: Activity, bolehMemulaiBaru: Boolean) {
+        if (InfoAplikasi.kanal(activity) != InfoAplikasi.KANAL_PLAY) return
         if (sedangMemeriksa) return
         sedangMemeriksa = true
         val m = manajer ?: AppUpdateManagerFactory.create(activity).also { manajer = it }

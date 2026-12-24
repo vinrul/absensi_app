@@ -13,19 +13,23 @@ actor ApiClient {
     private let refresher: TokenRefresher
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
+    private let onPerluPembaruan: (@Sendable (InfoPembaruanWajib) -> Void)?
 
     init(
         baseURL: URL,
         session: any SessionProviding,
-        urlSession: URLSession = .shared
+        urlSession: URLSession = .shared,
+        onPerluPembaruan: (@Sendable (InfoPembaruanWajib) -> Void)? = nil
     ) {
         self.baseURL = baseURL
         self.session = session
         self.urlSession = urlSession
+        self.onPerluPembaruan = onPerluPembaruan
         self.refresher = TokenRefresher(
             baseURL: baseURL,
             session: session,
-            urlSession: urlSession
+            urlSession: urlSession,
+            onPerluPembaruan: onPerluPembaruan
         )
         encoder.outputFormatting = [.sortedKeys]
     }
@@ -125,7 +129,17 @@ actor ApiClient {
                     token: token,
                     cachePolicy: cachePolicy
                 )
+            } else if let info = await refresher.pembaruanWajib() {
+                throw ApiError.perluPembaruan(info)
             }
+        }
+
+        if response.statusCode == 426 {
+            let galat = kesalahanDari(data: data, status: 426)
+            if case .perluPembaruan(let info) = galat {
+                onPerluPembaruan?(info)
+            }
+            throw galat
         }
 
         guard (200..<300).contains(response.statusCode) else {
@@ -157,7 +171,9 @@ actor ApiClient {
         request.timeoutInterval = 60
         request.cachePolicy = cachePolicy
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue(ApiHeader.userAgent, forHTTPHeaderField: "User-Agent")
+        for (nama, nilai) in ApiHeader.headers {
+            request.setValue(nilai, forHTTPHeaderField: nama)
+        }
 
         if let body {
             request.httpBody = body
@@ -186,6 +202,9 @@ actor ApiClient {
     }
 
     private func kesalahanDari(data: Data, status: Int) -> ApiError {
+        if status == 426, let info = ApiError.infoPembaruan(dari: data) {
+            return .perluPembaruan(info)
+        }
         if let body = try? decoder.decode(ApiErrorBody.self, from: data),
            let pesan = body.error.message?.trimmingCharacters(in: .whitespacesAndNewlines),
            !pesan.isEmpty {

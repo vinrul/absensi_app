@@ -8,4 +8,5 @@ pub mod penilaian;
 pub mod push;
 pub mod scoring;
 pub mod storage;
+pub mod versi_aplikasi;
 pub mod waktu;

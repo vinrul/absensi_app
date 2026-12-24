@@ -3,8 +3,10 @@
 Panduan ini merangkum kesiapan teknis, aset yang sudah dibuat, langkah di Play Console,
 serta keputusan yang harus diambil sebelum unggahan pertama.
 
-> Status terakhir: 23 Desember 2026. AAB release bertanda tangan **versionCode 7 / versionName 1.5.0** sudah dibuat (APK release juga tersedia) dan menyertakan pembaruan otomatis Play In-App Updates; aset store
-> listing, kebijakan privasi, dan akun peninjau produksi sudah disiapkan.
+> Status terakhir: 24 Desember 2026. Kode siap untuk rilis jembatan **versionCode 8 / versionName 1.6.0**
+> (header versi `X-App-*`, penangkapan HTTP 426, dan layar pembaruan wajib untuk kanal Play/APK). AAB release
+> bertanda tangan **versionCode 7 / versionName 1.5.0** sebelumnya sudah tersedia; aset store listing, kebijakan
+> privasi, dan akun peninjau produksi sudah disiapkan.
 
 ---
 
@@ -14,7 +16,7 @@ serta keputusan yang harus diambil sebelum unggahan pertama.
 |---|---|
 | Nama tampilan | **SIAP Bali** |
 | Application ID | `id.jagradewata.siapbali` |
-| Version code / name | `7` / `1.5.0` |
+| Version code / name | `8` / `1.6.0` (rilis jembatan; AAB 7/1.5.0 sebelumnya) |
 | minSdk / targetSdk | 26 / 36 |
 | Kanal login | Android (`client=android`) |
 | Server produksi | `https://absensi.jagradewata.id/api/v1/` |
@@ -32,9 +34,10 @@ cd F:\absensi_polda_bali\android
 .\build-staging.bat    # staging/testing: APK saja
 ```
 
-AAB sudah ditandatangani dengan sertifikat upload (SHA-256 `46:04:75…`); APK release produksi
-dari build yang sama terverifikasi `application-id=id.jagradewata.siapbali`, `versionCode=7`,
-`versionName=1.5.0`, dan `targetSdk=36`.
+AAB `7 / 1.5.0` sudah ditandatangani dengan sertifikat upload (SHA-256 `46:04:75…`); APK release
+produksi dari build yang sama terverifikasi `application-id=id.jagradewata.siapbali`, `versionCode=7`,
+`versionName=1.5.0`, dan `targetSdk=36`. Jalankan `build-release.bat` lagi untuk menghasilkan AAB/APK
+rilis jembatan `8 / 1.6.0` sebelum menaikkan versi minimum di dashboard backend.
 
 ---
 
@@ -416,6 +419,15 @@ Jika `curl` masih mengembalikan HTML SPA (bukan teks kebijakan), berarti berkas 
   aplikasi dimulai ulang. Fitur ini hanya bekerja untuk aplikasi yang dipasang dari Play Store
   (bukan APK sideload atau build debug); Android tidak mengizinkan pemasangan sepenuhnya senyap
   dari dalam aplikasi.
+- **Gerbang versi minimum server (HTTP 426)**: setiap request Android mengirim
+  `X-App-Platform: android`, `X-App-Channel` (`play` bila pemasang `com.android.vending`, selain
+  itu `apk`), `X-App-Version-Code`, dan `X-App-Version-Name`. Bila superuser mengisi versi
+  minimum di dashboard **Pengaturan → Versi Aplikasi** dan saklar `APP__VERSION_GATE_ENABLED=true`,
+  versi di bawah minimum ditolak 426 dan aplikasi menampilkan **layar pembaruan blocking**
+  (tidak bisa dilewati): kanal `play` memakai Play In-App Updates/tautan Play Store; kanal `apk`
+  mengunduh APK (opsional verifikasi SHA-256) lalu membuka pemasang sistem. Panduan lengkap:
+  [`versi-aplikasi.md`](versi-aplikasi.md). Pastikan rollout Play Store sudah 100% dan APK
+  sideload sudah tersedia sebelum menaikkan versi minimum.
 - Naikkan `versionCode` dan `versionName` di `android/app/build.gradle.kts` untuk setiap rilis.
 - Jangan pernah menghapus/kehilangan keystore upload; jika hilang, ajukan reset upload key
   melalui Play Console.

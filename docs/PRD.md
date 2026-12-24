@@ -46,7 +46,7 @@ Akun dibagi menjadi dua jenis:
 |---|---|---|
 | **Personel** | Data sendiri | Absen, strong point (check-in/out per sesi), riwayat; modul kinerja dorman |
 | **Atasan Langsung** | Satker + bawahan | Semua di atas untuk dirinya + verifikasi absensi/PH, mengelola titik dinas; modul kinerja dorman |
-| **Admin Sistem** | Semua | Seluruh master, akun admin, audit log, serta **jam buka absensi & strong point** (khusus superuser); periode/penilaian dorman |
+| **Admin Sistem** | Semua | Seluruh master, akun admin, audit log, serta **jam buka absensi & strong point**, **allowlist akses web personel**, dan **versi aplikasi Android/iOS** (khusus superuser); periode/penilaian dorman |
 | **Admin Polda** | Polda + seluruh turunannya | Kelola satker/personel (termasuk menandai **sedang pendidikan**), titik strong point, jadwal & penempatan, audit log |
 | **Admin Satker Polda** | Satu satker di level Polda | Kelola master data (termasuk menandai personel **sedang pendidikan**), jadwal, penempatan, dan titik strong point **dalam cakupannya**; rekap absensi & strong point; **tanpa dashboard/peta/tracking** |
 | **Admin Polres** | Polres + satker di bawahnya | Kelola master data (termasuk menandai personel **sedang pendidikan**), jadwal, penempatan, dan titik strong point **dalam cakupannya**; rekap absensi & strong point; **tanpa dashboard/peta/tracking** |
@@ -108,6 +108,16 @@ memperoleh akses pengelolaan titik apel.
 - Parameter `client` (`web`/`android`/`personel_web`/`ios`) menentukan kanal. Akun admin hanya
   boleh `web`; `client=android`, `client=ios`, dan `client=personel_web` hanya menerima akun
   personel (pimpinan/atasan termasuk).
+- **Allowlist akses web personel:** bila `APP__WEB_PERSONEL_ALLOWLIST_ENABLED=true`, login,
+  refresh, dan request kanal `personel_web` hanya diizinkan untuk personel aktif yang tercatat
+  di tabel `akses_web_personel` (`aktif=true` dan `berlaku_sampai` kosong atau belum lewat).
+  Personel yang tidak terdaftar ditolak 403 dengan pesan seragam; Android (`client=android`),
+  iOS (`client=ios`), dan dashboard (`client=web`) tidak terpengaruh. Allowlist dikelola
+  **hanya oleh superuser (`admin_sistem`)** lewat endpoint `/pengaturan/akses-web-personel*`
+  dan halaman dashboard **Pengaturan → Akses Web Personel** (`/akses-web-personel`) — dapat
+  tambah per personel, impor massal NRP, ubah keterangan/masa berlaku/aktif, dan hapus.
+  Menonaktifkan atau menghapus entri langsung mencabut refresh token kanal `personel_web`.
+  Bila saklar `false` (default), perilaku lama berlaku (semua personel aktif boleh login web).
 - Dashboard web hanya menerima akun yang memiliki **role admin atau pimpinan**. Akun dengan
   role atasan/personel saja ditolak (403) dan diarahkan memakai aplikasi Android atau iOS. Bila satu akun
   memiliki beberapa role, akses dashboard terbuka karena adanya role pimpinan/admin; kemampuan
@@ -347,17 +357,29 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
   Titik Dinas, Titik Apel, Hari Libur, Data Personel); **Absensi** (Rekap Kehadiran, Rekap Harian,
   Detail Rekap, Verifikasi Offline); **Strong Point** (Jadwal, Rekap, Penempatan Anggota, Titik);
   **Operasi** (Daftar Operasi, Titik Operasi, Rekap Harian Operasi, Rekap Operasi);
-  **Pengaturan** (Akun Admin, **Jam Buka Absensi** khusus superuser, Audit Log). Menu Penilaian,
-  Print Laporan, Kesiapan Periode, dan Periode dihapus; route lama dialihkan ke `/dashboard`.
-  Grup menu yang tidak aktif terlipat secara default dan terbuka otomatis saat salah satu
-  halamannya dibuka.
+  **Pengaturan** (Akun Admin, **Jam Buka Absensi**, **Akses Web Personel**, dan **Versi
+  Aplikasi** khusus superuser, Audit Log). Menu Penilaian, Print Laporan, Kesiapan Periode,
+  dan Periode dihapus; route lama dialihkan ke `/dashboard`. Grup menu yang tidak aktif
+  terlipat secara default dan terbuka otomatis saat salah satu halamannya dibuka.
 - Halaman **Jam Buka Absensi** (`/jam-buka`, hanya `admin_sistem`) memiliki dua pengaturan
   terpisah: **Jam Buka Absensi** (`menit_buka_absensi`, menit sebelum jam masuk satker) dan
   **Jam Buka Strong Point** (`menit_buka_strong_point`, menit sebelum sesi dimulai); rentang
   0–240 menit, default 30 menit.
+- Halaman **Akses Web Personel** (`/akses-web-personel`, hanya `admin_sistem`) mengelola
+  allowlist login web personel: daftar + pencarian, tambah personel (cari personel aktif dari
+  Data Personel), impor massal NRP, ubah keterangan/tanggal berlaku/status aktif, dan hapus
+  dengan konfirmasi. Badge membedakan entri aktif, nonaktif, dan kedaluwarsa. Catatan saklar
+  `APP__WEB_PERSONEL_ALLOWLIST_ENABLED` ditampilkan di halaman.
+- Halaman **Versi Aplikasi** (`/versi-aplikasi`, hanya `admin_sistem`) menampilkan tiga kartu
+  kanal: **Android — Play Store**, **Android — APK (Sideload)**, dan **iOS — App Store**.
+  Superuser mengubah versi minimum/terbaru (code & nama), URL toko/APK, SHA-256/ukuran APK,
+  catatan rilis, dan status aktif per kanal, dengan validasi sama seperti backend serta
+  konfirmasi sebelum menaikkan versi minimum. Catatan saklar server
+  `APP__VERSION_GATE_ENABLED` (default `false`) ditampilkan di halaman.
 - Dashboard baru: filter **tanggal** + satker, kartu total personel, hadir, belum absensi,
-  telat, sesi strong point, serta cuti/izin/sakit; tabel strong point hari itu dan absensi
-  masuk/pulang.
+  telat, sesi strong point, **operasi** (jumlah operasi aktif pada tanggal terpilih + jumlah
+  personel absensi operasi dalam cakupan), serta cuti/izin/sakit; tabel strong point hari
+  itu dan absensi masuk/pulang.
 - Dashboard menampilkan **dua tab peta** (Leaflet/OpenStreetMap): **Peta Absensi** dan
   **Peta Strong Point**. Marker memakai **ikon satker** yang diunggah pada master Satker; bila
   belum ada ikon, dipakai marker bawaan berwarna status. Peta absensi memuat marker absensi dan
@@ -677,6 +699,10 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
   Login memakai NRP + password dengan tombol tampil/sembunyikan password.
 - Kanal login server `personel_web` hanya menerima akun personel (termasuk atasan/pimpinan);
   akun admin ditolak. Access token berada di memori dan refresh memakai cookie httpOnly.
+- Bila `APP__WEB_PERSONEL_ALLOWLIST_ENABLED=true`, hanya personel aktif yang terdaftar di
+  allowlist superuser (`akses_web_personel`) yang dapat login/refresh di web personel; penolakan
+  berupa HTTP 403 dengan pesan yang ditampilkan di halaman login. Android dan iOS tetap dapat
+  dipakai semua personel aktif.
 - Navigasi bawah **3 tab**: Beranda, Absensi, Strong. Desain mobile-first dan responsif,
   berbeda dari dashboard (tanpa sidebar desktop). Halaman Rencana/Hasil/Output/Persetujuan masih
   ada di disk tetapi tidak dijangkau navigasi.
@@ -852,6 +878,42 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
 - Endpoint: `GET|POST /api/v1/mutasi`, `GET /api/v1/mutasi/{id}`,
   `POST /api/v1/mutasi/{id}/batalkan`, `GET /api/v1/mutasi/keluar`, dan
   `GET /api/v1/mutasi/personel/{personel_id}`.
+
+### FR-28 Pembaruan wajib aplikasi & pengelolaan versi minimum
+- Kebijakan versi disimpan per **platform + kanal** di tabel `versi_aplikasi` (migrasi
+  `0044`): `android/play`, `android/apk`, dan `ios/appstore`. Setiap baris menyimpan
+  `min_version_code`/`min_version_name`, `latest_version_code`/`latest_version_name`,
+  `store_url`, `apk_url`, `apk_sha256`, `apk_size_bytes`, `catatan_rilis`, `aktif`, serta
+  `diubah_oleh`/`diubah_at`. Validasi: `min <= latest`, nama versi wajib, URL wajib `https://`,
+  SHA-256 64 hex, kanal `apk` wajib `apk_url`.
+- **Perbandingan memakai versionCode/build number** (integer). Android mengirim
+  `X-App-Platform: android`, `X-App-Channel: play|apk`, `X-App-Version-Code`,
+  `X-App-Version-Name`; iOS mengirim `X-App-Platform: ios`, `X-App-Channel: appstore`,
+  `X-App-Version-Code` (`CFBundleVersion`), `X-App-Version-Name` (`CFBundleShortVersionString`).
+  Login juga menerima field opsional `app_version_code`, `app_version_name`, `app_channel`.
+  Identitas versi disimpan di klaim JWT (`app_platform/app_channel/app_version_code`) dan
+  kolom `refresh_token.app_*` agar pengecekan tetap berjalan saat refresh token.
+- **Saklar global** `APP__VERSION_GATE_ENABLED` (default `false`). Saat `false`, server tidak
+  menolak versi lama dan endpoint publik melaporkan `penegakan_aktif=false`. Saat `true`,
+  penolakan hanya berlaku untuk kanal yang barisnya `aktif=true`: login, refresh, absensi,
+  absensi strong point, tracking, dan endpoint terautentikasi lain membalas HTTP **426**
+  `error.code = app_update_required` berisi pesan, `platform`, `channel`, `min_version_code`,
+  `min_version_name`, `store_url`, `apk_url`, `apk_sha256`. Header versi yang hilang pada sesi
+  Android/iOS dianggap versi 0. Dashboard web dan web personel tidak terkena gerbang versi.
+- **Endpoint publik** `GET /api/v1/aplikasi/versi?platform=&channel=` (tanpa login, tidak
+  terkena gerbang) mengembalikan kebijakan + `penegakan_aktif` + `wajib_update` (false bila
+  tanpa header versi atau penegakan nonaktif). Endpoint pengelolaan
+  `GET /api/v1/pengaturan/versi-aplikasi` dan
+  `PUT /api/v1/pengaturan/versi-aplikasi/{platform}/{channel}` khusus `admin_sistem`.
+- **Android** mendeteksi kanal dari `installSourceInfo`/`installerPackageName`
+  (`com.android.vending` → `play`, selain itu `apk`), menampilkan layar blocking 426 tanpa
+  tombol lanjut, memakai Play In-App Updates/tautan Play Store untuk kanal `play`, dan untuk
+  kanal `apk` mengunduh APK (opsional memverifikasi SHA-256) lalu membuka pemasang sistem via
+  FileProvider (`REQUEST_INSTALL_PACKAGES`) dengan konfirmasi pengguna. Antrean offline
+  dihentikan sementara (bukan dibuang) saat menerima 426 dan dikirim ulang setelah aplikasi
+  diperbarui. **iOS** menampilkan layar blocking dengan tombol **Buka App Store**; pembaruan
+  dipasang lewat App Store. Android memastikan `PembaruanAplikasi` hanya berjalan di kanal
+  `play`.
 
 ## 6. Kebutuhan non-fungsional
 

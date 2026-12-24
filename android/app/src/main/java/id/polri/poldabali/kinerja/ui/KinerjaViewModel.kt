@@ -27,6 +27,7 @@ import id.polri.poldabali.kinerja.data.Lampiran
 import id.polri.poldabali.kinerja.data.Output
 import id.polri.poldabali.kinerja.data.OutputRequest
 import id.polri.poldabali.kinerja.data.Pengguna
+import id.polri.poldabali.kinerja.data.PerluPembaruanException
 import id.polri.poldabali.kinerja.data.PenilaianDetailResponse
 import id.polri.poldabali.kinerja.data.Periode
 import id.polri.poldabali.kinerja.data.Rencana
@@ -200,6 +201,9 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
     init {
         mulaiJamServer()
         viewModelScope.launch {
+            runCatching { repo.periksaVersiAplikasi() }
+        }
+        viewModelScope.launch {
             pengguna = repo.penggunaTersimpan()
             wizardIzinSelesai = runCatching { repo.wizardIzinSelesai() }.getOrDefault(false)
             memuatSesi = false
@@ -269,6 +273,8 @@ class KinerjaViewModel(aplikasi: Application) : AndroidViewModel(aplikasi) {
             }
             try {
                 blok()
+            } catch (error: PerluPembaruanException) {
+                galat = error.message
             } catch (error: ApiException) {
                 if (error.status == 401 && pengguna != null) {
                     pengguna = null

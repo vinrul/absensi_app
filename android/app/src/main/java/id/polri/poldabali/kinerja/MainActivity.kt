@@ -52,7 +52,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import id.polri.poldabali.kinerja.R
+import id.polri.poldabali.kinerja.data.PembaruanWajib
 import id.polri.poldabali.kinerja.ui.AbsensiScreen
+import id.polri.poldabali.kinerja.ui.LayarPembaruan
 import id.polri.poldabali.kinerja.ui.BerandaScreen
 import id.polri.poldabali.kinerja.ui.KinerjaViewModel
 import id.polri.poldabali.kinerja.ui.LoginScreen
@@ -105,6 +107,12 @@ private fun Aplikasi(vm: KinerjaViewModel = viewModel()) {
     }
 
     var lihatIzin by rememberSaveable { mutableStateOf(false) }
+
+    val infoPembaruan = PembaruanWajib.info
+    if (infoPembaruan != null) {
+        LayarPembaruan(info = infoPembaruan)
+        return
+    }
 
     if (vm.memuatSesi || vm.wizardIzinSelesai == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

@@ -35,6 +35,8 @@
 		sesi_strong_point: number;
 		personel_strong_point: number;
 		hadir_strong_point: number;
+		jumlah_operasi: number;
+		personel_operasi: number;
 	}
 
 	const hariIni = () => {
@@ -201,7 +203,7 @@
 		</div>
 	{/if}
 
-	<div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
+	<div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-7">
 		<StatCard
 			label="Total Personel"
 			nilai={ringkasan?.total_personel ?? 0}
@@ -236,6 +238,13 @@
 			sub={`${ringkasan?.hadir_strong_point ?? 0} dari ${ringkasan?.personel_strong_point ?? 0} anggota check-in`}
 			icon="pin"
 			warna="bg-sky-700"
+		/>
+		<StatCard
+			label="Operasi"
+			nilai={ringkasan?.jumlah_operasi ?? 0}
+			sub={`${ringkasan?.personel_operasi ?? 0} personel operasi`}
+			icon="operasi"
+			warna="bg-red-600"
 		/>
 		<StatCard
 			label="Cuti / Izin / Sakit"

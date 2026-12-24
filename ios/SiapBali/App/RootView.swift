@@ -5,27 +5,35 @@ import UIKit
 struct RootView: View {
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var appSession: AppSession
+    @EnvironmentObject private var statusPembaruan: StatusPembaruan
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var pembaruan = PembaruanAplikasi()
 
     var body: some View {
         Group {
-            switch appSession.status {
-            case .memuat:
-                SplashView()
-            case .belumLogin:
-                LoginView(session: appSession)
-            case .harusGantiPassword:
-                ChangePasswordView(session: appSession)
-            case .wizardIzin:
-                PermissionWizardView(session: appSession)
-            case .siap:
-                MainTabView()
+            if let info = statusPembaruan.wajib {
+                LayarPembaruanView(info: info)
+            } else {
+                switch appSession.status {
+                case .memuat:
+                    SplashView()
+                case .belumLogin:
+                    LoginView(session: appSession)
+                case .harusGantiPassword:
+                    ChangePasswordView(session: appSession)
+                case .wizardIzin:
+                    PermissionWizardView(session: appSession)
+                case .siap:
+                    MainTabView()
+                }
             }
         }
         .task {
             environment.serverClock.mulai()
             await appSession.restore()
+        }
+        .task {
+            await statusPembaruan.periksa(api: environment.apiClient)
         }
         .task(id: appSession.status) {
             guard appSession.status == .siap else { return }
@@ -37,7 +45,7 @@ struct RootView: View {
         .alert(
             "Pembaruan Tersedia",
             isPresented: Binding(
-                get: { pembaruan.info != nil },
+                get: { pembaruan.info != nil && statusPembaruan.wajib == nil },
                 set: { tampil in
                     if !tampil { pembaruan.tutup() }
                 }

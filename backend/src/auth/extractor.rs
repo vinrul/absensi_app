@@ -5,8 +5,10 @@ use uuid::Uuid;
 use crate::auth::jwt::{self, Claims};
 use crate::domain::enums::{AppRole, KanalLogin};
 use crate::error::{AppError, AppResult};
+use crate::repo::akses_web_personel;
 use crate::repo::personel::{self, RoleScopeRow};
 use crate::service::akses;
+use crate::service::waktu;
 use crate::state::AppState;
 
 pub struct AuthUser {
@@ -95,6 +97,18 @@ impl FromRequestParts<AppState> for AuthUser {
             .ok_or_else(|| AppError::Unauthorized("Header Authorization tidak ditemukan".into()))?;
 
         let claims = jwt::decode(&token, &state.settings.jwt_secret)?;
+        if claims.kanal == Some(KanalLogin::PersonelWeb)
+            && state.settings.web_personel_allowlist_enabled
+        {
+            let ada_di_allowlist =
+                akses_web_personel::boleh_login(&state.pool, claims.sub, waktu::hari_ini_wita())
+                    .await?;
+            if !akses::web_personel_diizinkan(true, ada_di_allowlist) {
+                return Err(AppError::Forbidden(
+                    akses::PESAN_WEB_PERSONEL_DITOLAK.into(),
+                ));
+            }
+        }
         let role_scopes = personel::role_scopes(&state.pool, claims.sub).await?;
         let satker_akses =
             akses::hitung_satker_akses(&state.pool, claims.sub, &role_scopes).await?;

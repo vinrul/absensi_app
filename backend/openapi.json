@@ -21,6 +21,7 @@
     { "name": "pengaturan", "description": "Pengaturan global jam buka absensi dan strong point (superuser)" },
     { "name": "operasi", "description": "Operasi: daftar operasi, titik operasi, rekap harian dan rekap rentang tanggal" },
     { "name": "mutasi", "description": "Mutasi personel: dalam Polda (pindah satker) dan keluar Polda (nonaktif)" },
+    { "name": "aplikasi", "description": "Kebijakan versi minimum aplikasi Android/iOS per kanal distribusi" },
     { "name": "sistem", "description": "Kesehatan, notifikasi, audit" }
   ],
   "components": {
@@ -148,7 +149,10 @@
           "username": { "type": "string", "nullable": true, "example": "superuser" },
           "password": { "type": "string", "format": "password" },
           "device_id": { "type": "string", "nullable": true },
-          "client": { "type": "string", "enum": ["web", "android", "personel_web", "ios"], "default": "web" }
+          "client": { "type": "string", "enum": ["web", "android", "personel_web", "ios"], "default": "web" },
+          "app_version_code": { "type": "integer", "nullable": true, "description": "Opsional; utamakan header X-App-Version-Code" },
+          "app_version_name": { "type": "string", "nullable": true, "description": "Opsional; utamakan header X-App-Version-Name" },
+          "app_channel": { "type": "string", "enum": ["play", "apk", "appstore"], "nullable": true, "description": "Opsional; utamakan header X-App-Channel" }
         },
         "required": ["password"]
       },
@@ -434,6 +438,88 @@
             "items": { "$ref": "#/components/schemas/AbsensiMatriksPersonel" }
           }
         }
+      },
+      "VersiAplikasi": {
+        "type": "object",
+        "properties": {
+          "platform": { "type": "string", "enum": ["android", "ios"] },
+          "channel": { "type": "string", "enum": ["play", "apk", "appstore"] },
+          "min_version_code": { "type": "integer" },
+          "min_version_name": { "type": "string" },
+          "latest_version_code": { "type": "integer" },
+          "latest_version_name": { "type": "string" },
+          "store_url": { "type": "string", "nullable": true },
+          "apk_url": { "type": "string", "nullable": true },
+          "apk_sha256": { "type": "string", "nullable": true },
+          "apk_size_bytes": { "type": "integer", "nullable": true },
+          "catatan_rilis": { "type": "string", "nullable": true },
+          "aktif": { "type": "boolean" },
+          "diubah_oleh": { "type": "string", "format": "uuid", "nullable": true },
+          "diubah_oleh_nama": { "type": "string", "nullable": true },
+          "diubah_at": { "type": "string", "format": "date-time" }
+        },
+        "required": ["platform", "channel", "min_version_code", "min_version_name", "latest_version_code", "latest_version_name", "aktif", "diubah_at"]
+      },
+      "VersiAplikasiPublik": {
+        "type": "object",
+        "properties": {
+          "platform": { "type": "string", "enum": ["android", "ios"] },
+          "channel": { "type": "string", "enum": ["play", "apk", "appstore"] },
+          "min_version_code": { "type": "integer" },
+          "min_version_name": { "type": "string" },
+          "latest_version_code": { "type": "integer" },
+          "latest_version_name": { "type": "string" },
+          "penegakan_aktif": { "type": "boolean" },
+          "wajib_update": { "type": "boolean" },
+          "store_url": { "type": "string", "nullable": true },
+          "apk_url": { "type": "string", "nullable": true },
+          "apk_sha256": { "type": "string", "nullable": true },
+          "apk_size_bytes": { "type": "integer", "nullable": true },
+          "catatan_rilis": { "type": "string", "nullable": true }
+        },
+        "required": ["platform", "channel", "min_version_code", "min_version_name", "latest_version_code", "latest_version_name", "penegakan_aktif", "wajib_update"]
+      },
+      "AksesWebPersonel": {
+        "type": "object",
+        "properties": {
+          "personel_id": { "type": "string", "format": "uuid" },
+          "nrp": { "type": "string" },
+          "nama": { "type": "string" },
+          "pangkat": { "type": "string" },
+          "jabatan": { "type": "string" },
+          "unit": { "type": "string", "nullable": true },
+          "satker_id": { "type": "string", "format": "uuid" },
+          "satker_nama": { "type": "string" },
+          "aktif": { "type": "boolean" },
+          "keterangan": { "type": "string", "nullable": true },
+          "berlaku_sampai": { "type": "string", "format": "date", "nullable": true },
+          "ditambahkan_oleh": { "type": "string", "format": "uuid", "nullable": true },
+          "ditambahkan_oleh_nama": { "type": "string", "nullable": true },
+          "ditambahkan_at": { "type": "string", "format": "date-time" },
+          "diubah_at": { "type": "string", "format": "date-time" },
+          "terakhir_login_at": { "type": "string", "format": "date-time", "nullable": true }
+        },
+        "required": ["personel_id", "nrp", "nama", "pangkat", "jabatan", "satker_id", "satker_nama", "aktif", "ditambahkan_at", "diubah_at"]
+      },
+      "ImporAksesWebPersonelHasil": {
+        "type": "object",
+        "properties": {
+          "ditambahkan": { "type": "array", "items": { "type": "string" } },
+          "sudah_ada": { "type": "array", "items": { "type": "string" } },
+          "tidak_ditemukan": { "type": "array", "items": { "type": "string" } },
+          "ditolak": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "nrp": { "type": "string" },
+                "alasan": { "type": "string" }
+              },
+              "required": ["nrp", "alasan"]
+            }
+          }
+        },
+        "required": ["ditambahkan", "sudah_ada", "tidak_ditemukan", "ditolak"]
       }
     }
   },
@@ -452,6 +538,26 @@
         }
       }
     },
+    "/aplikasi/versi": {
+      "get": {
+        "tags": ["aplikasi"],
+        "summary": "Kebijakan versi minimum aplikasi untuk klien Android/iOS (publik)",
+        "description": "Tidak membutuhkan login dan tidak terkena gerbang versi. `penegakan_aktif` bernilai true hanya bila APP__VERSION_GATE_ENABLED=true dan kanal aktif di database. `wajib_update` dihitung dari header X-App-Version-Code bila dikirim; tanpa header selalu false. Klien yang menerima HTTP 426 juga mendapat payload error `app_update_required` berisi platform, channel, min_version_code, min_version_name, store_url, apk_url, apk_sha256.",
+        "security": [],
+        "parameters": [
+          { "name": "platform", "in": "query", "required": true, "schema": { "type": "string", "enum": ["android", "ios"] } },
+          { "name": "channel", "in": "query", "required": false, "schema": { "type": "string", "enum": ["play", "apk", "appstore"], "default": "play" }, "description": "Bawaan: android → play, ios → appstore" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Kebijakan versi untuk platform/kanal",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/VersiAplikasiPublik" } } }
+          },
+          "404": { "description": "Kebijakan versi belum diatur" },
+          "422": { "description": "Platform/kanal tidak dikenal atau tidak cocok" }
+        }
+      }
+    },
     "/auth/login": {
       "post": {
         "tags": ["auth"],
@@ -467,6 +573,8 @@
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LoginResponse" } } }
           },
           "401": { "description": "NRP atau password salah", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "403": { "description": "Kanal tidak diizinkan, akun nonaktif, atau personel tidak ada di allowlist web personel" },
+          "426": { "description": "Versi aplikasi di bawah minimum (error.code=app_update_required, berisi platform, channel, min_version_code, min_version_name, store_url, apk_url, apk_sha256)" },
           "429": { "description": "Terlalu banyak percobaan login" }
         }
       }
@@ -488,7 +596,7 @@
             }
           }
         },
-        "responses": { "200": { "description": "Token baru" }, "401": { "description": "Sesi tidak valid" } }
+        "responses": { "200": { "description": "Token baru" }, "401": { "description": "Sesi tidak valid" }, "403": { "description": "Sesi web tidak diizinkan atau akses web personel dicabut" }, "426": { "description": "Versi aplikasi di bawah minimum (error.code=app_update_required)" } }
       }
     },
     "/auth/logout": { "post": { "tags": ["auth"], "summary": "Cabut refresh token", "responses": { "200": { "description": "Berhasil keluar" } } } },
@@ -2164,7 +2272,216 @@
             }
           },
           "403": { "description": "Hanya untuk superuser (admin_sistem)" },
-          "422": { "description": "Nilai menit di luar 0–240" }
+          "422": { "description": "Nilai menit di luar 0â€“240" }
+        }
+      }
+    },
+    "/pengaturan/akses-web-personel": {
+      "get": {
+        "tags": ["pengaturan"],
+        "summary": "Daftar allowlist akses web personel (superuser)",
+        "description": "Hanya admin_sistem (superuser). Menampilkan personel yang boleh login di web personel (kanal personel_web). Saat APP__WEB_PERSONEL_ALLOWLIST_ENABLED=true, hanya personel aktif di allowlist yang dapat login/refresh di web personel.",
+        "parameters": [
+          { "name": "q", "in": "query", "schema": { "type": "string" }, "description": "Cari nama, NRP, satker, atau keterangan" },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1 } },
+          { "name": "per_page", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 200 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daftar allowlist web personel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": { "type": "array", "items": { "$ref": "#/components/schemas/AksesWebPersonel" } },
+                    "page": { "type": "integer" },
+                    "per_page": { "type": "integer" },
+                    "total": { "type": "integer" }
+                  },
+                  "required": ["data", "page", "per_page", "total"]
+                }
+              }
+            }
+          },
+          "403": { "description": "Hanya untuk superuser (admin_sistem)" }
+        }
+      },
+      "post": {
+        "tags": ["pengaturan"],
+        "summary": "Tambahkan personel ke allowlist akses web personel (superuser)",
+        "description": "Hanya admin_sistem (superuser). Isi personel_id atau nrp. Bila entri sudah ada (termasuk nonaktif), entri diaktifkan kembali dan diperbarui. Hanya akun personel aktif yang dapat ditambahkan.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "personel_id": { "type": "string", "format": "uuid" },
+                  "nrp": { "type": "string" },
+                  "keterangan": { "type": "string", "nullable": true },
+                  "berlaku_sampai": { "type": "string", "format": "date", "nullable": true }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Entri allowlist tersimpan",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AksesWebPersonel" }
+              }
+            }
+          },
+          "403": { "description": "Hanya untuk superuser (admin_sistem)" },
+          "404": { "description": "Personel tidak ditemukan" },
+          "422": { "description": "Validasi gagal (bukan akun personel, personel nonaktif, atau tanggal berlaku lampau)" }
+        }
+      }
+    },
+    "/pengaturan/akses-web-personel/impor": {
+      "post": {
+        "tags": ["pengaturan"],
+        "summary": "Impor massal allowlist akses web personel berdasarkan NRP (superuser)",
+        "description": "Hanya admin_sistem (superuser). Maksimal 1000 NRP per permintaan. NRP duplikat dalam permintaan diabaikan. Hasil dikelompokkan menjadi ditambahkan, sudah_ada, tidak_ditemukan, dan ditolak (akun admin atau personel nonaktif).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["nrp"],
+                "properties": {
+                  "nrp": { "type": "array", "minItems": 1, "maxItems": 1000, "items": { "type": "string" } },
+                  "keterangan": { "type": "string", "nullable": true },
+                  "berlaku_sampai": { "type": "string", "format": "date", "nullable": true }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ringkasan hasil impor",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ImporAksesWebPersonelHasil" }
+              }
+            }
+          },
+          "403": { "description": "Hanya untuk superuser (admin_sistem)" },
+          "422": { "description": "Daftar NRP kosong/melebihi 1000 atau tanggal berlaku lampau" }
+        }
+      }
+    },
+    "/pengaturan/akses-web-personel/{personel_id}": {
+      "patch": {
+        "tags": ["pengaturan"],
+        "summary": "Ubah entri allowlist akses web personel (superuser)",
+        "description": "Hanya admin_sistem (superuser). Minimal satu field perubahan. Menonaktifkan entri (aktif=false) langsung mencabut seluruh refresh token kanal personel_web milik personel tersebut.",
+        "parameters": [{ "name": "personel_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "aktif": { "type": "boolean" },
+                  "keterangan": { "type": "string", "nullable": true },
+                  "berlaku_sampai": { "type": "string", "format": "date", "nullable": true },
+                  "hapus_berlaku_sampai": { "type": "boolean", "description": "True untuk mengosongkan tanggal berlaku; tidak boleh dikirim bersamaan dengan berlaku_sampai" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Entri allowlist terbaru",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AksesWebPersonel" }
+              }
+            }
+          },
+          "403": { "description": "Hanya untuk superuser (admin_sistem)" },
+          "404": { "description": "Entri allowlist tidak ditemukan" },
+          "422": { "description": "Tidak ada perubahan, kirim berlaku_sampai bersamaan dengan hapus_berlaku_sampai, atau tanggal berlaku lampau" }
+        }
+      },
+      "delete": {
+        "tags": ["pengaturan"],
+        "summary": "Hapus entri allowlist akses web personel (superuser)",
+        "description": "Hanya admin_sistem (superuser). Menghapus entri dari allowlist; refresh token kanal personel_web personel tersebut ikut dicabut.",
+        "parameters": [{ "name": "personel_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": {
+          "204": { "description": "Entri dihapus" },
+          "403": { "description": "Hanya untuk superuser (admin_sistem)" },
+          "404": { "description": "Entri allowlist tidak ditemukan" }
+        }
+      }
+    },
+    "/pengaturan/versi-aplikasi": {
+      "get": {
+        "tags": ["pengaturan"],
+        "summary": "Daftar kebijakan versi aplikasi Android/iOS (superuser)",
+        "description": "Hanya admin_sistem (superuser). Mengembalikan tiga kanal: android/play, android/apk, ios/appstore beserta metadata siapa/kapan terakhir mengubah.",
+        "responses": {
+          "200": {
+            "description": "Daftar kebijakan versi",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/VersiAplikasi" } }
+              }
+            }
+          },
+          "403": { "description": "Hanya untuk superuser (admin_sistem)" }
+        }
+      }
+    },
+    "/pengaturan/versi-aplikasi/{platform}/{channel}": {
+      "put": {
+        "tags": ["pengaturan"],
+        "summary": "Ubah kebijakan versi minimum/terbaru satu kanal (superuser)",
+        "description": "Hanya admin_sistem (superuser). Validasi 422: min > latest, min < 1, platform/kanal tidak cocok, URL bukan https://, SHA-256 bukan 64 hex, atau kanal apk tanpa apk_url. Perubahan langsung berlaku tanpa restart (penegakan global tetap mengikuti APP__VERSION_GATE_ENABLED).",
+        "parameters": [
+          { "name": "platform", "in": "path", "required": true, "schema": { "type": "string", "enum": ["android", "ios"] } },
+          { "name": "channel", "in": "path", "required": true, "schema": { "type": "string", "enum": ["play", "apk", "appstore"] } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["min_version_code", "min_version_name", "latest_version_code", "latest_version_name"],
+                "properties": {
+                  "min_version_code": { "type": "integer", "minimum": 1 },
+                  "min_version_name": { "type": "string" },
+                  "latest_version_code": { "type": "integer", "minimum": 1 },
+                  "latest_version_name": { "type": "string" },
+                  "store_url": { "type": "string", "nullable": true },
+                  "apk_url": { "type": "string", "nullable": true, "description": "Wajib untuk kanal apk; harus https://" },
+                  "apk_sha256": { "type": "string", "nullable": true, "description": "64 karakter heksadesimal" },
+                  "apk_size_bytes": { "type": "integer", "nullable": true },
+                  "catatan_rilis": { "type": "string", "nullable": true },
+                  "aktif": { "type": "boolean", "default": true }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Kebijakan versi terbaru",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/VersiAplikasi" } } }
+          },
+          "403": { "description": "Hanya untuk superuser (admin_sistem)" },
+          "422": { "description": "Validasi gagal" }
         }
       }
     },
@@ -2217,7 +2534,7 @@
           { "name": "tanggal", "in": "query", "schema": { "type": "string", "format": "date" } },
           { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" }, "description": "Filter satker; memilih satker induk (Polda/Polres) mencakup seluruh turunannya dalam cakupan akses" }
         ],
-        "responses": { "200": { "description": "Ringkasan kehadiran + strong point" } }
+        "responses": { "200": { "description": "Ringkasan kehadiran + strong point + operasi (jumlah_operasi = operasi aktif pada tanggal terpilih, personel_operasi = personel cakupan dengan absensi masuk berstatus operasi)" } }
       }
     },
     "/dashboard/capaian-indikator": { "get": { "tags": ["dashboard"], "summary": "Rata-rata per indikator", "responses": { "200": { "description": "Capaian" } } } },

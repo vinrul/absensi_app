@@ -13,7 +13,7 @@ use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetReques
 use tower_http::timeout::TimeoutLayer;
 use tower_http::trace::TraceLayer;
 
-use crate::middleware::{audit, rate_limit};
+use crate::middleware::{audit, rate_limit, versi};
 use crate::routes;
 use crate::state::AppState;
 
@@ -41,7 +41,13 @@ pub fn build(state: AppState) -> Router {
         .nest("/foto-wajah", routes::foto_wajah::routes())
         .nest("/periode", routes::periode::routes())
         .nest("/libur", routes::libur::routes())
-        .nest("/pengaturan", routes::pengaturan::routes())
+        .nest(
+            "/pengaturan",
+            routes::pengaturan::routes()
+                .merge(routes::akses_web_personel::routes())
+                .merge(routes::versi_aplikasi::routes_pengaturan()),
+        )
+        .nest("/aplikasi", routes::versi_aplikasi::routes_publik())
         .nest("/penilaian", routes::penilaian::routes())
         .nest("/dashboard", routes::dashboard::routes())
         .nest("/laporan", routes::laporan::routes())
@@ -56,10 +62,11 @@ pub fn build(state: AppState) -> Router {
         api
     };
 
+    // Gerbang versi di dalam audit: penolakan 426 pada mutasi tetap tercatat,
+    // sedangkan pembatas laju di luar audit.
     let api = api
         .with_state(state.clone())
-        // Audit di dalam, pembatas laju di luar: permintaan yang ditolak
-        // karena limit tidak perlu dicatat sebagai mutasi.
+        .layer(from_fn_with_state(state.clone(), versi::gerbang_versi))
         .layer(from_fn_with_state(state.clone(), audit::catat_mutasi));
 
     let api = if state.settings.rate_limit_enabled {

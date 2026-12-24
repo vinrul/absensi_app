@@ -365,6 +365,8 @@ mod tests {
             face_match_threshold: 0.45,
             face_min_det_score: 0.5,
             face_min_face_px: 80,
+            web_personel_allowlist_enabled: false,
+            version_gate_enabled: false,
         }
     }
 

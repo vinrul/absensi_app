@@ -10,12 +10,25 @@ actor TokenRefresher {
     private let urlSession: URLSession
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
+    private let onPerluPembaruan: (@Sendable (InfoPembaruanWajib) -> Void)?
     private var permintaanBerjalan: Task<Bool, Never>?
+    private var pembaruanTerakhir: InfoPembaruanWajib?
 
-    init(baseURL: URL, session: any SessionProviding, urlSession: URLSession) {
+    init(
+        baseURL: URL,
+        session: any SessionProviding,
+        urlSession: URLSession,
+        onPerluPembaruan: (@Sendable (InfoPembaruanWajib) -> Void)? = nil
+    ) {
         self.baseURL = baseURL
         self.session = session
         self.urlSession = urlSession
+        self.onPerluPembaruan = onPerluPembaruan
+    }
+
+    /// Payload 426 terakhir dari refresh (dibaca ApiClient untuk melempar error).
+    func pembaruanWajib() -> InfoPembaruanWajib? {
+        pembaruanTerakhir
     }
 
     /// Mengembalikan true bila token sudah segar.
@@ -38,6 +51,7 @@ actor TokenRefresher {
     }
 
     private func lakukanRefresh(oldAccessToken: String?) async -> Bool {
+        pembaruanTerakhir = nil
         let aksesSekarang = await session.accessToken()
         if let oldAccessToken, let aksesSekarang, aksesSekarang != oldAccessToken {
             return true
@@ -54,7 +68,9 @@ actor TokenRefresher {
         request.timeoutInterval = 20
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
-        request.setValue(ApiHeader.userAgent, forHTTPHeaderField: "User-Agent")
+        for (nama, nilai) in ApiHeader.headers {
+            request.setValue(nilai, forHTTPHeaderField: nama)
+        }
         request.httpBody = body
 
         do {
@@ -64,6 +80,13 @@ actor TokenRefresher {
             }
             if http.statusCode == 401 {
                 await session.clearSession()
+                return false
+            }
+            if http.statusCode == 426 {
+                if let info = ApiError.infoPembaruan(dari: data) {
+                    pembaruanTerakhir = info
+                    onPerluPembaruan?(info)
+                }
                 return false
             }
             guard (200..<300).contains(http.statusCode) else {

@@ -84,6 +84,10 @@ pub struct KehadiranResponse {
     pub sesi_strong_point: i64,
     pub personel_strong_point: i64,
     pub hadir_strong_point: i64,
+    /// Jumlah operasi (kegiatan) yang rentang tanggalnya mencakup tanggal terpilih.
+    pub jumlah_operasi: i64,
+    /// Personel dalam cakupan yang memiliki absensi masuk berstatus operasi.
+    pub personel_operasi: i64,
 }
 
 /// Ringkasan kehadiran dan strong point untuk dashboard yang kini berfokus
@@ -121,7 +125,10 @@ pub async fn ringkasan_kehadiran(
             count(DISTINCT personel_id)::bigint AS sudah_absen,
             count(DISTINCT personel_id) FILTER (WHERE status_kehadiran = 'cuti')::bigint AS cuti,
             count(DISTINCT personel_id) FILTER (WHERE status_kehadiran = 'izin')::bigint AS izin,
-            count(DISTINCT personel_id) FILTER (WHERE status_kehadiran = 'sakit')::bigint AS sakit
+            count(DISTINCT personel_id) FILTER (WHERE status_kehadiran = 'sakit')::bigint AS sakit,
+            count(DISTINCT personel_id) FILTER (
+                WHERE status_kehadiran = 'operasi'
+            )::bigint AS personel_operasi
           FROM absensi
          WHERE satker_id = ANY($1::uuid[]) AND tanggal = $2 AND jenis = 'masuk'
     "#;
@@ -162,12 +169,24 @@ pub async fn ringkasan_kehadiran(
          WHERE j.satker_id = ANY($1::uuid[]) AND j.tanggal = $2 AND NOT j.is_arsip
     "#;
 
+    const OPERASI: &str = r#"
+        SELECT count(*)::bigint
+          FROM operasi
+         WHERE deleted_at IS NULL
+           AND $1 BETWEEN tanggal_mulai AND tanggal_selesai
+    "#;
+
     let total_personel: i64 = sqlx::query_scalar(TOTAL)
         .bind(&scope)
         .fetch_one(&state.pool)
         .await?;
-    let (hadir, sudah_absen, cuti, izin, sakit): (i64, i64, i64, i64, i64) = sqlx::query_as(STATUS)
-        .bind(&scope)
+    let (hadir, sudah_absen, cuti, izin, sakit, personel_operasi): (i64, i64, i64, i64, i64, i64) =
+        sqlx::query_as(STATUS)
+            .bind(&scope)
+            .bind(tanggal)
+            .fetch_one(&state.pool)
+            .await?;
+    let jumlah_operasi: i64 = sqlx::query_scalar(OPERASI)
         .bind(tanggal)
         .fetch_one(&state.pool)
         .await?;
@@ -202,6 +221,8 @@ pub async fn ringkasan_kehadiran(
         sesi_strong_point,
         personel_strong_point,
         hadir_strong_point,
+        jumlah_operasi,
+        personel_operasi,
     }))
 }
 

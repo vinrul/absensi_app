@@ -124,6 +124,12 @@
 					roles: adminAkunRole
 				},
 				{ href: '/jam-buka', label: 'Jam Buka Absensi', roles: ['admin_sistem'] },
+				{
+					href: '/akses-web-personel',
+					label: 'Akses Web Personel',
+					roles: ['admin_sistem']
+				},
+				{ href: '/versi-aplikasi', label: 'Versi Aplikasi', roles: ['admin_sistem'] },
 				{ href: '/audit', label: 'Audit Log', roles: ['admin_sistem', 'admin_polda'] }
 			]
 		}
@@ -186,6 +192,13 @@
 		if (!siap) return;
 		const profilSekarang = profilAkses();
 		const jalur = page.url.pathname;
+		if (
+			['/akses-web-personel', '/versi-aplikasi'].includes(jalur) &&
+			!(session.user?.roles ?? []).includes('admin_sistem')
+		) {
+			void goto('/dashboard', { replaceState: true });
+			return;
+		}
 		const jalurMaster = [
 			'/satker',
 			'/personel',
@@ -312,6 +325,13 @@
 		}
 		// Layout sudah boleh dirender; redirect internal di bawah tetap berjalan.
 		siap = true;
+		if (
+			['/akses-web-personel', '/versi-aplikasi'].includes(page.url.pathname) &&
+			!(session.user?.roles ?? []).includes('admin_sistem')
+		) {
+			await goto('/dashboard', { replaceState: true });
+			return;
+		}
 		const jalurMaster = [
 			'/satker',
 			'/personel',

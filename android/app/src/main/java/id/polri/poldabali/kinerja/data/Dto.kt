@@ -92,6 +92,41 @@ data class ApiErrorBody(val error: ApiErrorDetail)
 @Serializable
 data class ApiErrorDetail(val code: String = "error", val message: String = "Terjadi kesalahan")
 
+// ------------------------------------------------------- pembaruan aplikasi
+
+@Serializable
+data class VersiAplikasiInfo(
+    val platform: String = "android",
+    val channel: String = "",
+    val minVersionCode: Int = 0,
+    val minVersionName: String = "",
+    val latestVersionCode: Int = 0,
+    val latestVersionName: String = "",
+    val penegakanAktif: Boolean = false,
+    val wajibUpdate: Boolean = false,
+    val storeUrl: String? = null,
+    val apkUrl: String? = null,
+    val apkSha256: String? = null,
+    val apkSizeBytes: Long? = null,
+    val catatanRilis: String? = null
+)
+
+@Serializable
+data class ApiUpdateErrorBody(val error: ApiUpdateErrorDetail)
+
+@Serializable
+data class ApiUpdateErrorDetail(
+    val code: String = "app_update_required",
+    val message: String = "Versi aplikasi Anda sudah tidak didukung.",
+    val platform: String = "android",
+    val channel: String = "",
+    val minVersionCode: Int = 0,
+    val minVersionName: String = "",
+    val storeUrl: String? = null,
+    val apkUrl: String? = null,
+    val apkSha256: String? = null
+)
+
 // ------------------------------------------------------------------- absensi
 
 @Serializable

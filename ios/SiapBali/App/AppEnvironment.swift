@@ -14,6 +14,7 @@ final class AppEnvironment: ObservableObject {
     let strongPointQueue: StrongPointQueueService
     let serverClock: ServerClock
     let appSession: AppSession
+    let statusPembaruan: StatusPembaruan
 
     init(configuration: APIConfiguration = .fromBundle()) {
         self.configuration = configuration
@@ -23,11 +24,17 @@ final class AppEnvironment: ObservableObject {
         konfigurasiURL.timeoutIntervalForRequest = 60
         konfigurasiURL.timeoutIntervalForResource = 120
 
+        let statusPembaruan = StatusPembaruan()
         let urlSession = URLSession(configuration: konfigurasiURL)
         let apiClient = ApiClient(
             baseURL: configuration.baseURL,
             session: sessionStore,
-            urlSession: urlSession
+            urlSession: urlSession,
+            onPerluPembaruan: { [weak statusPembaruan] info in
+                Task { @MainActor in
+                    statusPembaruan?.catat(info)
+                }
+            }
         )
         let authRepository = AuthRepository(api: apiClient, session: sessionStore)
         let absensiQueue = AbsensiQueueService(
@@ -41,6 +48,7 @@ final class AppEnvironment: ObservableObject {
         )
 
         self.sessionStore = sessionStore
+        self.statusPembaruan = statusPembaruan
         self.apiClient = apiClient
         self.authRepository = authRepository
         self.absensiRepository = AbsensiRepository(api: apiClient)

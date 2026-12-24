@@ -1,7 +1,27 @@
 use axum::Json;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
+use serde::Serialize;
 use serde_json::json;
+
+/// Payload penolakan HTTP 426 saat versi aplikasi di bawah minimum.
+#[derive(Debug, Clone, Serialize)]
+pub struct AppUpdateRequired {
+    pub message: String,
+    pub platform: String,
+    pub channel: String,
+    pub min_version_code: i32,
+    pub min_version_name: String,
+    pub store_url: Option<String>,
+    pub apk_url: Option<String>,
+    pub apk_sha256: Option<String>,
+}
+
+impl std::fmt::Display for AppUpdateRequired {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
@@ -21,6 +41,8 @@ pub enum AppError {
     PayloadTooLarge(String),
     #[error("{0}")]
     ServiceUnavailable(String),
+    #[error("{0}")]
+    UpgradeRequired(Box<AppUpdateRequired>),
     #[error("kesalahan internal")]
     Internal(String),
 }
@@ -38,6 +60,7 @@ impl AppError {
             Self::Unprocessable(_) => (StatusCode::UNPROCESSABLE_ENTITY, "unprocessable_entity"),
             Self::PayloadTooLarge(_) => (StatusCode::PAYLOAD_TOO_LARGE, "payload_too_large"),
             Self::ServiceUnavailable(_) => (StatusCode::SERVICE_UNAVAILABLE, "service_unavailable"),
+            Self::UpgradeRequired(_) => (StatusCode::UPGRADE_REQUIRED, "app_update_required"),
             Self::Internal(_) => (StatusCode::INTERNAL_SERVER_ERROR, "internal_error"),
         }
     }
@@ -45,6 +68,18 @@ impl AppError {
 
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
+        if let Self::UpgradeRequired(info) = &self {
+            let mut nilai = serde_json::to_value(info.as_ref()).unwrap_or_else(|_| json!({}));
+            if let Some(objek) = nilai.as_object_mut() {
+                objek.insert("code".into(), json!("app_update_required"));
+            }
+            return (
+                StatusCode::UPGRADE_REQUIRED,
+                Json(json!({ "error": nilai })),
+            )
+                .into_response();
+        }
+
         let (status, code) = self.parts();
 
         let message = match &self {

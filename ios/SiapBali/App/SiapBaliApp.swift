@@ -16,6 +16,7 @@ struct SiapBaliApp: App {
                 .environmentObject(environment)
                 .environmentObject(environment.appSession)
                 .environmentObject(environment.serverClock)
+                .environmentObject(environment.statusPembaruan)
         }
     }
 

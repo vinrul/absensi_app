@@ -2,8 +2,37 @@ import Foundation
 
 /// Header yang dipakai semua permintaan API.
 enum ApiHeader {
+    static let platform = "ios"
+    static let channel = "appstore"
+
+    static var versionName: String {
+        let nilai = (
+            Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        ).trimmingCharacters(in: .whitespacesAndNewlines)
+        return nilai.isEmpty ? "0" : nilai
+    }
+
+    static var versionCode: String {
+        let nilai = (
+            Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+        ).trimmingCharacters(in: .whitespacesAndNewlines)
+        return nilai.isEmpty ? "0" : nilai
+    }
+
     /// Cloudflare di VPS memblokir User-Agent generik; gunakan identitas aplikasi.
-    static let userAgent = "SIAPBali/1.0 (iOS)"
+    static var userAgent: String {
+        "SIAPBali/\(versionName) (iOS)"
+    }
+
+    static var headers: [String: String] {
+        [
+            "User-Agent": userAgent,
+            "X-App-Platform": platform,
+            "X-App-Channel": channel,
+            "X-App-Version-Code": versionCode,
+            "X-App-Version-Name": versionName
+        ]
+    }
 }
 
 /// Endpoint autentikasi yang dipakai pada Tahap 1.
@@ -31,6 +60,7 @@ enum Endpoint: Sendable {
     case phAbsensi
     case pushToken
     case hapusPushToken
+    case versiAplikasi
 
     var method: String {
         switch self {
@@ -43,7 +73,7 @@ enum Endpoint: Sendable {
             return "DELETE"
         case .me, .waktu, .absensiHariIni, .absensiKonteks, .absensiSaya,
              .absensiTitikTerdekat, .titikApelKode, .fotoProfil,
-             .phJadwalSaya, .phAbsensiSaya, .fotoWajah, .berkas:
+             .phJadwalSaya, .phAbsensiSaya, .fotoWajah, .berkas, .versiAplikasi:
             return "GET"
         }
     }
@@ -92,6 +122,8 @@ enum Endpoint: Sendable {
             return "ph/absensi"
         case .pushToken, .hapusPushToken:
             return "push/token"
+        case .versiAplikasi:
+            return "aplikasi/versi"
         }
     }
 
@@ -109,6 +141,11 @@ enum Endpoint: Sendable {
             return [
                 URLQueryItem(name: "dari", value: dari),
                 URLQueryItem(name: "sampai", value: sampai)
+            ]
+        case .versiAplikasi:
+            return [
+                URLQueryItem(name: "platform", value: ApiHeader.platform),
+                URLQueryItem(name: "channel", value: ApiHeader.channel)
             ]
         default:
             return []

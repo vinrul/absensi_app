@@ -1,4 +1,5 @@
 pub mod absensi;
+pub mod akses_web_personel;
 pub mod audit;
 pub mod face;
 pub mod hasil;
@@ -20,6 +21,7 @@ pub mod rencana;
 pub mod satker;
 pub mod titik_apel;
 pub mod titik_dinas;
+pub mod versi_aplikasi;
 
 use serde::Serialize;
 

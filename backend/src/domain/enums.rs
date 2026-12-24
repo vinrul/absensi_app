@@ -88,6 +88,75 @@ impl KanalLogin {
     }
 }
 
+/// Platform aplikasi seluler yang diperiksa versinya.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlatformAplikasi {
+    Android,
+    Ios,
+}
+
+impl PlatformAplikasi {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Android => "android",
+            Self::Ios => "ios",
+        }
+    }
+
+    pub fn dari_str(nilai: &str) -> Option<Self> {
+        match nilai.trim().to_ascii_lowercase().as_str() {
+            "android" => Some(Self::Android),
+            "ios" => Some(Self::Ios),
+            _ => None,
+        }
+    }
+
+    /// Kanal bawaan bila klien tidak mengirim `X-App-Channel`.
+    pub fn kanal_bawaan(self) -> KanalAplikasi {
+        match self {
+            Self::Android => KanalAplikasi::Play,
+            Self::Ios => KanalAplikasi::Appstore,
+        }
+    }
+
+    pub fn kanal_cocok(self, kanal: KanalAplikasi) -> bool {
+        matches!(
+            (self, kanal),
+            (Self::Android, KanalAplikasi::Play | KanalAplikasi::Apk)
+                | (Self::Ios, KanalAplikasi::Appstore)
+        )
+    }
+}
+
+/// Kanal distribusi aplikasi.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KanalAplikasi {
+    Play,
+    Apk,
+    Appstore,
+}
+
+impl KanalAplikasi {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Play => "play",
+            Self::Apk => "apk",
+            Self::Appstore => "appstore",
+        }
+    }
+
+    pub fn dari_str(nilai: &str) -> Option<Self> {
+        match nilai.trim().to_ascii_lowercase().as_str() {
+            "play" => Some(Self::Play),
+            "apk" => Some(Self::Apk),
+            "appstore" => Some(Self::Appstore),
+            _ => None,
+        }
+    }
+}
+
 // Peran dashboard. `Pimpinan` (tanpa cakupan) khusus kartu ringkasan + peta;
 // `PimpinanPolda`/`PimpinanPolres` dan turunannya tetap memakai cakupan satker.
 pg_enum!(
@@ -442,6 +511,38 @@ pg_enum!(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn platform_dan_kanal_aplikasi_bolak_balik() {
+        for platform in [PlatformAplikasi::Android, PlatformAplikasi::Ios] {
+            assert_eq!(
+                PlatformAplikasi::dari_str(platform.as_str()),
+                Some(platform)
+            );
+        }
+        for kanal in [
+            KanalAplikasi::Play,
+            KanalAplikasi::Apk,
+            KanalAplikasi::Appstore,
+        ] {
+            assert_eq!(KanalAplikasi::dari_str(kanal.as_str()), Some(kanal));
+        }
+        assert_eq!(PlatformAplikasi::dari_str("windows"), None);
+        assert_eq!(KanalAplikasi::dari_str("lain"), None);
+        assert!(PlatformAplikasi::Android.kanal_cocok(KanalAplikasi::Play));
+        assert!(PlatformAplikasi::Android.kanal_cocok(KanalAplikasi::Apk));
+        assert!(!PlatformAplikasi::Android.kanal_cocok(KanalAplikasi::Appstore));
+        assert!(PlatformAplikasi::Ios.kanal_cocok(KanalAplikasi::Appstore));
+        assert!(!PlatformAplikasi::Ios.kanal_cocok(KanalAplikasi::Play));
+        assert_eq!(
+            PlatformAplikasi::Android.kanal_bawaan(),
+            KanalAplikasi::Play
+        );
+        assert_eq!(
+            PlatformAplikasi::Ios.kanal_bawaan(),
+            KanalAplikasi::Appstore
+        );
+    }
 
     #[test]
     fn kanal_login_ios_dari_json() {

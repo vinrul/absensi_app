@@ -3,7 +3,8 @@
 Dokumen ini merangkum kondisi proyek, keputusan teknis, konvensi, dan pekerjaan yang tersisa.
 Baca ini dulu sebelum mengubah kode.
 
-Terakhir diverifikasi: 23 Desember 2026 (modul Mutasi Personel + halaman Foto Wajah Ditolak & status face: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` **76 lulus**, `bun run check` + `bun run build` dashboard, `openapi-check` **128 path / 22 schema**).
+Terakhir diverifikasi: 24 Desember 2026 (allowlist akses web personel + pembaruan wajib versi aplikasi: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` **89 lulus**, `bun run check` + `bun run build` dashboard, `openapi-check` **134 path / 26 schema**, `gradlew :app:compileProduksiDebugKotlin` lulus; iOS belum dapat dikompilasi di Windows).
+Verifikasi sebelumnya: 23 Desember 2026 (modul Mutasi Personel + halaman Foto Wajah Ditolak & status face: 76 test lulus, openapi-check 128 path / 22 schema).
 Verifikasi sebelumnya: 22 Desember 2026 (68 unit test backend + clippy; `bun run check`/`build`
 dashboard & web personel; `gradlew :app:assembleDebug`, `assembleProduksiRelease`,
 `assembleStagingRelease`, `bundleProduksiRelease`; `openapi-check` 122 path; FCM dry-run
@@ -105,7 +106,9 @@ Rencana dan status aplikasi iOS (SwiftUI, unlisted App Store): [`ios/README.md`]
 | **Peta rekap bernomor** | Rekap absensi harian dan strong point harian memiliki panel **Personel di Peta** (nomor, nama, pangkat, status); marker bernomor; daftar/matriks rekap diurutkan pangkat tertinggi → terendah. Popup Leaflet marker personel pada dashboard, rekap harian absensi/strong point, tracking, dan modal lokasi menampilkan **Satker** personel + unit (bila ada); diuji Chrome headless pada popup dashboard & rekap harian (5 cek lulus) |
 | **Modul Operasi** | Migrasi `0037_operasi.sql` (`operasi`, `titik_operasi`); endpoint `/operasi`, `/titik-operasi`, rekap harian/rentang + ekspor PDF; halaman sidebar **Operasi** (Daftar Operasi, Titik Operasi, Rekap Harian Operasi, Rekap Operasi) dengan `RekapOperasiHasil.svelte`. Pengelolaan hanya superuser/admin Polda/admin Polres; rekap untuk atasan/pimpinan/admin. Titik operasi **aktif** terdekat dipakai sebagai pembanding jarak/radius; tanggal di luar rentang operasi → `di_luar_rentang=true` data kosong; rekap rentang diiris dengan rentang operasi. Diuji 62 unit test, skrip API (CRUD, check-in/out operasi jam palsu 08:00–11:30 → durasi 210 menit & dalam radius, rekap, PDF, 403 personel, hapus cascade → 404), dan 10 cek UI Chrome headless (grup sidebar terlipat lalu dibuka, tambah operasi, tautan Titik, tambah titik, pilih operasi via Combobox di rekap harian/rentang, tombol Export PDF aktif); skrip sementara dihapus setelah uji |
 | **Modul Mutasi Personel** | Migrasi `0041_mutasi.sql` (`mutasi` + `mutasi_personel`, enum `mutasi_status`/`mutasi_jenis`); halaman **Master Data → Mutasi Personel** (`/mutasi`) dengan tab **Riwayat Mutasi** dan **Mutasi Keluar**, modal buat mutasi multi-select dengan tujuan per baris + tombol bulk **Set Jenis & Tujuan untuk Semua**, modal detail, dan tombol batalkan untuk status terjadwal. Hanya superuser dan admin Polda; tanpa persetujuan dan tanpa lampiran SK. Tanggal hari ini langsung diterapkan; tanggal mendatang disimpan `terjadwal` dan diterapkan otomatis oleh penjadwal (`service/mutasi.rs`, interval 60 detik, tick awal 5 detik, `FOR UPDATE SKIP LOCKED`); gagal validasi → batch `gagal` + `alasan_gagal`. Mutasi keluar Polda menonaktifkan personel (`is_active=false`), mencabut refresh token, melepas atasan/bawahan, menghapus penempatan/jadwal PH mulai tanggal mutasi dan seluruh peran; personel nonaktif dieksklusi dari daftar Data Personel (`ListFilter.hanya_aktif`), matriks, `REKAP_SQL`, `rekap_ph`, dan `rekap_ph_harian`; `PATCH /personel/{id}` menolak pindah satker (diarahkan ke Mutasi Personel) |
-| Dokumentasi API | `/docs` (122 path), `/api-docs/openapi.json` |
+| **Allowlist akses web personel** | Migrasi `0043_akses_web_personel.sql` (tabel `akses_web_personel` + index parsial `aktif`); allowlist default-deny kanal `personel_web` saat `APP__WEB_PERSONEL_ALLOWLIST_ENABLED=true` (default `false`). Hanya `admin_sistem` (superuser) yang dapat mengelola lewat halaman **Pengaturan → Akses Web Personel** (`/akses-web-personel`) dan endpoint `GET/POST /pengaturan/akses-web-personel`, `POST /pengaturan/akses-web-personel/impor`, `PATCH/DELETE /pengaturan/akses-web-personel/{personel_id}`. Penegakan di login, refresh (cabut token bila ditolak), dan `AuthUser` extractor; nonaktif/hapus entri mencabut refresh token `kanal='personel_web'`; `berlaku_sampai` tidak boleh lampau; hanya akun personel aktif yang dapat didaftarkan. Android/iOS tidak terpengaruh. Halaman login web personel menampilkan pesan 403 dari API. Verifikasi: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` 79 lulus, `bun run check` + `bun run build` dashboard, `openapi-check` 131 path / 24 schema |
+| **Pembaruan wajib aplikasi & versi minimum** | Migrasi `0044_versi_aplikasi.sql`: tabel `versi_aplikasi` (unik `platform+channel`, seed android/play, android/apk, ios/appstore) + kolom `refresh_token.app_platform/app_channel/app_version_code`. Backend: `repo/versi_aplikasi.rs`, `service/versi_aplikasi.rs`, `routes/versi_aplikasi.rs` (`GET /aplikasi/versi` publik; `GET /pengaturan/versi-aplikasi` & `PUT /pengaturan/versi-aplikasi/{platform}/{channel}` khusus `admin_sistem`), middleware `middleware/versi.rs` (HTTP 426 `app_update_required` berisi platform/channel/min_version_*/store_url/apk_url/apk_sha256), error `AppError::UpgradeRequired`, klaim JWT `app_platform/app_channel/app_version_code`, env `APP__VERSION_GATE_ENABLED` (default `false`). Dashboard: halaman `/versi-aplikasi` (menu Pengaturan → Versi Aplikasi, khusus superuser; validasi & konfirmasi kenaikan minimum). Android 1.6.0 (versionCode 8): `InfoAplikasi.kt` deteksi kanal play/apk, header `X-App-*` di semua request, `PerluPembaruanException` + `PembaruanWajib` global, `LayarPembaruan` blocking (Play In-App Updates/tautan toko untuk play; unduh APK + verifikasi SHA-256 + FileProvider installer + `REQUEST_INSTALL_PACKAGES` untuk apk), antrean offline berhenti sementara saat 426; `PembaruanAplikasi` hanya aktif di kanal play. iOS 1.0.3 (build 4): `ApiHeader` dinamis (`X-App-Platform: ios`, `X-App-Channel: appstore`, versi dari Bundle), `ApiError.perluPembaruan`, `StatusPembaruan` + `LayarPembaruanView` blocking dengan tombol Buka App Store, `TokenRefresher` mengirim header & meneruskan 426; belum dikompilasi di Windows. Verifikasi: `cargo fmt --check`, clippy, 89 test lulus (unit enum, validasi kebijakan, evaluasi wajib_update/penegakan, parsing header login, allowlist middleware, route), dashboard check/build, OpenAPI 134 path / 26 schema, Android compile debug produksi lulus |
+| Dokumentasi API | `/docs` (134 path), `/api-docs/openapi.json` |
 | Backup script | `deploy/backup.sh` (belum dijadwalkan di server) |
 
 **Belum / pekerjaan lanjutan** — lihat §9 backlog.
@@ -736,6 +739,39 @@ dari `REKAP_SQL`/`rekap_ph`/`rekap_ph_harian` (jangan menambah `AND p.is_active`
 `PATCH /personel/{id}` menolak perubahan `satker_id` (kirim 422) dan form dashboard tidak mengirim
 `satker_id` saat edit; pindah satker wajib lewat Mutasi Personel. Notifikasi dikirim lewat
 `notifikasi::kirim_tx` di dalam transaksi. Riwayat absensi/penilaian tidak diubah.
+55. **Allowlist akses web personel lewat saklar env + tabel.** Login/refresh/request kanal
+`personel_web` diperiksa terhadap tabel `akses_web_personel` (migrasi `0043`) hanya bila
+`APP__WEB_PERSONEL_ALLOWLIST_ENABLED=true` (default `false` agar rollout aman). Allowlist
+beridentitas `personel_id` (bukan username) dan hanya baris `aktif=true`, `berlaku_sampai`
+kosong atau ≥ hari ini (WITA), personel `is_active`, `jenis_akun='personel'`, dan belum
+terhapus yang boleh lolos; keputusan dipusatkan di `service::akses::web_personel_diizinkan`
++ `PESAN_WEB_PERSONEL_DITOLAK` (HTTP 403). Semua endpoint `/pengaturan/akses-web-personel*`
+memakai `user.require_admin_global()` (`admin_sistem`); halaman dashboard `/akses-web-personel`
+hanya tampil dan dapat dibuka untuk `admin_sistem`. Menonaktifkan entri (`PATCH aktif=false`)
+atau menghapusnya mencabut refresh token `kanal='personel_web'` (hapus dalam satu
+transaksi), dan `AuthUser` extractor menolak token kanal web personel yang tidak lagi ada di
+allowlist sehingga pencabutan berlaku segera. `tambah` bersifat upsert (entri nonaktif
+diaktifkan kembali); impor massal menerima maks. 1000 NRP dan mengembalikan
+`ditambahkan`/`sudah_ada`/`tidak_ditemukan`/`ditolak`. Jangan menaruh allowlist di env atau
+menurunkan identitas dari `username`; env hanya saklar on/off. Android/iOS/dashboard tidak dicek.
+56. **Gerbang versi minimum aplikasi: kebijakan per platform+kanal, saklar env, HTTP 426.**
+Tabel `versi_aplikasi` (migrasi `0044_versi_aplikasi.sql`) menyimpan `android/play`,
+`android/apk`, `ios/appstore` dengan `min_version_code <= latest_version_code`, `aktif`, dan
+metadata `diubah_oleh/updated_at`. Saklar global `APP__VERSION_GATE_ENABLED` (default `false`)
+dibaca `Settings`; penolakan 426 efektif hanya bila saklar `true` DAN baris kanal `aktif`.
+Perbandingan hanya memakai `version_code` integer (bukan nama versi). Identitas klien dibaca dari
+header `X-App-Platform/X-App-Channel/X-App-Version-Code/X-App-Version-Name`; bila header tidak
+ada, middleware memakai klaim JWT (`app_*` atau `kanal` android/ios) dan menganggap versi `0`.
+Sesi dashboard (`kanal=web`) dan web personel (`kanal=personel_web`) serta request tanpa header
+TIDAK pernah dicek agar dashboard tidak terkunci. `/auth/login` dikecualikan di middleware tetapi
+diperiksa di handler login karena aplikasi lama hanya mengirim `client` di body; `/waktu`,
+`/aplikasi/versi`, dan `/dev/*` di-allowlist. Login dan refresh menyimpan `app_platform`,
+`app_channel`, `app_version_code` ke `refresh_token` + klaim JWT dan rotasi mempertahankannya;
+refresh juga menolak 426 memakai fallback data tersimpan/kanal `android`/`ios`. Middleware
+didaftarkan di dalam audit (penolakan 426 pada mutasi tercatat) dan di luar rate-limit.
+Jangan hardcode angka versi di kode backend; superuser mengubahnya lewat dashboard. Seed migrasi
+(7/1.5.0, 3/1.0.2) dan `seed --reset` harus tetap mengisi tiga kanal (tabel ikut ter-TRUNCATE
+CASCADE dari personel).
 
 ---
 
@@ -954,6 +990,10 @@ POST   /periode/{id}/tutup   POST /periode/{id}/buka
 GET    /periode/{id}/kesiapan     POST /periode/{id}/kesiapan/{satker_id}
 GET    /libur              POST /libur             PATCH|DELETE /libur/{id}
 GET|PUT /pengaturan/jam-buka   # superuser: menit buka absensi & strong point
+GET|POST /pengaturan/akses-web-personel    POST /pengaturan/akses-web-personel/impor
+PATCH|DELETE /pengaturan/akses-web-personel/{personel_id}   # superuser: allowlist web personel
+GET    /aplikasi/versi?platform=&channel=   # publik: kebijakan versi + penegakan_aktif + wajib_update
+GET    /pengaturan/versi-aplikasi   PUT /pengaturan/versi-aplikasi/{platform}/{channel}  # superuser
 GET    /penilaian          POST /penilaian/{periode_id}/hitung      # dorman (UI dinonaktifkan)
 GET    /penilaian/personel/{personel_id}          POST /penilaian/{id}/keputusan
 GET    /dashboard/{ringkasan,capaian-indikator,tren,sebaran-kategori,rekap}   # dorman
@@ -984,17 +1024,19 @@ Polda/Polres) · `penempatan_ph` (unik pasangan `personel_id`+`strong_point_id`)
 `menit_buka_strong_point`) · `penilaian` (unik personel+periode) ·
 `penilaian_detail` (jsonb komponen) · `notifikasi` · `audit_log` ·
 `mutasi` (batch/SK: nomor_sk, tanggal_sk, tanggal_mutasi, status terjadwal/diterapkan/dibatalkan/gagal, dibuat_oleh, diterapkan_at, alasan_gagal) ·
-`mutasi_personel` (snapshot asal + tujuan per baris: jenis dalam_polda/keluar_polda, satker/unit/jabatan/atasan asal & tujuan, instansi_tujuan).
+`mutasi_personel` (snapshot asal + tujuan per baris: jenis dalam_polda/keluar_polda, satker/unit/jabatan/atasan asal & tujuan, instansi_tujuan) ·
+`akses_web_personel` (allowlist login web personel: PK `personel_id`, `aktif`, `keterangan`, `berlaku_sampai`, `ditambahkan_oleh`, `ditambahkan_at`, `diubah_at`) ·
+`versi_aplikasi` (kebijakan versi per `platform` android/ios + `channel` play/apk/appstore: min/latest code & name, `store_url`, `apk_url`, `apk_sha256`, `apk_size_bytes`, `catatan_rilis`, `aktif`, `diubah_oleh`, `updated_at` AS `diubah_at`; kolom `refresh_token.app_platform/app_channel/app_version_code`).
 
 `personel.nrp` hanya wajib untuk `jenis_akun='personel'`; `personel.username` hanya wajib
 untuk `jenis_akun='admin'` (constraint `personel_identitas_check`).
 
-Migrasi: `backend/migrations/0001_init.sql` … `0041_mutasi.sql` (penempatan tetap,
+Migrasi: `backend/migrations/0001_init.sql` … `0044_versi_aplikasi.sql` (penempatan tetap,
 fallback bulanan, hapus pola mingguan, pengaturan jam buka `0029`, enum status & piket `0030`/`0031`,
 `personel.sedang_pendidikan` `0032`, kolom liveness `0033`, `absensi.tugas_luar` `0034`, kolom lanjutan strong point `0035`, kolom `kanal` audit `0036`,
 tabel modul Operasi `0037`, kolom liveness `absensi_ph` `0038`, tabel token push `personel_push_token`
 dan log `push_terkirim` `0039`, tabel `personel_wajah_embedding` + kolom `face_match_*` `0040`,
-tabel `mutasi` + `mutasi_personel` + enum status/jenis mutasi `0041`). Status absensi `libur_nasional` menggantikan nama lama
+tabel `mutasi` + `mutasi_personel` + enum status/jenis mutasi `0041`, tabel `akses_web_personel` `0043`, tabel `versi_aplikasi` + kolom `refresh_token.app_*` `0044`). Status absensi `libur_nasional` menggantikan nama lama
 `ph` (nama `ph` sekarang khusus modul PH).
 Tambah migrasi baru = file `000N_nama.sql` lalu `sqlx migrate run` + `cargo sqlx prepare` bila
 memakai `query!` (saat ini semua runtime query, jadi `.sqlx` belum diperlukan).
@@ -1005,10 +1047,12 @@ memakai `query!` (saat ini semua runtime query, jadi `.sqlx` belum diperlukan).
 
 | Lapis | Perintah | Cakupan |
 |---|---|---|
-| Unit | `cd backend; cargo test` | geofence, scoring, deteksi berkas, kanal login (`as_str`/`dari_str`), policy mock GPS, policy face match, cosine & kualitas referensi wajah, validasi liveness, status PDF DK tugas luar, status PDF lanjutan PH→DK/PH→DL, status matriks, format durasi & titik terdekat operasi, normalisasi input mutasi, status kesiapan face per personel (76 test) |
+| Unit | `cd backend; cargo test` | geofence, scoring, deteksi berkas, kanal login (`as_str`/`dari_str`), policy mock GPS, policy face match, cosine & kualitas referensi wajah, validasi liveness, status PDF DK tugas luar, status PDF lanjutan PH→DK/PH→DL, status matriks, format durasi & titik terdekat operasi, normalisasi input mutasi, status kesiapan face per personel, keputusan allowlist web personel, validasi tanggal berlaku & pembersih teks allowlist, enum platform/kanal aplikasi, validasi kebijakan versi + evaluasi wajib_update/penegakan, parsing header & login, allowlist middleware, parse platform/kanal route (89 test) |
 | Lint Rust | `cargo clippy --all-targets -- -D warnings` | — |
 | API e2e | `bun tools/uji/api-smoke.js` (DB `kinerja_test`, API :8091) | RBAC ber-scope, CRUD satker/personel/admin/titik dinas, kesiapan, libur, **penempatan tetap**, **salin jadwal bulanan**, **status & fallback jadwal bulan sebelumnya**, sesi, check-in telat/pulang cepat, rekap rentang, PDF, jam palsu, mock GPS flag, **jam buka superuser**, **status pendidikan/piket 8/12/24 jam/bebas/lepas dinas**, **check-out Dinas Kantor di luar kantor (tugas luar)**, **metadata liveness**. Catatan: sebagian tanggal masih hardcode `2026-11`/`2026-12` sehingga bisa gagal bila dijalankan di bulan lain; blok check-out luar memakai tanggal tetap `2026-09-10`/`2026-09-09` dan lolos 10/10 lewat skrip sementara pada jam palsu `2026-10-15`; **lanjutan strong point pagi** diuji 21/21 lewat skrip sementara (jam palsu `2026-10-14` s.d. `2026-10-19`, termasuk auto-close sesi sore dan validasi 422) |
-| OpenAPI | `bun tools/uji/openapi-check.js` | JSON valid + seluruh `$ref` ada (128 path, 22 schema) |
+| OpenAPI | `bun tools/uji/openapi-check.js` | JSON valid + seluruh `$ref` ada (134 path, 26 schema) |
+| **Pembaruan wajib versi aplikasi** | `cargo fmt --check`; `cargo clippy --all-targets -- -D warnings`; `cargo test`; `cd dashboard; bun run check; bun run build`; `bun tools/uji/openapi-check.js`; `cd android; .\gradlew.bat :app:compileProduksiDebugKotlin` | 89 test backend lulus (enum platform/kanal, validasi kebijakan, evaluasi wajib_update/penegakan, route); dashboard 0 error + build; OpenAPI 134 path / 26 schema; Android compile debug produksi lulus. Uji e2e API 426 (env on/off, header lama/hilang/baru, kanal aktif=false), RBAC superuser, audit, dan uji perangkat/App Store masih perlu dijalankan; iOS belum dikompilasi di Windows |
+| **Allowlist akses web personel** | `cargo fmt --check`; `cargo clippy --all-targets -- -D warnings`; `cargo test`; `cd dashboard; bun run check; bun run build`; `bun tools/uji/openapi-check.js` | Unit: `web_personel_allowlist_dihormati_saat_saklar_aktif`, `validasi_berlaku_menolak_tanggal_lampau`, `bersihkan_mengosongkan_teks_spasi`; total 79 test lulus; dashboard 0 error + build; OpenAPI 131 path / 24 schema. Uji e2e login/refresh allowlist (env on/off, RBAC non-superuser 403) masih perlu dijalankan pada DB uji |
 | **Modul Mutasi Personel** | `cargo fmt --check`; `cargo clippy --all-targets -- -D warnings`; `cargo test`; `cd dashboard; bun run check; bun run build`; `bun tools/uji/openapi-check.js` | 4 unit test normalisasi (minimal 1 personel, duplikat, satker tujuan wajib, instansi tujuan wajib + pembersihan tujuan satker untuk keluar Polda); type-check & build dashboard lulus; OpenAPI 128 path |
 | **Face match backend** | `cargo test` (unit) + uji API DB `kinerja_test`/fake sidecar + CLI `backfill_wajah` | Unit: policy `off`/`flag`/`reject`, cosine, kualitas referensi. API `flag` 7/7: unggah valid + embedding `siap`, 2 wajah 422, batch gagal rollback, selfie cocok `face_match_lulus=true`, selfie tidak cocok `perlu_verifikasi=true`, tanpa wajah tersimpan `lulus=false`, PH menyimpan `face_match_*` + cermin absensi. `reject` 6/6: valid 200, mismatch/tanpa wajah 422. SELECT list 5/5. Backfill `--dry-run`, `siap`, `ditolak` (2 wajah), `--ulang` lulus. Sidecar asli diuji terpisah di staging/produksi |
 | **Face match dashboard** | `cd dashboard; bun run check; bun run build` + uji API DB uji | Badge face match di semua rekap absensi (matriks, ringkasan, modal detail, Rekap Harian, Verifikasi, Detail per Orang, Riwayat) + rekap Strong Point (ringkasan, matriks harian, detail per personel, Rekap Harian); agregat harian/matriks `face_match_skor` (skor terendah) & `face_match_lulus` (false bila ada gagal); ringkasan `face_match_cocok`/`face_match_gagal`; endpoint `/absensi/harian`, `/absensi/matriks`, `/absensi/rekap`, `/ph/rekap/harian`, `/ph/rekap` diuji 5/5 pada DB uji; modal Detail Absensi Strong Point + sel matriks harian klikabel (`bun run check` 0 error, `bun run build` lulus); peta dashboard/rekap harian menampilkan face match & tombol Detail (`DetailAbsensiHarianModal`, `DetailAbsensiPhModal`; `bun run check` + `bun run build` lulus) |
@@ -1213,6 +1257,8 @@ API sendiri di port 8091; pastikan tidak ada `kinerja-api.exe` lain yang mengunc
 6. **Uji foreground service strong point di perangkat nyata** (Doze, penghemat baterai OEM,
    izin notifikasi/lokasi) dan isi deklarasi **Foreground service permissions → Location** di
    Play Console sebelum rilis berikutnya.
+
+
 
 **P2 — peningkatan kualitas**
 6. Audit log menyimpan `before`/`after` untuk entitas kritikal (personel, periode, bobot).

@@ -1,6 +1,7 @@
 package id.polri.poldabali.kinerja.data
 
 import android.os.Build
+import id.polri.poldabali.kinerja.util.InfoAplikasi
 import kotlinx.serialization.builtins.ListSerializer
 
 /**
@@ -113,6 +114,37 @@ class Repositori(
         return json.decodeFromString(WaktuServer.serializer(), teks)
     }
 
+    /**
+     * Periksa kebijakan versi aplikasi saat aplikasi dibuka (sebelum loginpun).
+     * Bila penegakan aktif dan versi di bawah minimum, layar pembaruan blocking
+     * ditampilkan. Saat penegakan nonaktif, tidak ada yang diblokir.
+     */
+    suspend fun periksaVersiAplikasi() {
+        val kanal = InfoAplikasi.kanal(Graf.appContext)
+        val teks = api.panggil(
+            "GET",
+            "aplikasi/versi?platform=${InfoAplikasi.PLATFORM}&channel=$kanal",
+            butuhToken = false
+        )
+        val data = runCatching {
+            json.decodeFromString(VersiAplikasiInfo.serializer(), teks)
+        }.getOrNull() ?: return
+        if (data.penegakanAktif && (data.wajibUpdate || InfoAplikasi.versionCode < data.minVersionCode)) {
+            PembaruanWajib.catat(
+                InfoPembaruanWajib(
+                    platform = data.platform.ifBlank { InfoAplikasi.PLATFORM },
+                    channel = data.channel.ifBlank { kanal },
+                    minVersionCode = data.minVersionCode,
+                    minVersionName = data.minVersionName,
+                    storeUrl = data.storeUrl,
+                    apkUrl = data.apkUrl,
+                    apkSha256 = data.apkSha256,
+                    message = "Versi aplikasi Anda sudah tidak didukung. Silakan perbarui SIAP Bali ke versi ${data.minVersionName}."
+                )
+            )
+        }
+    }
+
     suspend fun riwayatAbsensi(dari: String, sampai: String): List<Absensi> {
         val teks = api.panggil("GET", "absensi/saya?dari=$dari&sampai=$sampai")
         return json.decodeFromString(ListSerializer(Absensi.serializer()), teks)
@@ -212,6 +244,10 @@ class Repositori(
                 kirimAbsensi(request)
                 antrean.hapus(item.clientUuid)
                 berhasil++
+            } catch (_: PerluPembaruanException) {
+                // Versi lama: hentikan pengiriman antrean, item tetap tersimpan
+                // sampai aplikasi diperbarui.
+                break
             } catch (error: ApiException) {
                 if (penolakanMock(error)) {
                     antrean.hapus(item.clientUuid)
@@ -424,6 +460,7 @@ class Repositori(
                 berhasil++
             } else {
                 val error = hasil.exceptionOrNull()
+                if (error is PerluPembaruanException) break
                 if (error != null && penolakanMock(error)) {
                     antreanPh.hapus(item.clientUuid)
                     ditolak++

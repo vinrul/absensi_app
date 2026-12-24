@@ -1,5 +1,6 @@
 pub mod absensi;
 pub mod admin;
+pub mod akses_web_personel;
 pub mod audit;
 pub mod auth;
 pub mod dashboard;
@@ -27,4 +28,5 @@ pub mod rencana;
 pub mod satker;
 pub mod titik_apel;
 pub mod titik_dinas;
+pub mod versi_aplikasi;
 pub mod waktu;

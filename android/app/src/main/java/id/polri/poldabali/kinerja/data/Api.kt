@@ -16,8 +16,15 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import id.polri.poldabali.kinerja.BuildConfig
+import id.polri.poldabali.kinerja.util.InfoAplikasi
 
 class ApiException(val status: Int, message: String) : Exception(message)
+
+/** Dilempar saat server membalas HTTP 426 (versi aplikasi di bawah minimum). */
+class PerluPembaruanException(
+    val info: InfoPembaruanWajib,
+    message: String
+) : Exception(message)
 
 /**
  * Klien HTTP di atas OkHttp.
@@ -62,10 +69,39 @@ class Api(private val sesi: PenyimpananSesi) {
         }
 
         val (status, teks) = hasil
+        if (status == 426) throw pembaruanDari(teks)
         if (status !in 200..299) {
             throw ApiException(status, pesanError(teks, status))
         }
         return teks
+    }
+
+    private fun pasangHeaderVersi(pembangun: Request.Builder) {
+        pembangun.header("X-App-Platform", InfoAplikasi.PLATFORM)
+        pembangun.header("X-App-Channel", InfoAplikasi.kanal(Graf.appContext))
+        pembangun.header("X-App-Version-Code", InfoAplikasi.versionCode.toString())
+        pembangun.header("X-App-Version-Name", InfoAplikasi.versionName)
+    }
+
+    private fun pembaruanDari(teks: String): PerluPembaruanException {
+        val detail = runCatching {
+            json.decodeFromString(ApiUpdateErrorBody.serializer(), teks).error
+        }.getOrNull()
+        val kanal = detail?.channel?.takeIf { it.isNotBlank() }
+            ?: InfoAplikasi.kanal(Graf.appContext)
+        val info = InfoPembaruanWajib(
+            platform = detail?.platform?.takeIf { it.isNotBlank() } ?: InfoAplikasi.PLATFORM,
+            channel = kanal,
+            minVersionCode = detail?.minVersionCode ?: 0,
+            minVersionName = detail?.minVersionName.orEmpty(),
+            storeUrl = detail?.storeUrl,
+            apkUrl = detail?.apkUrl,
+            apkSha256 = detail?.apkSha256,
+            message = detail?.message?.takeIf { it.isNotBlank() }
+                ?: "Versi aplikasi Anda sudah tidak didukung. Silakan perbarui SIAP Bali."
+        )
+        PembaruanWajib.catat(info)
+        return PerluPembaruanException(info, info.message)
     }
 
     private fun pesanError(teks: String, status: Int): String {
@@ -77,6 +113,7 @@ class Api(private val sesi: PenyimpananSesi) {
             401 -> "Sesi berakhir, silakan login kembali"
             403 -> "Anda tidak memiliki akses"
             404 -> "Data tidak ditemukan"
+            426 -> "Versi aplikasi Anda sudah tidak didukung. Silakan perbarui SIAP Bali."
             else -> "Permintaan gagal ($status)"
         }
     }
@@ -103,6 +140,7 @@ class Api(private val sesi: PenyimpananSesi) {
             else -> pembangun.method(metode, bodyJson?.toRequestBody(mediaJson))
         }
 
+        pasangHeaderVersi(pembangun)
         if (butuhToken) {
             sesi.aksesToken()?.let { pembangun.header("Authorization", "Bearer $it") }
         }
@@ -127,7 +165,7 @@ class Api(private val sesi: PenyimpananSesi) {
 
         val segar = sesi.segarToken() ?: return@withLock false
 
-        runCatching {
+        try {
             val tokenJson = json.encodeToString(String.serializer(), segar)
             val hasil = kirim(
                 "POST",
@@ -135,12 +173,17 @@ class Api(private val sesi: PenyimpananSesi) {
                 """{"refresh_token":$tokenJson}""",
                 butuhToken = false
             )
-            if (hasil.first !in 200..299) return@runCatching false
+            if (hasil.first == 426) throw pembaruanDari(hasil.second)
+            if (hasil.first !in 200..299) return@withLock false
 
             val token = json.decodeFromString(TokenResponse.serializer(), hasil.second)
             sesi.perbaruiToken(token.accessToken, token.refreshToken)
             true
-        }.getOrDefault(false)
+        } catch (galat: PerluPembaruanException) {
+            throw galat
+        } catch (_: Exception) {
+            false
+        }
     }
 
     /** Unggah lampiran/bukti (multipart) sesuai kontrak `POST /lampiran`. */
@@ -164,6 +207,7 @@ class Api(private val sesi: PenyimpananSesi) {
             val pembangun = Request.Builder()
                 .url(alamat() + "lampiran")
                 .post(isi)
+            pasangHeaderVersi(pembangun)
             sesi.aksesToken()?.let { pembangun.header("Authorization", "Bearer $it") }
             klien.newCall(pembangun.build()).execute().use { respons ->
                 respons.code to (respons.body?.string().orEmpty())
@@ -174,6 +218,7 @@ class Api(private val sesi: PenyimpananSesi) {
         var hasil = kirimSekali()
         if (hasil.first == 401 && segarkan(tokenAwal)) hasil = kirimSekali()
 
+        if (hasil.first == 426) throw pembaruanDari(hasil.second)
         if (hasil.first !in 200..299) {
             throw ApiException(hasil.first, pesanError(hasil.second, hasil.first))
         }
@@ -201,6 +246,7 @@ class Api(private val sesi: PenyimpananSesi) {
                 val pembangun = Request.Builder()
                     .url(alamat() + "foto-wajah")
                     .post(multipart)
+                pasangHeaderVersi(pembangun)
                 sesi.aksesToken()?.let { pembangun.header("Authorization", "Bearer $it") }
                 klien.newCall(pembangun.build()).execute().use { respons ->
                     respons.code to (respons.body?.string().orEmpty())
@@ -211,6 +257,7 @@ class Api(private val sesi: PenyimpananSesi) {
             var hasil = kirimSekali()
             if (hasil.first == 401 && segarkan(tokenAwal)) hasil = kirimSekali()
 
+            if (hasil.first == 426) throw pembaruanDari(hasil.second)
             if (hasil.first !in 200..299) {
                 throw ApiException(hasil.first, pesanError(hasil.second, hasil.first))
             }
@@ -228,6 +275,7 @@ class Api(private val sesi: PenyimpananSesi) {
         }
 
         val (status, isi) = hasil
+        if (status == 426) throw pembaruanDari(isi.toString(Charsets.UTF_8))
         if (status !in 200..299) {
             throw ApiException(status, pesanError(isi.toString(Charsets.UTF_8), status))
         }
@@ -236,6 +284,7 @@ class Api(private val sesi: PenyimpananSesi) {
 
     private suspend fun unduhSekali(url: String): Pair<Int, ByteArray> = withContext(Dispatchers.IO) {
         val pembangun = Request.Builder().url(url).get()
+        pasangHeaderVersi(pembangun)
         sesi.aksesToken()?.let { pembangun.header("Authorization", "Bearer $it") }
 
         try {

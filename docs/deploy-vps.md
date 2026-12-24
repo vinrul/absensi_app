@@ -197,6 +197,8 @@ APP__FACE_MODEL=buffalo_sc
 APP__FACE_MATCH_THRESHOLD=0.45
 APP__FACE_MATCH_MIN_DET_SCORE=0.5
 APP__FACE_MATCH_MIN_FACE_PX=80
+APP__WEB_PERSONEL_ALLOWLIST_ENABLED=false
+APP__VERSION_GATE_ENABLED=false
 EOF
 
 sudo chown root:absensi /etc/absensi/absensi.env
@@ -252,6 +254,19 @@ Catatan:
   diakses di root domain web personel. Domain `https://personel-staging.vinrul.my.id` otomatis
   memakai konfigurasi Firebase staging, sedangkan `https://personel.jagradewata.id` memakai
   produksi; kedua VAPID key di-embed saat build lalu dipilih menurut hostname.
+- **Pembaruan wajib aplikasi** (`APP__VERSION_GATE_ENABLED=false|true`, default `false`):
+  bila `true`, backend menolak versi Android/iOS di bawah `min_version_code` dengan HTTP 426
+  (`app_update_required`) pada login, refresh, absensi, strong point, tracking, dan endpoint
+  terautentikasi lain; atur angka versi per kanal di dashboard superuser → **Pengaturan →
+  Versi Aplikasi**. Biarkan `false` (mode rilis jembatan) sampai rilis baru tersedia di Play
+  Store, APK sideload, dan App Store, lalu set `true` dan restart API. Mematikan darurat
+  dapat dilakukan tanpa restart dengan menonaktifkan kanal (`aktif=false`) di dashboard.
+  Panduan lengkap: [`versi-aplikasi.md`](versi-aplikasi.md).
+- **Akses web personel** (`APP__WEB_PERSONEL_ALLOWLIST_ENABLED=false|true`, default `false`):
+  bila `true`, hanya personel yang terdaftar di allowlist (dashboard superuser →
+  **Pengaturan → Akses Web Personel**) yang boleh login `client=personel_web`; kanal
+  Android/iOS tidak terpengaruh. Isi allowlist terlebih dahulu sebelum menyalakan saklar,
+  lalu restart API. Rancangan lengkap: [`akses-web-personel.md`](akses-web-personel.md).
 - **Face match** (`APP__FACE_MATCH_POLICY=off|flag|reject`, default `off`): backend memanggil
   sidecar InsightFace di `APP__FACE_SERVICE_URL` (default `http://127.0.0.1:7086`, hanya
   localhost). `APP__FACE_MODEL` harus sama dengan `FACE_MODEL` sidecar. `flag` menyimpan skor

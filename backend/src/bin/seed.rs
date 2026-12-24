@@ -319,11 +319,30 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             "TRUNCATE strong_point, jadwal_ph, jadwal_ph_personel, absensi_ph, hari_libur,
                       satker, personel, personel_role, refresh_token, titik_dinas, periode,
                       bobot_indikator, absensi, rencana_kerja, rencana_tahapan, hasil_kerja,
-                      output, lampiran, penilaian, penilaian_detail, notifikasi, audit_log CASCADE",
+                      output, lampiran, penilaian, penilaian_detail, notifikasi, audit_log,
+                      versi_aplikasi CASCADE",
         )
         .execute(&pool)
         .await?;
     }
+
+    // Kebijakan versi aplikasi juga ikut terhapus saat personel di-TRUNCATE CASCADE;
+    // isi ulang nilai awal agar dashboard Versi Aplikasi tetap memiliki tiga kanal.
+    sqlx::query(
+        "INSERT INTO versi_aplikasi
+            (id, platform, channel, min_version_code, min_version_name,
+             latest_version_code, latest_version_name, store_url, apk_url)
+         VALUES
+            ('00000000-0000-4000-8000-000000000041', 'android', 'play', 7, '1.5.0', 7, '1.5.0',
+             'https://play.google.com/store/apps/details?id=id.jagradewata.siapbali', NULL),
+            ('00000000-0000-4000-8000-000000000042', 'android', 'apk', 7, '1.5.0', 7, '1.5.0',
+             NULL, 'https://absensi.jagradewata.id/download/siap-bali-1.5.0.apk'),
+            ('00000000-0000-4000-8000-000000000043', 'ios', 'appstore', 3, '1.0.2', 3, '1.0.2',
+             'https://apps.apple.com/id/app/id6846654876', NULL)
+         ON CONFLICT (platform, channel) DO NOTHING",
+    )
+    .execute(&pool)
+    .await?;
 
     // ------------------------------------------------------------- organisasi
     let polda_id = uid(POLDA.0);

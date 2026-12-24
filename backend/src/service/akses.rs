@@ -49,6 +49,15 @@ pub fn refresh_cookie_diizinkan(roles: &[AppRole], device_id: Option<&str>) -> b
     device_id == Some("web-personel") || boleh_login_dashboard(roles)
 }
 
+/// Pesan seragam saat akun personel tidak diizinkan memakai web personel.
+pub const PESAN_WEB_PERSONEL_DITOLAK: &str = "Akun ini tidak diizinkan masuk ke web personel. Gunakan aplikasi Android/iOS atau hubungi superuser.";
+
+/// Keputusan allowlist web personel: bila saklar aktif, hanya personel yang
+/// terdaftar di allowlist yang boleh masuk; bila nonaktif, semua personel boleh.
+pub fn web_personel_diizinkan(saklar_aktif: bool, ada_di_allowlist: bool) -> bool {
+    !saklar_aktif || ada_di_allowlist
+}
+
 /// Menghitung seluruh satker yang boleh diakses oleh seorang pengguna.
 pub async fn hitung_satker_akses(
     pool: &PgPool,
@@ -511,6 +520,14 @@ mod tests {
             AppRole::Atasan,
             AppRole::Personel
         ]));
+    }
+
+    #[test]
+    fn web_personel_allowlist_dihormati_saat_saklar_aktif() {
+        assert!(super::web_personel_diizinkan(false, false));
+        assert!(super::web_personel_diizinkan(false, true));
+        assert!(!super::web_personel_diizinkan(true, false));
+        assert!(super::web_personel_diizinkan(true, true));
     }
 
     #[test]

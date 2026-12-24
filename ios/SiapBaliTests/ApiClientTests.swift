@@ -457,6 +457,123 @@ final class ApiClientTests: XCTestCase {
         XCTAssertNil(objek["kodeApel"])
     }
 
+    func testHeaderVersiAplikasiDikirimPadaSetiapPermintaan() async throws {
+        let sesi = FakeSession(accessToken: "akses-1", refreshToken: nil)
+        StubURLProtocol.setHandler { request in
+            XCTAssertEqual(request.value(forHTTPHeaderField: "X-App-Platform"), "ios")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "X-App-Channel"), "appstore")
+            XCTAssertEqual(
+                request.value(forHTTPHeaderField: "X-App-Version-Code"),
+                ApiHeader.versionCode
+            )
+            XCTAssertEqual(
+                request.value(forHTTPHeaderField: "X-App-Version-Name"),
+                ApiHeader.versionName
+            )
+            return .init(
+                statusCode: 200,
+                headers: ["Content-Type": "application/json"],
+                body: Self.waktuJSON
+            )
+        }
+
+        let klien = buatKlien(sesi)
+        let waktu: WaktuServer = try await klien.request(.waktu, authenticated: false)
+        XCTAssertEqual(waktu.tanggal, "2026-12-13")
+    }
+
+    func testRespons426MenghasilkanPerluPembaruan() async {
+        let sesi = FakeSession(accessToken: "akses-1", refreshToken: nil)
+        StubURLProtocol.setHandler { _ in
+            .init(
+                statusCode: 426,
+                headers: ["Content-Type": "application/json"],
+                body: Data(
+                    """
+                    {"error":{"code":"app_update_required","message":"Versi aplikasi Anda sudah tidak didukung.","platform":"ios","channel":"appstore","min_version_code":4,"min_version_name":"1.0.3","store_url":"https://apps.apple.com/id/app/id6846654876","apk_url":null,"apk_sha256":null}}
+                    """.utf8
+                )
+            )
+        }
+
+        let klien = buatKlien(sesi)
+        do {
+            let _: User = try await klien.request(.me)
+            XCTFail("Permintaan seharusnya gagal")
+        } catch let error as ApiError {
+            guard case .perluPembaruan(let info) = error else {
+                XCTFail("Kesalahan tidak sesuai: \(error)")
+                return
+            }
+            XCTAssertEqual(error.statusCode, 426)
+            XCTAssertEqual(info.platform, "ios")
+            XCTAssertEqual(info.channel, "appstore")
+            XCTAssertEqual(info.minVersionCode, 4)
+            XCTAssertEqual(info.minVersionName, "1.0.3")
+            XCTAssertEqual(
+                info.storeUrl,
+                "https://apps.apple.com/id/app/id6846654876"
+            )
+        } catch {
+            XCTFail("Kesalahan tidak terduga: \(error)")
+        }
+    }
+
+    func testRefresh426MenghasilkanPerluPembaruanTanpaMengulang() async {
+        let sesi = FakeSession(accessToken: "lama", refreshToken: "segar-1")
+        StubURLProtocol.setHandler { request in
+            if request.url?.path.hasSuffix("/auth/refresh") == true {
+                return .init(
+                    statusCode: 426,
+                    headers: ["Content-Type": "application/json"],
+                    body: Data(
+                        """
+                        {"error":{"code":"app_update_required","message":"Perbarui aplikasi.","platform":"ios","channel":"appstore","min_version_code":4,"min_version_name":"1.0.3"}}
+                        """.utf8
+                    )
+                )
+            }
+            return .init(
+                statusCode: 401,
+                headers: ["Content-Type": "application/json"],
+                body: Data(
+                    #"{"error":{"code":"unauthorized","message":"Token kedaluwarsa"}}"#.utf8
+                )
+            )
+        }
+
+        let klien = buatKlien(sesi)
+        do {
+            let _: User = try await klien.request(.me)
+            XCTFail("Permintaan seharusnya gagal")
+        } catch let error as ApiError {
+            guard case .perluPembaruan(let info) = error else {
+                XCTFail("Kesalahan tidak sesuai: \(error)")
+                return
+            }
+            XCTAssertEqual(info.minVersionName, "1.0.3")
+        } catch {
+            XCTFail("Kesalahan tidak terduga: \(error)")
+        }
+
+        let permintaanMe = StubURLProtocol.requests.filter {
+            $0.url?.path.hasSuffix("/auth/me") == true
+        }
+        XCTAssertEqual(permintaanMe.count, 1)
+        let permintaanRefresh = StubURLProtocol.requests.filter {
+            $0.url?.path.hasSuffix("/auth/refresh") == true
+        }
+        XCTAssertEqual(permintaanRefresh.count, 1)
+        XCTAssertEqual(
+            permintaanRefresh.first?.value(forHTTPHeaderField: "X-App-Platform"),
+            "ios"
+        )
+        XCTAssertEqual(
+            permintaanRefresh.first?.value(forHTTPHeaderField: "X-App-Channel"),
+            "appstore"
+        )
+    }
+
     private func buatKlien(_ sesi: FakeSession) -> ApiClient {
         let konfigurasi = URLSessionConfiguration.ephemeral
         konfigurasi.protocolClasses = [StubURLProtocol.self]

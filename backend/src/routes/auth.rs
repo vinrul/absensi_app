@@ -11,13 +11,18 @@ use uuid::Uuid;
 
 use crate::auth::extractor::AuthUser;
 use crate::auth::{self, jwt, password};
-use crate::domain::enums::{AppRole, JenisAkun, KanalLogin, SatkerLevel};
+use crate::domain::enums::{
+    AppRole, JenisAkun, KanalAplikasi, KanalLogin, PlatformAplikasi, SatkerLevel,
+};
 use crate::error::{AppError, AppResult};
+use crate::repo::akses_web_personel;
 use crate::repo::personel::{self, PersonelRow};
 use crate::repo::personel_foto;
 use crate::routes::personel::RoleScopeDto;
 use crate::service::akses;
 use crate::service::storage;
+use crate::service::versi_aplikasi as versi;
+use crate::service::waktu;
 use crate::state::AppState;
 
 /// Pangkat Polri dari terendah ke tertinggi (selaras dengan combobox dashboard).
@@ -92,6 +97,11 @@ pub struct LoginRequest {
     pub device_id: Option<String>,
     /// `web` (default), `android`, `personel_web`, atau `ios`.
     pub client: Option<KanalLogin>,
+    /// Identitas versi aplikasi opsional (kompatibel dengan klien yang belum
+    /// mengirim header `X-App-*`).
+    pub app_version_code: Option<i32>,
+    pub app_version_name: Option<String>,
+    pub app_channel: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -171,7 +181,12 @@ async fn issue_session(
     device_id: Option<&str>,
     user_agent: Option<&str>,
     kanal: KanalLogin,
+    info_versi: Option<&versi::InfoVersiHeader>,
 ) -> AppResult<(String, i64, String)> {
+    let app_platform = info_versi.map(versi::InfoVersiHeader::platform_str);
+    let app_channel = info_versi.map(versi::InfoVersiHeader::channel_str);
+    let app_version_code = info_versi.and_then(|info| info.version_code);
+
     let (access_token, expires_in) = jwt::issue(
         jwt::TokenSubject {
             id: personel.id,
@@ -183,6 +198,9 @@ async fn issue_session(
             satker_level: personel.satker_level,
             roles,
             kanal: Some(kanal),
+            app_platform,
+            app_channel,
+            app_version_code,
         },
         &state.settings.jwt_secret,
         state.settings.access_token_ttl_minutes,
@@ -199,6 +217,9 @@ async fn issue_session(
         user_agent,
         expires_at,
         Some(kanal.as_str()),
+        app_platform,
+        app_channel,
+        app_version_code,
     )
     .await?;
 
@@ -258,6 +279,33 @@ pub async fn login(
                 .into(),
         ));
     }
+    if matches!(kanal, KanalLogin::PersonelWeb) {
+        let ada_di_allowlist = if state.settings.web_personel_allowlist_enabled {
+            akses_web_personel::boleh_login(&state.pool, personel.id, waktu::hari_ini_wita())
+                .await?
+        } else {
+            true
+        };
+        if !akses::web_personel_diizinkan(
+            state.settings.web_personel_allowlist_enabled,
+            ada_di_allowlist,
+        ) {
+            return Err(AppError::Forbidden(
+                akses::PESAN_WEB_PERSONEL_DITOLAK.into(),
+            ));
+        }
+    }
+    let info_versi = versi::info_dari_login(
+        &headers,
+        kanal,
+        req.app_channel.as_deref(),
+        req.app_version_code,
+        req.app_version_name.as_deref(),
+    )?;
+    if let Some(info) = &info_versi {
+        versi::cek_atau_tolak(&state, info.platform, info.channel, info.version_code).await?;
+    }
+
     let role_scopes = personel::role_scopes(&state.pool, personel.id).await?;
 
     let user_agent = headers
@@ -272,6 +320,7 @@ pub async fn login(
         req.device_id.as_deref(),
         user_agent.as_deref(),
         kanal,
+        info_versi.as_ref(),
     )
     .await?;
 
@@ -349,7 +398,68 @@ pub async fn refresh(
         ));
     }
 
-    let kanal = stored.kanal.as_deref().and_then(KanalLogin::dari_str);
+    let mut kanal = stored.kanal.as_deref().and_then(KanalLogin::dari_str);
+    if kanal.is_none() && stored.device_id.as_deref() == Some("web-personel") {
+        kanal = Some(KanalLogin::PersonelWeb);
+    }
+    if kanal == Some(KanalLogin::PersonelWeb) && state.settings.web_personel_allowlist_enabled {
+        let ada_di_allowlist =
+            akses_web_personel::boleh_login(&state.pool, personel.id, waktu::hari_ini_wita())
+                .await?;
+        if !akses::web_personel_diizinkan(true, ada_di_allowlist) {
+            personel::revoke_refresh_token(&state.pool, stored.id).await?;
+            return Err(AppError::Forbidden(
+                akses::PESAN_WEB_PERSONEL_DITOLAK.into(),
+            ));
+        }
+    }
+
+    // Identitas versi klien: header lebih utama, fallback ke data sesi tersimpan
+    // atau kanal login (sesi lama sebelum kolom app_* ditambahkan).
+    let info_header = versi::baca_header(&headers)?;
+    let platform = match info_header.as_ref() {
+        Some(info) => Some(info.platform),
+        None => stored
+            .app_platform
+            .as_deref()
+            .and_then(PlatformAplikasi::dari_str)
+            .or(match kanal {
+                Some(KanalLogin::Android) => Some(PlatformAplikasi::Android),
+                Some(KanalLogin::Ios) => Some(PlatformAplikasi::Ios),
+                _ => None,
+            }),
+    };
+    let (app_platform, app_channel, app_version_code) = match platform {
+        Some(p) => {
+            let ch = info_header
+                .as_ref()
+                .map(|info| info.channel)
+                .or_else(|| {
+                    stored
+                        .app_channel
+                        .as_deref()
+                        .and_then(KanalAplikasi::dari_str)
+                })
+                .filter(|k| p.kanal_cocok(*k))
+                .unwrap_or_else(|| p.kanal_bawaan());
+            let kode = info_header
+                .as_ref()
+                .and_then(|info| info.version_code)
+                .or(stored.app_version_code);
+            versi::cek_atau_tolak(&state, p, ch, kode).await?;
+            (
+                Some(p.as_str().to_string()),
+                Some(ch.as_str().to_string()),
+                kode,
+            )
+        }
+        None => (
+            stored.app_platform.clone(),
+            stored.app_channel.clone(),
+            stored.app_version_code,
+        ),
+    };
+
     let (access_token, expires_in) = jwt::issue(
         jwt::TokenSubject {
             id: personel.id,
@@ -361,6 +471,9 @@ pub async fn refresh(
             satker_level: personel.satker_level,
             roles: &roles,
             kanal,
+            app_platform: app_platform.as_deref(),
+            app_channel: app_channel.as_deref(),
+            app_version_code,
         },
         &state.settings.jwt_secret,
         state.settings.access_token_ttl_minutes,
@@ -377,7 +490,10 @@ pub async fn refresh(
         stored.device_id.as_deref(),
         None,
         Utc::now() + Duration::days(state.settings.refresh_token_ttl_days),
-        stored.kanal.as_deref(),
+        kanal.map(KanalLogin::as_str),
+        app_platform.as_deref(),
+        app_channel.as_deref(),
+        app_version_code,
     )
     .await?;
 

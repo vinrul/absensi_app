@@ -601,6 +601,32 @@ export interface Personel {
 	face_status_alasan: string | null;
 }
 
+export interface AksesWebPersonel {
+	personel_id: string;
+	nrp: string;
+	nama: string;
+	pangkat: string;
+	jabatan: string;
+	unit: string | null;
+	satker_id: string;
+	satker_nama: string;
+	aktif: boolean;
+	keterangan: string | null;
+	berlaku_sampai: string | null;
+	ditambahkan_oleh: string | null;
+	ditambahkan_oleh_nama: string | null;
+	ditambahkan_at: string;
+	diubah_at: string;
+	terakhir_login_at: string | null;
+}
+
+export interface ImporAksesWebPersonelHasil {
+	ditambahkan: string[];
+	sudah_ada: string[];
+	tidak_ditemukan: string[];
+	ditolak: { nrp: string; alasan: string }[];
+}
+
 export interface FotoWajahDitolak {
 	foto_id: string;
 	personel_id: string;
@@ -993,6 +1019,27 @@ export interface FotoPh {
 	jam: string;
 	strong_point_nama: string;
 	foto_url: string;
+}
+
+export type PlatformAplikasi = 'android' | 'ios';
+export type KanalAplikasi = 'play' | 'apk' | 'appstore';
+
+export interface VersiAplikasi {
+	platform: PlatformAplikasi;
+	channel: KanalAplikasi;
+	min_version_code: number;
+	min_version_name: string;
+	latest_version_code: number;
+	latest_version_name: string;
+	store_url: string | null;
+	apk_url: string | null;
+	apk_sha256: string | null;
+	apk_size_bytes: number | null;
+	catatan_rilis: string | null;
+	aktif: boolean;
+	diubah_oleh: string | null;
+	diubah_oleh_nama: string | null;
+	diubah_at: string;
 }
 
 export interface LokasiTerakhir {

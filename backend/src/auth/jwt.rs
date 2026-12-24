@@ -23,6 +23,13 @@ pub struct Claims {
     /// Kanal klien saat sesi dibuat (web/android/personel_web/ios).
     #[serde(default)]
     pub kanal: Option<KanalLogin>,
+    /// Identitas versi aplikasi saat login (khusus Android/iOS).
+    #[serde(default)]
+    pub app_platform: Option<String>,
+    #[serde(default)]
+    pub app_channel: Option<String>,
+    #[serde(default)]
+    pub app_version_code: Option<i32>,
     pub iat: i64,
     pub exp: i64,
 }
@@ -89,6 +96,9 @@ pub struct TokenSubject<'a> {
     pub satker_level: SatkerLevel,
     pub roles: &'a [AppRole],
     pub kanal: Option<KanalLogin>,
+    pub app_platform: Option<&'a str>,
+    pub app_channel: Option<&'a str>,
+    pub app_version_code: Option<i32>,
 }
 
 /// Mengembalikan (token, expires_in_detik).
@@ -110,6 +120,9 @@ pub fn issue(
         satker_level: subject.satker_level,
         roles: subject.roles.to_vec(),
         kanal: subject.kanal,
+        app_platform: subject.app_platform.map(str::to_string),
+        app_channel: subject.app_channel.map(str::to_string),
+        app_version_code: subject.app_version_code,
         iat: now,
         exp: now + expires_in,
     };
