@@ -260,6 +260,75 @@ fn validasi_url_https(nilai: &str, label: &str) -> AppResult<()> {
     Ok(())
 }
 
+/// Awalan URL publik APK hasil unggahan dashboard.
+pub const APK_URL_PREFIX: &str = "/api/v1/aplikasi/apk/";
+
+/// Apakah nama berkas APK aman dipakai di URL/penyimpanan.
+pub fn nama_apk_valid(nama: &str) -> bool {
+    !nama.is_empty()
+        && nama.len() <= 160
+        && !nama.contains('/')
+        && !nama.contains('\\')
+        && !nama.contains("..")
+        && nama
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+        && nama.to_ascii_lowercase().ends_with(".apk")
+}
+
+/// Bersihkan nama berkas unggahan menjadi nama `.apk` yang aman.
+pub fn nama_file_apk_aman(nama: &str) -> String {
+    let dasar = nama.rsplit(['/', '\\']).next().unwrap_or("").trim();
+    let bersih: String = dasar
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let mut bersih = bersih;
+    while bersih.contains("..") {
+        bersih = bersih.replace("..", ".");
+    }
+    let tanpa_ext = if bersih.len() >= 4 && bersih[bersih.len() - 4..].eq_ignore_ascii_case(".apk")
+    {
+        &bersih[..bersih.len() - 4]
+    } else {
+        bersih.as_str()
+    };
+    let batang: String = tanpa_ext
+        .trim_matches('.')
+        .trim_matches('-')
+        .chars()
+        .take(60)
+        .collect();
+    let batang = batang.trim_matches('.').trim_matches('-');
+    if batang.is_empty() {
+        "siap-bali.apk".into()
+    } else {
+        format!("{batang}.apk")
+    }
+}
+
+/// URL APK boleh berupa URL https eksternal atau hasil unggahan dashboard.
+pub fn validasi_apk_url(nilai: &str) -> AppResult<()> {
+    if nilai.starts_with("https://") {
+        return validasi_url_https(nilai, "URL APK");
+    }
+    if let Some(nama) = nilai.strip_prefix(APK_URL_PREFIX)
+        && nama_apk_valid(nama)
+    {
+        return Ok(());
+    }
+    Err(AppError::Unprocessable(
+        "URL APK harus diawali https:// atau berupa unggahan /api/v1/aplikasi/apk/<nama>.apk"
+            .into(),
+    ))
+}
+
 fn validasi_nama_versi(nilai: &str, label: &str) -> AppResult<()> {
     if nilai.is_empty() {
         return Err(AppError::Unprocessable(format!("{label} wajib diisi")));
@@ -314,7 +383,7 @@ pub fn validasi_kebijakan(
     let (apk_url, apk_sha256, apk_size_bytes) = if channel == KanalAplikasi::Apk {
         let apk_url = bersihkan(input.apk_url)
             .ok_or_else(|| AppError::Unprocessable("URL APK wajib diisi untuk kanal apk".into()))?;
-        validasi_url_https(&apk_url, "URL APK")?;
+        validasi_apk_url(&apk_url)?;
 
         let apk_sha256 = match bersihkan(input.apk_sha256) {
             Some(sha) => {
@@ -523,6 +592,33 @@ mod tests {
     }
 
     #[test]
+    fn validasi_apk_url_menerima_https_dan_unggahan() {
+        assert!(validasi_apk_url("https://contoh.id/siap-bali.apk").is_ok());
+        assert!(validasi_apk_url("/api/v1/aplikasi/apk/abc-1.6.0.apk").is_ok());
+        assert!(validasi_apk_url("http://contoh.id/siap-bali.apk").is_err());
+        assert!(validasi_apk_url("/api/v1/aplikasi/apk/../rahasia.apk").is_err());
+        assert!(validasi_apk_url("/api/v1/aplikasi/apk/a/b.apk").is_err());
+        assert!(validasi_apk_url("/api/v1/aplikasi/apk/bukan.txt").is_err());
+    }
+
+    #[test]
+    fn nama_file_apk_aman_dan_validasi_traversal() {
+        let nama = nama_file_apk_aman("siap bali 1.6.apk");
+        assert_eq!(nama, "siap-bali-1.6.apk");
+        assert!(nama_apk_valid(&nama));
+
+        let traversal = nama_file_apk_aman("../../evil.exe");
+        assert!(!traversal.contains('/'));
+        assert!(!traversal.contains(".."));
+        assert!(nama_apk_valid(&traversal));
+
+        assert_eq!(nama_file_apk_aman(""), "siap-bali.apk");
+        assert!(!nama_apk_valid("../x.apk"));
+        assert!(!nama_apk_valid("x.txt"));
+        assert!(!nama_apk_valid(""));
+    }
+
+    #[test]
     fn validasi_url_dan_sha_apk() {
         let mut input = input_dasar();
         input.store_url = Some("http://play.google.com".into());
@@ -550,6 +646,14 @@ mod tests {
         let sha_harap = "a".repeat(64);
         assert_eq!(hasil.apk_sha256.as_deref(), Some(sha_harap.as_str()));
         assert_eq!(hasil.apk_size_bytes, Some(65_500_000));
+
+        // Unggahan dashboard: URL relatif ke route APK diterima.
+        let mut input = input_dasar();
+        input.store_url = None;
+        input.apk_url = Some("/api/v1/aplikasi/apk/abc-1.6.0.apk".into());
+        input.apk_sha256 = Some("b".repeat(64));
+        input.apk_size_bytes = Some(1_000);
+        assert!(validasi_kebijakan(PlatformAplikasi::Android, KanalAplikasi::Apk, input).is_ok());
 
         // Non-apk: field APK dibersihkan.
         let mut input = input_dasar();

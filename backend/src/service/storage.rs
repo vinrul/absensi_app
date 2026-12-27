@@ -8,6 +8,10 @@ use crate::error::{AppError, AppResult};
 pub const MAX_FOTO_BYTES: usize = 5 * 1024 * 1024;
 pub const MAX_LAMPIRAN_BYTES: usize = 10 * 1024 * 1024;
 pub const MAX_OUTPUT_BYTES: usize = 50 * 1024 * 1024;
+/// Batas berkas APK yang diunggah superuser lewat dashboard (rilis ±62,5 MB).
+pub const MAX_APK_BYTES: usize = 128 * 1024 * 1024;
+/// Batas total body request unggah APK (berkas + overhead multipart).
+pub const MAX_APK_UPLOAD_BYTES: usize = MAX_APK_BYTES + 1024 * 1024;
 
 #[derive(Clone, Debug)]
 pub struct LocalStorage {

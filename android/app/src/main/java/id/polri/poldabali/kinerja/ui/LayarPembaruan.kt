@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import id.polri.poldabali.kinerja.data.Api
 import id.polri.poldabali.kinerja.data.InfoPembaruanWajib
 import id.polri.poldabali.kinerja.ui.theme.Warna
 import id.polri.poldabali.kinerja.util.InfoAplikasi
@@ -68,13 +69,19 @@ private fun bukaTautan(konteks: Context, alamat: String?) {
     }
 }
 
+private fun alamatApk(info: InfoPembaruanWajib): String? {
+    val mentah = info.apkUrl?.trim().orEmpty()
+    if (mentah.isEmpty()) return null
+    val absolut = Api.urlAbsolut(mentah)
+    return absolut.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+}
+
 private suspend fun unduhApk(
     konteks: Context,
     info: InfoPembaruanWajib,
     onProgres: (Int?) -> Unit
 ): File = withContext(Dispatchers.IO) {
-    val alamat = info.apkUrl?.trim()?.takeIf { it.startsWith("https://") }
-        ?: error("URL APK belum diatur admin.")
+    val alamat = alamatApk(info) ?: error("URL APK belum diatur admin.")
     val folder = File(konteks.cacheDir, "absensi").apply { mkdirs() }
     val nama = info.minVersionName.ifBlank { "baru" }.replace(Regex("[^A-Za-z0-9._-]"), "_")
     val berkas = File(folder, "siap-bali-$nama.apk")

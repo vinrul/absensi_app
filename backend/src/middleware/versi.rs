@@ -17,6 +17,7 @@ fn dikecualikan(jalur: &str) -> bool {
         "/api/v1/waktu" | "/api/v1/aplikasi/versi" | "/api/v1/auth/login"
     ) || jalur == "/api/v1/dev"
         || jalur.starts_with("/api/v1/dev/")
+        || jalur.starts_with("/api/v1/aplikasi/apk/")
 }
 
 async fn periksa(state: &AppState, headers: &HeaderMap) -> AppResult<()> {
@@ -74,6 +75,7 @@ mod tests {
         assert!(dikecualikan("/api/v1/aplikasi/versi"));
         assert!(dikecualikan("/api/v1/auth/login"));
         assert!(dikecualikan("/api/v1/dev/waktu"));
+        assert!(dikecualikan("/api/v1/aplikasi/apk/abc.apk"));
         assert!(!dikecualikan("/api/v1/absensi"));
         assert!(!dikecualikan("/api/v1/auth/refresh"));
         assert!(!dikecualikan("/api/v1/pengaturan/versi-aplikasi"));

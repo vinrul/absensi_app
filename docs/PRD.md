@@ -903,8 +903,17 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
 - **Endpoint publik** `GET /api/v1/aplikasi/versi?platform=&channel=` (tanpa login, tidak
   terkena gerbang) mengembalikan kebijakan + `penegakan_aktif` + `wajib_update` (false bila
   tanpa header versi atau penegakan nonaktif). Endpoint pengelolaan
-  `GET /api/v1/pengaturan/versi-aplikasi` dan
-  `PUT /api/v1/pengaturan/versi-aplikasi/{platform}/{channel}` khusus `admin_sistem`.
+  `GET /api/v1/pengaturan/versi-aplikasi`, `PUT /api/v1/pengaturan/versi-aplikasi/{platform}/{channel}`,
+  dan `POST /api/v1/pengaturan/versi-aplikasi/upload-apk` khusus `admin_sistem`.
+- **Unggah APK langsung dari dashboard** (kanal `android/apk`): endpoint multipart
+  `POST /api/v1/pengaturan/versi-aplikasi/upload-apk` (field `file`/`apk`, maks. 128 MB)
+  memeriksa format ZIP/APK, menyimpan berkas ke `<APP__UPLOAD_DIR>/apk/`, menghitung SHA-256
+  dan ukuran, lalu mengembalikan `apk_url` publik `/api/v1/aplikasi/apk/{nama}`. Route
+  `GET /api/v1/aplikasi/apk/{nama}` menyajikan berkas tanpa login (di-allowlist gerbang versi,
+  `Content-Type: application/vnd.android.package-archive`). Dashboard mengisi `apk_url`,
+  `apk_sha256`, dan `apk_size_bytes` otomatis saat unggah; `apk_url` manual tetap boleh berupa
+  URL `https://`. Android me-resolve `apk_url` relatif terhadap origin server. Batas body:
+  route unggah 129 MB, route API lain 64 MB, nginx VPS `client_max_body_size 130m`.
 - **Android** mendeteksi kanal dari `installSourceInfo`/`installerPackageName`
   (`com.android.vending` → `play`, selain itu `apk`), menampilkan layar blocking 426 tanpa
   tombol lanjut, memakai Play In-App Updates/tautan Play Store untuk kanal `play`, dan untuk

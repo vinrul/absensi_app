@@ -1,27 +1,132 @@
 use axum::Json;
 use axum::Router;
-use axum::extract::{Path, Query, State};
-use axum::http::HeaderMap;
-use axum::routing::{get, put};
+use axum::body::Body;
+use axum::extract::{DefaultBodyLimit, Multipart, Path, Query, State};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::response::Response;
+use axum::routing::{get, post, put};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use uuid::Uuid;
 
 use crate::auth::extractor::AuthUser;
 use crate::domain::enums::{KanalAplikasi, PlatformAplikasi};
 use crate::error::{AppError, AppResult};
 use crate::repo::versi_aplikasi::{self, VersiAplikasiRow};
+use crate::service::storage::{MAX_APK_BYTES, MAX_APK_UPLOAD_BYTES};
 use crate::service::versi_aplikasi::{self as service, HEADER_VERSION_CODE, KebijakanInput};
 use crate::state::AppState;
 
 /// Route publik untuk klien: harus berada di allowlist middleware versi.
 pub fn routes_publik() -> Router<AppState> {
-    Router::new().route("/versi", get(versi_publik))
+    Router::new()
+        .route("/versi", get(versi_publik))
+        .route("/apk/{nama}", get(unduh_apk))
 }
 
 /// Route pengelolaan khusus superuser (di-nest di `/pengaturan`).
 pub fn routes_pengaturan() -> Router<AppState> {
     Router::new()
         .route("/versi-aplikasi", get(list_versi))
+        .route(
+            "/versi-aplikasi/upload-apk",
+            post(upload_apk).layer(DefaultBodyLimit::max(MAX_APK_UPLOAD_BYTES)),
+        )
         .route("/versi-aplikasi/{platform}/{channel}", put(ubah_versi))
+}
+
+#[derive(Debug, Serialize)]
+pub struct UploadApkHasil {
+    pub apk_url: String,
+    pub apk_sha256: String,
+    pub apk_size_bytes: i64,
+    pub nama_file: String,
+}
+
+/// Unggah APK langsung dari dashboard superuser; SHA-256 dan ukuran dihitung server.
+pub async fn upload_apk(
+    State(state): State<AppState>,
+    user: AuthUser,
+    mut multipart: Multipart,
+) -> AppResult<Json<UploadApkHasil>> {
+    user.require_admin_global()?;
+
+    let mut nama_asli: Option<String> = None;
+    let mut isi: Option<Vec<u8>> = None;
+    while let Some(field) = multipart
+        .next_field()
+        .await
+        .map_err(|_| AppError::Unprocessable("Data unggahan APK tidak valid".into()))?
+    {
+        let nama_field = field.name().unwrap_or_default().to_string();
+        if nama_field != "file" && nama_field != "apk" {
+            continue;
+        }
+        if let Some(nama) = field.file_name() {
+            nama_asli = Some(nama.to_string());
+        }
+        let bytes = field.bytes().await.map_err(|_| {
+            AppError::PayloadTooLarge(format!(
+                "Ukuran APK melebihi batas {} MB",
+                MAX_APK_BYTES / (1024 * 1024)
+            ))
+        })?;
+        if bytes.len() > MAX_APK_BYTES {
+            return Err(AppError::PayloadTooLarge(format!(
+                "Ukuran APK melebihi batas {} MB",
+                MAX_APK_BYTES / (1024 * 1024)
+            )));
+        }
+        isi = Some(bytes.to_vec());
+        break;
+    }
+
+    let data = isi.ok_or_else(|| AppError::Unprocessable("Field file APK wajib diisi".into()))?;
+    if data.is_empty() {
+        return Err(AppError::Unprocessable("Berkas APK kosong".into()));
+    }
+    if !data.starts_with(b"PK\x03\x04") {
+        return Err(AppError::Unprocessable(
+            "Berkas bukan APK valid (format ZIP/APK tidak dikenali)".into(),
+        ));
+    }
+
+    let apk_sha256 = hex::encode(Sha256::digest(&data));
+    let nama_dasar = service::nama_file_apk_aman(nama_asli.as_deref().unwrap_or("siap-bali.apk"));
+    let nama_file = format!("{}-{}", Uuid::now_v7().simple(), nama_dasar);
+    let key = format!("apk/{nama_file}");
+    state.storage.save(&key, &data).await?;
+
+    Ok(Json(UploadApkHasil {
+        apk_url: format!("{}{}", service::APK_URL_PREFIX, nama_file),
+        apk_sha256,
+        apk_size_bytes: data.len() as i64,
+        nama_file,
+    }))
+}
+
+/// Unduh APK hasil unggahan (publik, tanpa login) untuk kanal sideload.
+async fn unduh_apk(State(state): State<AppState>, Path(nama): Path<String>) -> AppResult<Response> {
+    if !service::nama_apk_valid(&nama) {
+        return Err(AppError::NotFound("APK tidak ditemukan".into()));
+    }
+    let bytes = state.storage.read(&format!("apk/{nama}")).await?;
+    let mut response = Response::new(Body::from(bytes));
+    *response.status_mut() = StatusCode::OK;
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/vnd.android.package-archive"),
+    );
+    response.headers_mut().insert(
+        header::CONTENT_DISPOSITION,
+        HeaderValue::from_str(&format!("attachment; filename=\"{nama}\""))
+            .unwrap_or_else(|_| HeaderValue::from_static("attachment")),
+    );
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("public, max-age=3600"),
+    );
+    Ok(response)
 }
 
 #[derive(Debug, Deserialize)]

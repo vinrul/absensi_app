@@ -15,9 +15,13 @@ use tower_http::trace::TraceLayer;
 
 use crate::middleware::{audit, rate_limit, versi};
 use crate::routes;
+use crate::service::storage;
 use crate::state::AppState;
 
 const MAX_BODY_BYTES: usize = 64 * 1024 * 1024;
+/// Batas luar request agar unggah APK (±62,5 MB + multipart) tetap lolos;
+/// route biasa tetap dibatasi `MAX_BODY_BYTES` oleh `DefaultBodyLimit`.
+const MAX_REQUEST_BYTES: usize = storage::MAX_APK_UPLOAD_BYTES;
 
 pub fn build(state: AppState) -> Router {
     let api = Router::new()
@@ -94,7 +98,7 @@ pub fn build(state: AppState) -> Router {
             StatusCode::REQUEST_TIMEOUT,
             Duration::from_secs(120),
         ))
-        .layer(RequestBodyLimitLayer::new(MAX_BODY_BYTES))
+        .layer(RequestBodyLimitLayer::new(MAX_REQUEST_BYTES))
         .layer(CompressionLayer::new())
         .layer(CatchPanicLayer::new())
         .layer(TraceLayer::new_for_http())

@@ -261,6 +261,10 @@ Catatan:
   Versi Aplikasi**. Biarkan `false` (mode rilis jembatan) sampai rilis baru tersedia di Play
   Store, APK sideload, dan App Store, lalu set `true` dan restart API. Mematikan darurat
   dapat dilakukan tanpa restart dengan menonaktifkan kanal (`aktif=false`) di dashboard.
+  Superuser juga dapat mengunggah berkas APK langsung dari dashboard **Pengaturan → Versi
+  Aplikasi** (`POST /pengaturan/versi-aplikasi/upload-apk`, maks. 128 MB; SHA-256 dan ukuran
+  dihitung server). Berkas disimpan di `<APP__UPLOAD_DIR>/apk/` dan disajikan publik lewat
+  `GET /api/v1/aplikasi/apk/{nama}`; pastikan `client_max_body_size` nginx minimal `130m`.
   Panduan lengkap: [`versi-aplikasi.md`](versi-aplikasi.md).
 - **Akses web personel** (`APP__WEB_PERSONEL_ALLOWLIST_ENABLED=false|true`, default `false`):
   bila `true`, hanya personel yang terdaftar di allowlist (dashboard superuser →
@@ -440,7 +444,7 @@ server {
 
     root /var/www/absensi;
     index index.html;
-    client_max_body_size 60m;
+    client_max_body_size 130m;
 
     location / {
         try_files $uri $uri/ /index.html;
@@ -453,7 +457,8 @@ server {
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto https;
-        proxy_read_timeout 120s;
+        proxy_read_timeout 180s;
+        proxy_send_timeout 180s;
         proxy_request_buffering off;
     }
 
@@ -658,7 +663,7 @@ ditolak 422.
 | Halaman 404 saat refresh | `try_files ... /index.html;` hilang atau `root` salah. |
 | API 502 | `systemctl status absensi-api`; pastikan API mendengarkan `127.0.0.1:7085`. |
 | Login sukses tapi sesi hilang | `APP__COOKIE_SECURE=true` tanpa HTTPS, atau jam server tidak sinkron (`timedatectl`). |
-| Upload 413 | Naikkan `client_max_body_size` (maks. bukti output 50 MB). |
+| Upload 413 | Naikkan `client_max_body_size` (minimal `130m` untuk unggah APK 128 MB; bukti output 50 MB). |
 | Export PDF 500 | Chrome/Chromium belum terpasang atau `APP__CHROME_PATH` salah. Uji `google-chrome --headless --print-to-pdf=/tmp/x.pdf about:blank` sebagai user `absensi`. |
 | Chrome: `No usable sandbox` | Gunakan paket Google Chrome `.deb`, atau aktifkan user namespace pada distro. |
 | PDF kosong / font kotak | Pasang font: `sudo apt install -y fonts-dejavu fonts-liberation`. |

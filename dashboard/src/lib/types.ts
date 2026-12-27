@@ -1042,6 +1042,13 @@ export interface VersiAplikasi {
 	diubah_at: string;
 }
 
+export interface UploadApkHasil {
+	apk_url: string;
+	apk_sha256: string;
+	apk_size_bytes: number;
+	nama_file: string;
+}
+
 export interface LokasiTerakhir {
 	personel_id: string;
 	nama: string;

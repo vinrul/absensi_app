@@ -460,6 +460,16 @@
         },
         "required": ["platform", "channel", "min_version_code", "min_version_name", "latest_version_code", "latest_version_name", "aktif", "diubah_at"]
       },
+      "UploadApkHasil": {
+        "type": "object",
+        "properties": {
+          "apk_url": { "type": "string", "description": "Path publik /api/v1/aplikasi/apk/<nama>.apk untuk diisi ke kebijakan kanal apk" },
+          "apk_sha256": { "type": "string", "description": "SHA-256 berkas yang dihitung server (64 hex)" },
+          "apk_size_bytes": { "type": "integer" },
+          "nama_file": { "type": "string" }
+        },
+        "required": ["apk_url", "apk_sha256", "apk_size_bytes", "nama_file"]
+      },
       "VersiAplikasiPublik": {
         "type": "object",
         "properties": {
@@ -555,6 +565,19 @@
           },
           "404": { "description": "Kebijakan versi belum diatur" },
           "422": { "description": "Platform/kanal tidak dikenal atau tidak cocok" }
+        }
+      }
+    },
+    "/aplikasi/apk/{nama}": {
+      "get": {
+        "tags": ["aplikasi"],
+        "summary": "Unduh APK hasil unggahan dashboard (publik)",
+        "description": "Menyajikan berkas APK yang diunggah superuser lewat /pengaturan/versi-aplikasi/upload-apk. Tanpa login dan tidak terkena gerbang versi. Content-Type application/vnd.android.package-archive.",
+        "security": [],
+        "parameters": [{ "name": "nama", "in": "path", "required": true, "schema": { "type": "string" }, "description": "Nama berkas .apk hasil unggahan (hanya huruf/angka/titik/dash/underscore)" }],
+        "responses": {
+          "200": { "description": "Berkas APK" },
+          "404": { "description": "APK tidak ditemukan" }
         }
       }
     },
@@ -2443,6 +2466,36 @@
         }
       }
     },
+    "/pengaturan/versi-aplikasi/upload-apk": {
+      "post": {
+        "tags": ["pengaturan"],
+        "summary": "Unggah berkas APK langsung dari dashboard (superuser)",
+        "description": "Hanya admin_sistem (superuser). Multipart dengan field file (atau apk) berisi berkas .apk maksimal 128 MB. Server memeriksa magic ZIP/APK, menyimpan berkas di upload dir, menghitung SHA-256 dan ukuran, lalu mengembalikan apk_url publik (/api/v1/aplikasi/apk/<nama>) yang dapat langsung dipakai di kebijakan kanal android/apk. Audit otomatis middleware.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["file"],
+                "properties": {
+                  "file": { "type": "string", "format": "binary", "description": "Berkas .apk (maks. 128 MB)" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "APK tersimpan; metadata siap dipakai",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UploadApkHasil" } } }
+          },
+          "403": { "description": "Hanya untuk superuser (admin_sistem)" },
+          "413": { "description": "Berkas melebihi batas 128 MB" },
+          "422": { "description": "Field file kosong atau berkas bukan APK valid" }
+        }
+      }
+    },
     "/pengaturan/versi-aplikasi/{platform}/{channel}": {
       "put": {
         "tags": ["pengaturan"],
@@ -2465,7 +2518,7 @@
                   "latest_version_code": { "type": "integer", "minimum": 1 },
                   "latest_version_name": { "type": "string" },
                   "store_url": { "type": "string", "nullable": true },
-                  "apk_url": { "type": "string", "nullable": true, "description": "Wajib untuk kanal apk; harus https://" },
+                  "apk_url": { "type": "string", "nullable": true, "description": "Wajib untuk kanal apk; harus https:// atau path unggahan /api/v1/aplikasi/apk/<nama>.apk" },
                   "apk_sha256": { "type": "string", "nullable": true, "description": "64 karakter heksadesimal" },
                   "apk_size_bytes": { "type": "integer", "nullable": true },
                   "catatan_rilis": { "type": "string", "nullable": true },

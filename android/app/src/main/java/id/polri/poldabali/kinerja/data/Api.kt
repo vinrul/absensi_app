@@ -303,5 +303,15 @@ class Api(private val sesi: PenyimpananSesi) {
         } else {
             BuildConfig.ALAMAT_SERVER
         }
+
+        /** Ubah path relatif (mis. `/api/v1/aplikasi/apk/...`) menjadi URL absolut server. */
+        fun urlAbsolut(path: String): String {
+            val p = path.trim()
+            if (p.startsWith("https://") || p.startsWith("http://")) return p
+            val dasar = ALAMAT_BAWAAN
+            val indeks = dasar.indexOf("/api/v1")
+            val origin = if (indeks >= 0) dasar.substring(0, indeks) else dasar.trimEnd('/')
+            return if (p.startsWith("/")) origin + p else "$origin/$p"
+        }
     }
 }

@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { api, ApiError } from '#lib/api/client';
 	import { adalahAdminGlobal } from '#lib/stores/session.svelte';
-	import type { KanalAplikasi, PlatformAplikasi, VersiAplikasi } from '#lib/types';
+	import type { KanalAplikasi, PlatformAplikasi, UploadApkHasil, VersiAplikasi } from '#lib/types';
 	import Icon from '#lib/components/Icon.svelte';
 
 	type FormVersi = {
@@ -34,6 +34,7 @@
 	const asliMin = new Map<string, number>();
 	let memuat = $state(true);
 	let menyimpanKunci = $state<string | null>(null);
+	let mengunggahKunci = $state<string | null>(null);
 	let error = $state<string | null>(null);
 	let info = $state<string | null>(null);
 
@@ -76,6 +77,19 @@
 
 	function urlHttps(nilai: string) {
 		return /^https:\/\/\S+$/i.test(nilai);
+	}
+
+	function urlApkSah(nilai: string) {
+		return (
+			urlHttps(nilai) || /^\/api\/v1\/aplikasi\/apk\/[A-Za-z0-9._-]+\.apk$/i.test(nilai)
+		);
+	}
+
+	function formatBytes(nilai: number) {
+		if (!Number.isFinite(nilai) || nilai <= 0) return '0 B';
+		const satuan = ['B', 'KB', 'MB', 'GB'];
+		const indeks = Math.min(Math.floor(Math.log(nilai) / Math.log(1024)), satuan.length - 1);
+		return `${(nilai / 1024 ** indeks).toFixed(indeks === 0 ? 0 : 1)} ${satuan[indeks]}`;
 	}
 
 	async function muat() {
@@ -131,8 +145,8 @@
 				error = `${item.judul}: URL APK wajib diisi.`;
 				return;
 			}
-			if (!urlHttps(item.apk_url.trim())) {
-				error = `${item.judul}: URL APK harus diawali https://.`;
+			if (!urlApkSah(item.apk_url.trim())) {
+				error = `${item.judul}: URL APK harus diawali https:// atau unggah berkas APK.`;
 				return;
 			}
 			const sha = item.apk_sha256.trim();
@@ -187,6 +201,42 @@
 			error = pesan(err);
 		} finally {
 			menyimpanKunci = null;
+		}
+	}
+
+	async function unggahApk(item: FormVersi, event: Event) {
+		const input = event.currentTarget as HTMLInputElement;
+		const berkas = input.files?.[0];
+		if (!berkas) return;
+		error = null;
+		info = null;
+		if (!berkas.name.toLowerCase().endsWith('.apk')) {
+			error = 'Pilih berkas dengan ekstensi .apk.';
+			input.value = '';
+			return;
+		}
+		if (berkas.size > 128 * 1024 * 1024) {
+			error = 'Ukuran APK maksimal 128 MB.';
+			input.value = '';
+			return;
+		}
+		mengunggahKunci = item.kunci;
+		try {
+			const form = new FormData();
+			form.append('file', berkas);
+			const hasil = await api<UploadApkHasil>('/pengaturan/versi-aplikasi/upload-apk', {
+				method: 'POST',
+				body: form
+			});
+			item.apk_url = hasil.apk_url;
+			item.apk_sha256 = hasil.apk_sha256;
+			item.apk_size_bytes = String(hasil.apk_size_bytes);
+			info = `APK ${berkas.name} (${formatBytes(hasil.apk_size_bytes)}) terunggah. Klik Simpan untuk menerapkan kebijakan kanal APK.`;
+		} catch (err) {
+			error = pesan(err);
+		} finally {
+			mengunggahKunci = null;
+			input.value = '';
 		}
 	}
 
@@ -306,8 +356,43 @@
 
 				{#if item.channel === 'apk'}
 					<div class="space-y-3">
+						<div class="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-3">
+							<p class="text-xs font-medium text-slate-700">Unggah APK langsung</p>
+							<p class="mt-1 text-[11px] leading-relaxed text-slate-500">
+								Pilih berkas <code>.apk</code> (maks. 128 MB). Server menyimpan berkas,
+								menghitung SHA-256 dan ukuran, lalu mengisi URL APK otomatis. Klik
+								<strong>Simpan</strong> untuk menerapkan.
+							</p>
+							<div class="mt-2 flex flex-wrap items-center gap-2">
+								<label
+									class="btn btn-ghost cursor-pointer border border-slate-300"
+									class:pointer-events-none={mengunggahKunci === item.kunci}
+									class:opacity-60={mengunggahKunci === item.kunci}
+								>
+									<Icon name={mengunggahKunci === item.kunci ? 'clock' : 'upload'} size={16} />
+									{mengunggahKunci === item.kunci ? 'Mengunggah APK…' : 'Pilih & Unggah APK'}
+									<input
+										type="file"
+										accept=".apk,application/vnd.android.package-archive"
+										class="sr-only"
+										disabled={mengunggahKunci === item.kunci}
+										onchange={(event) => unggahApk(item, event)}
+									/>
+								</label>
+								{#if item.apk_url}
+									<a
+										class="text-xs font-medium text-navy-700 underline"
+										href={item.apk_url}
+										target="_blank"
+										rel="noreferrer"
+									>
+										Buka berkas APK
+									</a>
+								{/if}
+							</div>
+						</div>
 						<div>
-							<label class="label" for={`apk-url-${item.kunci}`}>URL APK (HTTPS)</label>
+							<label class="label" for={`apk-url-${item.kunci}`}>URL APK (HTTPS atau hasil unggahan)</label>
 							<input
 								id={`apk-url-${item.kunci}`}
 								type="url"

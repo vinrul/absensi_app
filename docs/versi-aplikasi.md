@@ -16,9 +16,12 @@ bukan Play Store. Pengelolaan versi dilakukan dari **dashboard web khusus superu
 > Aplikasi**, khusus `admin_sistem`). Android **1.6.0 (versionCode 8)** dan iOS **1.0.3
 > (build 4)** sudah mengirim header `X-App-*`, menangani HTTP 426 dengan layar blocking,
 > dan kanal APK android mengunduh + memverifikasi SHA-256 sebelum memasang APK. Verifikasi:
-> `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` **89 lulus**,
-> `bun run check` + `bun run build` dashboard, `openapi-check` **134 path / 26 schema**,
-> `gradlew :app:compileProduksiDebugKotlin` lulus. iOS belum dapat dikompilasi di Windows
+> `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` **91 lulus**,
+> `bun run check` + `bun run build` dashboard, `openapi-check` **136 path / 27 schema**,
+> `gradlew :app:compileProduksiDebugKotlin` lulus. Dashboard juga menyediakan **unggah APK
+> langsung** (`POST /pengaturan/versi-aplikasi/upload-apk`) yang menghitung SHA-256/ukuran dan
+> mengisi URL otomatis; APK disajikan publik di `GET /api/v1/aplikasi/apk/{nama}` (Android
+> me-resolve path relatif terhadap origin server). iOS belum dapat dikompilasi di Windows
 > (perlu build/uji di macOS). Seed migrasi memakai versi yang sudah terpasang saat ini
 > (Android 7/1.5.0, iOS 3/1.0.2); setelah rilis jembatan terpasang, superuser menaikkan versi
 > lewat dashboard lalu menyalakan `APP__VERSION_GATE_ENABLED=true`.
@@ -217,14 +220,21 @@ Respons 200:
 }
 ```
 
-Validasi 422: `min > latest`, `min < 1`, platform/channel tidak cocok, URL bukan
-`https://`, `apk_sha256` bukan 64 hex, kanal `apk` tanpa `apk_url`.
+Validasi 422: `min > latest`, `min < 1`, platform/channel tidak cocok, URL toko bukan
+`https://`, `apk_url` bukan `https://` dan bukan path unggahan `/api/v1/aplikasi/apk/...`,
+`apk_sha256` bukan 64 hex, kanal `apk` tanpa `apk_url`.
 
-- Opsional tahap 2: `POST /api/v1/pengaturan/versi-aplikasi/upload-apk` (multipart,
-  khusus superuser) untuk mengunggah APK, menghitung SHA-256/ukuran otomatis, dan
-  menyimpannya di penyimpanan unggahan. Perhatikan `MAX_BODY_BYTES` saat ini 64 MB
-  sedangkan APK release ±62,5 MB; endpoint unggah APK perlu batas terpisah/streaming.
-  Untuk tahap awal cukup isi `apk_url` ke berkas yang diletakkan di nginx/VPS.
+- **Unggah APK langsung (sudah diimplementasikan):** `POST /api/v1/pengaturan/versi-aplikasi/upload-apk`
+  (multipart dengan field `file` atau `apk`, khusus superuser) menerima berkas `.apk` maks.
+  **128 MB**, memeriksa magic ZIP/APK, menyimpannya ke `<APP__UPLOAD_DIR>/apk/<uuid>-<nama>.apk`,
+  lalu menghitung SHA-256 dan ukuran di server. Respons `UploadApkHasil`:
+  `{ apk_url, apk_sha256, apk_size_bytes, nama_file }`; `apk_url` berbentuk
+  `/api/v1/aplikasi/apk/<nama>` dan langsung dapat diisikan ke kebijakan `android/apk`
+  (klik **Simpan** di dashboard). Validasi `apk_url` menerima `https://...` atau path unggahan
+  `/api/v1/aplikasi/apk/<nama>.apk`. Route publik `GET /api/v1/aplikasi/apk/{nama}` (tanpa
+  login, di-allowlist middleware versi) menyajikan berkas dengan `Content-Type:
+  application/vnd.android.package-archive`. Batas body: route unggah memakai
+  `DefaultBodyLimit` 129 MB, route API lain tetap 64 MB; nginx VPS `client_max_body_size 130m`.
 
 ### 6.3 Respons penolakan HTTP 426
 
@@ -380,13 +390,15 @@ Updates**. Alurnya memakai server:
 5. **Penolakan server tetap berlaku**: meskipun user menutup layar update atau mencoba
    memakai versi lama, login/refresh/absensi tetap 426 sampai versi memenuhi minimum.
 6. **Hosting APK**:
-   - Letakkan APK di VPS/nginx dengan HTTPS, mis.
-     `https://absensi.jagradewata.id/download/siap-bali-1.6.0.apk`, `Content-Type:
-     application/vnd.android.package-archive`.
-   - Superuser mengisi `apk_url`, `apk_sha256`, `apk_size_bytes`, dan versi di dashboard.
+   - Cara utama: unggah APK langsung dari dashboard superuser → **Pengaturan → Versi Aplikasi**
+     → kanal **Android — APK** → **Pilih & Unggah APK**. Server menyimpan berkas di
+     `<APP__UPLOAD_DIR>/apk/`, menghitung SHA-256/ukuran, dan mengisi `apk_url` otomatis ke
+     `/api/v1/aplikasi/apk/<nama>`; klik **Simpan** untuk menerapkan.
+   - Alternatif manual: letakkan APK di VPS/nginx dengan HTTPS, mis.
+     `https://absensi.jagradewata.id/download/siap-bali-1.6.0.apk`, lalu isi `apk_url`,
+     `apk_sha256`, dan `apk_size_bytes` di dashboard.
    - Simpan minimal APK versi minimum yang masih berlaku; jangan hapus saat masih ada
-     perangkat yang perlu update.
-   - Alternatif tahap 2: unggah APK dari dashboard (batas body perlu dinaikkan/di-stream).
+     perangkat yang perlu update (berkas unggahan lama tidak dihapus otomatis).
 7. **Tanda tangan APK & migrasi ke Play Store**:
    - Update APK di tempat hanya berhasil bila APK baru ditandatangani sertifikat yang
      sama dengan APK terpasang (`build-release.bat` memakai keystore yang sama → aman
@@ -483,10 +495,9 @@ Karena aplikasi yang sudah terpasang saat ini belum mengirim versi dan belum men
 - `backend/src/service/versi_aplikasi.rs`: validasi, pembacaan kebijakan, evaluasi
   `wajib_update`, opsi cache singkat + invalidasi saat update.
 - `backend/src/routes/versi_aplikasi.rs`:
-  - `GET /aplikasi/versi` (publik, allowlist middleware).
-  - `GET /pengaturan/versi-aplikasi`, `PUT /pengaturan/versi-aplikasi/{platform}/{channel}`
-    (superuser via `user.require_admin_global()`).
-  - Opsional `POST /pengaturan/versi-aplikasi/upload-apk`.
+  - `GET /aplikasi/versi` dan `GET /aplikasi/apk/{nama}` (publik, allowlist middleware).
+  - `GET /pengaturan/versi-aplikasi`, `PUT /pengaturan/versi-aplikasi/{platform}/{channel}`,
+    dan `POST /pengaturan/versi-aplikasi/upload-apk` (superuser via `user.require_admin_global()`).
 - `backend/src/config.rs`: tambah `version_gate_enabled` yang dibaca dari
   `APP__VERSION_GATE_ENABLED` (default `false`); dokumentasikan di `.env.example`,
   `deploy/docker-compose.yml`, dan `docs/deploy-vps.md`.
@@ -509,7 +520,8 @@ Karena aplikasi yang sudah terpasang saat ini belum mengirim versi dan belum men
 - `dashboard/src/lib/types.ts`: tipe `VersiAplikasi`, `PlatformAplikasi`,
   `KanalAplikasi`, `ErrorAppUpdate`.
 - Route `dashboard/src/routes/(app)/versi-aplikasi/+page.svelte`: tiga kanal, form edit,
-  validasi, konfirmasi peringatan, tombol simpan; khusus `admin_sistem`.
+  validasi, konfirmasi peringatan, tombol simpan, dan unggah APK langsung pada kanal APK
+  (mengisi `apk_url`, `apk_sha256`, `apk_size_bytes` otomatis); khusus `admin_sistem`.
 - `dashboard/src/routes/(app)/+layout.svelte`: menu **Pengaturan → Versi Aplikasi**
   roles `['admin_sistem']`; guard route agar role lain diarahkan keluar.
 - Halaman bisa menampilkan tautan salinan APK / riwayat audit.
@@ -525,7 +537,8 @@ Karena aplikasi yang sudah terpasang saat ini belum mengirim versi dan belum men
   installer via FileProvider; manifest `REQUEST_INSTALL_PACKAGES` dan `FileProvider`,
   jalur file di `res/xml/`.
 - `Api.kt`: penanganan global 426 (`app_update_required`), hentikan retry/antrean,
-  simpan state pembaruan; jangan tampilkan error generik.
+  simpan state pembaruan; jangan tampilkan error generik. `Api.urlAbsolut` me-resolve
+  `apk_url` relatif `/api/v1/aplikasi/apk/...` dari unggahan dashboard terhadap origin server.
 
 ### iOS
 
@@ -549,11 +562,12 @@ Karena aplikasi yang sudah terpasang saat ini belum mengirim versi dan belum men
 - Sudah berjalan otomatis: unit test `domain::enums::platform_dan_kanal_aplikasi_bolak_balik`,
   `service::versi_aplikasi::*` (validasi `min <= latest`, platform/kanal, URL HTTPS, SHA-256,
   `wajib_update`/`penegakan_aktif` versi lama/baru/header hilang), parsing header & fallback login,
-  allowlist middleware, `routes::versi_aplikasi::*`; total `cargo test` **89 lulus**,
-  `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`,
-  `cd dashboard; bun run check` + `bun run build`, `bun tools/uji/openapi-check.js` **134 path /
-  26 schema**, `gradlew :app:compileProduksiDebugKotlin` lulus. Test iOS (header versi, 426,
-  refresh 426) sudah ditambahkan di `ApiClientTests` tetapi belum dijalankan di Windows.
+  allowlist middleware, validasi `apk_url` unggahan & sanitasi nama berkas APK,
+  `routes::versi_aplikasi::*`; total `cargo test` **91 lulus**, `cargo fmt --check`,
+  `cargo clippy --all-targets -- -D warnings`, `cd dashboard; bun run check` + `bun run build`,
+  `bun tools/uji/openapi-check.js` **136 path / 27 schema**,
+  `gradlew :app:compileProduksiDebugKotlin` lulus. Test iOS (header versi, 426, refresh 426)
+  sudah ditambahkan di `ApiClientTests` tetapi belum dijalankan di Windows.
 - Masih perlu diuji manual/e2e (API DB uji + perangkat):
 - Backend unit: validasi `min <= latest`, platform/kanal, URL HTTPS, SHA-256; evaluasi
   `wajib_update`/`penegakan_aktif` untuk versi lama/baru/header hilang dan kondisi env
@@ -562,6 +576,10 @@ Karena aplikasi yang sudah terpasang saat ini belum mengirim versi dan belum men
   mengembalikan `penegakan_aktif=false` dan `wajib_update=false`.
 - Env on: request versi lama/hilang ditolak 426; kanal dengan `aktif=false` tetap lolos.
 - API dengan curl/Postman:
+  - Unggah APK (`POST /pengaturan/versi-aplikasi/upload-apk` multipart `file`): superuser 200
+    + `apk_url`/`apk_sha256`/`apk_size_bytes`, non-superuser 403, non-APK 422, >128 MB 413;
+    `GET /api/v1/aplikasi/apk/{nama}` 200 dengan `Content-Type:
+    application/vnd.android.package-archive` tanpa login; APK bisa diunduh Android & dipasang.
   - Header versi lama → 426 pada login, refresh, `POST /absensi`, `POST /ph/absensi`,
     `POST /lokasi`.
   - Header versi baru → 200/201 normal.
@@ -592,8 +610,10 @@ Karena aplikasi yang sudah terpasang saat ini belum mengirim versi dan belum men
 3. **Tanda tangan APK vs Play App Signing**: pastikan APK kanal `apk` ditandatangani
    konsisten; migrasi ke Play membutuhkan uninstall bila sertifikat berbeda (antrean
    offline hilang).
-4. **APK hosting**: statis di nginx/VPS (tahap awal) vs unggah lewat dashboard (butuh
-   batas body/streaming; APK ±62,5 MB mendekati `MAX_BODY_BYTES` 64 MB).
+4. **APK hosting**: sudah diselesaikan dengan unggah langsung dari dashboard (route unggah
+   berbatas 129 MB, route API lain tetap 64 MB; siapkan nginx `client_max_body_size 130m`).
+   Berkas lama tidak dihapus otomatis; bersihkan manual bila versi lama sudah tidak dipakai.
+   Alternatif URL `https://` eksternal tetap didukung.
 5. **Kebijakan “selalu terbaru”**: memaksa update setiap rilis menambah risiko personel
    lapangan tertahan saat sinyal lemah/review toko tertunda. Minimal pertahankan
    `min` dan `latest` terpisah, lalu superuser memutuskan kapan `min` dinaikkan.
