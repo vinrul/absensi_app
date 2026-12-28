@@ -236,7 +236,7 @@ private struct ProfileContent: View {
                     )
                 } else if kamera != .authorized {
                     KotakPesan(
-                        "Kamera belum diizinkan. Izinkan lewat tombol di bawah atau buka penjelasan izin.",
+                        "Kamera belum diizinkan. Buka Pengaturan iOS untuk mengaktifkan kamera, atau buka penjelasan izin.",
                         jenis: .info
                     )
                 }

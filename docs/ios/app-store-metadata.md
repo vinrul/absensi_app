@@ -3,9 +3,15 @@
 Teks di bawah siap disalin ke App Store Connect. **Jangan menulis password akun demo
 di repository.** Password diisi langsung pada kolom Sign-In Information di App Store Connect.
 
-Status: build `1.0.2 (3)` **diunggah ke App Store Connect** pada 23 Desember 2026 pukul 20.50 WITA
-(delivery `91300a59-e528-4191-85e3-0e1bcbcaa1de`, status `PROCESSING`). Sebelumnya build
-`1.0.1 (2)` diunggah 22 Desember 2026 dan build `1.0.0 (1)` submitted to App Review pada
+Status: build `1.0.2 (3)` **ditolak App Review 28 Desember 2026** dengan Guideline 5.1.1(iv)
+(tombol kustom "Izinkan" pada wizard izin sebelum dialog izin sistem). Perbaikan tombol
+menjadi **Lanjut** ada pada build `1.0.2 (4)` (`ios/project.yml`) yang **diunggah 29 Desember
+2026 pukul 07.04 WITA** (delivery `ed398ef4-efba-4906-94a9-7f5f9fd4751e`, status `PROCESSING`)
+untuk dipilih di halaman versi `1.0.2` (ganti build 3) lalu **Update Review**. Build
+`1.0.3 (4)` sempat diunggah 29 Desember 2026 06.46 WITA (delivery
+`0a5ceab1-9a24-424b-8d8f-0152c0d55140`) tetapi tidak dipakai. Sebelumnya: build `1.0.2 (3)`
+diunggah 23 Desember 2026 pukul 20.50 WITA (delivery `91300a59-e528-4191-85e3-0e1bcbcaa1de`),
+build `1.0.1 (2)` diunggah 22 Desember 2026, dan build `1.0.0 (1)` submitted ke App Review
 13 Desember 2026 pukul 17.37 WITA.
 
 ## 1. App Information
@@ -120,6 +126,11 @@ diambil saat pengguna menekan absensi; tidak ada background tracking. Selfie dip
 di perangkat (deteksi wajah), lalu diunggah ke server internal
 https://absensi.jagradewata.id.
 
+Layar penjelasan izin hanya menjelaskan alasan izin; tombol lanjutnya berlabel "Lanjut"
+(bukan "Izinkan") dan memicu dialog izin sistem iOS untuk lokasi, kamera, atau notifikasi.
+Bila izin ditolak, aplikasi menjelaskan fungsinya dan menyediakan tombol Buka Pengaturan
+ke Settings iOS. Pengguna dapat menolak izin dan tetap memakai fitur lain.
+
 Alur check-in memerlukan posisi di dalam radius titik dinas yang ditentukan admin.
 Jika reviewer berada di luar lokasi, silakan uji login, riwayat, profil, dan tampilan;
 hubungi kami bila memerlukan bantuan untuk menguji alur absensi. Video demo alur
@@ -144,7 +155,7 @@ Ikuti tabel pada [`app-store.md`](app-store.md) §4. Ringkasnya:
 
 1. Buat grup **Pilot Polda Bali**.
 2. Tambahkan email Apple ID tester internal.
-3. Setelah processing selesai, pilih build `1.0.2 (3)` pada grup internal.
+3. Setelah processing selesai, pilih build `1.0.2 (4)` pada grup internal.
 4. Bagikan link TestFlight.
 5. Build internal berlaku 90 hari dan tidak melewati App Review.
 

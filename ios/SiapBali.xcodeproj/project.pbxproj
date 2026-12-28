@@ -29,8 +29,10 @@
 		38BD4F8D6CBF9D07D02F19CB /* Labels.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE8110BD8123396800F17896 /* Labels.swift */; };
 		3A77A6C7C863E03737625AB4 /* HistoryViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56E9E96681F106B5CD3E366A /* HistoryViewModel.swift */; };
 		3A8E145830B8CF8B3513320B /* SiapBaliApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6499F477A554B1F01CCAE3A7 /* SiapBaliApp.swift */; };
+		3B204BB24FE3CDBBB3663FCB /* StatusPembaruan.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD9FB2741685A04C5991C8E4 /* StatusPembaruan.swift */; };
 		3D8F6C65A0BF6A50E6E4B6F7 /* LivenessTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01D254073E012E075A7C74C8 /* LivenessTests.swift */; };
 		3F572A0A3B77A45832464C2A /* AuthRepositoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08A367371F480C06D377927D /* AuthRepositoryTests.swift */; };
+		440BF8268F4381EC86DB9F55 /* LayarPembaruanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F26AF059868C0F79F5A456A2 /* LayarPembaruanView.swift */; };
 		46111357654145CAC91BFB46 /* SplashView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C98BEA578CC8A687B7F48718 /* SplashView.swift */; };
 		46F5068077B068E39054EF2B /* Colors.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8B98B428783472BC6462F5E /* Colors.swift */; };
 		48B09DBC69F28E9E9D7DD0B8 /* StrongPointView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91060575812B45949660358A /* StrongPointView.swift */; };
@@ -169,6 +171,7 @@
 		9DCA3DF632E2A82199B0F596 /* ServerClock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerClock.swift; sourceTree = "<group>"; };
 		A6E9CCFBE9209D26B036BD8A /* FakeKeychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FakeKeychain.swift; sourceTree = "<group>"; };
 		A9A571B30BC73C13714F8AC0 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		AD9FB2741685A04C5991C8E4 /* StatusPembaruan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusPembaruan.swift; sourceTree = "<group>"; };
 		AE9F71584E5E16E053F7EEAA /* AbsensiFlowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AbsensiFlowView.swift; sourceTree = "<group>"; };
 		B017A22B925D7F5AFAAD57A5 /* QrParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QrParser.swift; sourceTree = "<group>"; };
 		B2CDEE98A165995F2BB904B4 /* HomeViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeViewModelTests.swift; sourceTree = "<group>"; };
@@ -200,6 +203,7 @@
 		EC61800B524ABF9A42B1D57C /* GeoMathTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeoMathTests.swift; sourceTree = "<group>"; };
 		EE8110BD8123396800F17896 /* Labels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Labels.swift; sourceTree = "<group>"; };
 		F239BFE8518F19DF44E1019A /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabView.swift; sourceTree = "<group>"; };
+		F26AF059868C0F79F5A456A2 /* LayarPembaruanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayarPembaruanView.swift; sourceTree = "<group>"; };
 		F29F3D720738BF8EBC29A7C2 /* WaktuWITA.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaktuWITA.swift; sourceTree = "<group>"; };
 		F5BB9A1CD6FDD6CBE4BA9CAF /* PushNotificationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushNotificationManager.swift; sourceTree = "<group>"; };
 		F71862EADB432F3E3A2C2A27 /* OfflineQueueView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineQueueView.swift; sourceTree = "<group>"; };
@@ -406,7 +410,9 @@
 		89EBA32498BFCA1A31DEE6C4 /* Update */ = {
 			isa = PBXGroup;
 			children = (
+				F26AF059868C0F79F5A456A2 /* LayarPembaruanView.swift */,
 				5D4BE96A4744A0413FB5854A /* PembaruanAplikasi.swift */,
+				AD9FB2741685A04C5991C8E4 /* StatusPembaruan.swift */,
 			);
 			path = Update;
 			sourceTree = "<group>";
@@ -774,6 +780,7 @@
 				142509664026797190E743EC /* HomeView.swift in Sources */,
 				B3BB044DD99EA5DBDF7CA04D /* HomeViewModel.swift in Sources */,
 				38BD4F8D6CBF9D07D02F19CB /* Labels.swift in Sources */,
+				440BF8268F4381EC86DB9F55 /* LayarPembaruanView.swift in Sources */,
 				2AB877660F87B66811B93CD9 /* Liveness.swift in Sources */,
 				6D6F5951A9EF5282131E5A4C /* LocationPermissionRequester.swift in Sources */,
 				FC30979669C3B6EEF204603F /* LocationService.swift in Sources */,
@@ -795,6 +802,7 @@
 				957999C65605BA402082E3DF /* SessionStore.swift in Sources */,
 				3A8E145830B8CF8B3513320B /* SiapBaliApp.swift in Sources */,
 				46111357654145CAC91BFB46 /* SplashView.swift in Sources */,
+				3B204BB24FE3CDBBB3663FCB /* StatusPembaruan.swift in Sources */,
 				B297AECEAA89DF6240995A54 /* StrongPointDto.swift in Sources */,
 				A8E0ACC0AAA7D66A7FF40B73 /* StrongPointQueue.swift in Sources */,
 				2436304A2267D2DB27860B0F /* StrongPointRepository.swift in Sources */,
@@ -906,7 +914,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = NNLKN2Q54M;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -995,7 +1003,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = NNLKN2Q54M;
 				ENABLE_NS_ASSERTIONS = NO;
@@ -1095,7 +1103,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = NNLKN2Q54M;
 				ENABLE_NS_ASSERTIONS = NO;

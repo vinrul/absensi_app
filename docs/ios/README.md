@@ -73,9 +73,20 @@ Backend produksi: `https://absensi.jagradewata.id/api/v1/`.
   (ID `6846654876`) memakai bundle ID `id.jagradewata.siapbali`. Build `1.0.0 (1)`
   diunggah 13 Desember 2026 pukul 15.42 WITA (delivery `81529fe9-c55f-4af3-893f-363bf7d189ec`),
   lalu disubmit ke App Review pukul 17.37 WITA dengan release method **manual**. Build
-  terbaru `1.0.1 (2)` diunggah 22 Desember 2026 pukul 10.01 WITA (delivery
-  `886358d4-b001-4499-be90-605485a22253`, status `PROCESSING`); buat versi App Store `1.0.1`
-  lalu pilih build tersebut setelah processing selesai. Runbook:
+  `1.0.1 (2)` diunggah 22 Desember 2026 pukul 10.01 WITA (delivery
+  `886358d4-b001-4499-be90-605485a22253`), build `1.0.2 (3)` diunggah 23 Desember 2026
+  pukul 20.50 WITA (delivery `91300a59-e528-4191-85e3-0e1bcbcaa1de`). Build `1.0.2 (3)`
+  **ditolak App Review 28 Desember 2026** (Guideline 5.1.1(iv): tombol kustom "Izinkan" pada
+  wizard izin sebelum dialog izin sistem). Perbaikan
+  ada di `1.0.2 (4)` (`ios/project.yml`, resubmission versi 1.0.2): wizard memakai tombol
+  netral **Lanjut** yang memicu dialog izin iOS; `SiapBali.xcodeproj` diregenerasi
+  `xcodegen generate`; build simulator + **102 unit test lulus** di simulator iPhone 15 Pro
+  iOS 17.2 (29 Desember 2026). Build `1.0.3 (4)` sempat diunggah 29 Desember 2026 06.46 WITA
+  (delivery `0a5ceab1-9a24-424b-8d8f-0152c0d55140`) tetapi tidak dipakai; **build
+  `1.0.2 (4)` diunggah 29 Desember 2026 pukul 07.04 WITA** (delivery
+  `ed398ef4-efba-4906-94a9-7f5f9fd4751e`, status `PROCESSING`). Di App Store Connect buka
+  halaman **iOS App Version 1.0.2**, ganti build 3 dengan build 4, klik **Update Review**,
+  lalu balas pesan App Review; runbook, draft balasan, dan checklist ada di
   [`app-store.md`](app-store.md); metadata siap salin:
   [`app-store-metadata.md`](app-store-metadata.md).
 - **Akun uji VPS `99999991`** memiliki `must_change_password=true`, sehingga login dari
@@ -586,16 +597,24 @@ Aturan:
 
 ### 8.2 Wizard izin (sekali)
 
-Tampil sekali setelah login pertama (flag di UserDefaults, bukan Keychain):
+Tampil sekali setelah login pertama (flag di UserDefaults, bukan Keychain), 5 halaman:
 
 1. Penjelasan aplikasi.
 2. Izin lokasi (`When In Use`) — jelaskan hanya saat absensi.
-3. Penjelasan kamera — minta saat scan/selfie, bukan di awal.
+3. Penjelasan kamera — untuk scan QR, selfie, dan foto wajah.
 4. Notifikasi (opsional).
-5. Penyimpanan offline.
-6. Selesai.
+5. Ringkasan status izin + penyimpanan offline, lalu **Mulai**/**Selesai**.
 
-Jangan meminta `Always` location di v1.
+Aturan tombol (wajib untuk App Review, Guideline 5.1.1(iv)):
+
+- Halaman penjelasan hanya menjelaskan alasan izin. **Jangan** memakai tombol berlabel
+  "Izinkan"/"Aktifkan" untuk memicu dialog izin sistem.
+- Tombol utama wizard berlabel netral **Lanjut** (setara Continue/Next) dan saat ditekan
+  memicu dialog izin iOS untuk halaman tersebut (lokasi/kamera/notifikasi) bila status masih
+  `notDetermined`, lalu pindah ke halaman berikutnya.
+- Bila izin ditolak/dibatasi, tampilkan penjelasan + tombol **Buka Pengaturan** ke Settings iOS;
+  pengguna tetap boleh melewati izin.
+- Jangan meminta `Always` location di v1.
 
 ### 8.3 Beranda
 

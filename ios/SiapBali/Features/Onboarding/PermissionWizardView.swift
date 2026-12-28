@@ -14,8 +14,7 @@ struct PermissionWizardView: View {
     @State private var kamera: AVAuthorizationStatus = .notDetermined
     @State private var notifikasi: UNAuthorizationStatus = .notDetermined
     @State private var permintaanLokasi = LocationPermissionRequester()
-    @State private var memintaKamera = false
-    @State private var memintaNotifikasi = false
+    @State private var memproses = false
 
     private let jumlahHalaman = 5
 
@@ -55,16 +54,18 @@ struct PermissionWizardView: View {
                                 halaman -= 1
                             }
                         }
+                        .disabled(memproses)
                     }
 
                     TombolUtama(
                         teks: halaman == jumlahHalaman - 1
                             ? (onSelesai == nil ? "Mulai" : "Selesai")
                             : "Lanjut",
-                        aktif: halaman < jumlahHalaman - 1
-                            || (!memintaNotifikasi && !memintaKamera),
-                        aksi: lanjut
-                    )
+                        memuat: memproses,
+                        aktif: !memproses
+                    ) {
+                        lanjut()
+                    }
                 }
             }
             .padding(16)
@@ -106,9 +107,10 @@ struct PermissionWizardView: View {
                         .foregroundStyle(Warna.tintaLembut)
 
                     if lokasi == .notDetermined {
-                        TombolUtama(teks: "Izinkan Lokasi") {
-                            mintaLokasi()
-                        }
+                        KotakPesan(
+                            "Tekan Lanjut, lalu iOS akan menampilkan pilihan izin lokasi. Anda dapat menolak dan tetap memakai fitur lain.",
+                            jenis: .info
+                        )
                     } else if lokasi == .denied || lokasi == .restricted {
                         TombolKedua(teks: "Buka Pengaturan") {
                             bukaPengaturan()
@@ -144,12 +146,10 @@ struct PermissionWizardView: View {
                         .foregroundStyle(Warna.tintaLembut)
 
                     if kamera == .notDetermined {
-                        TombolUtama(
-                            teks: memintaKamera ? "Meminta izin…" : "Izinkan Kamera"
-                        ) {
-                            mintaKamera()
-                        }
-                        .disabled(memintaKamera)
+                        KotakPesan(
+                            "Tekan Lanjut, lalu iOS akan menampilkan pilihan izin kamera. Anda dapat menolak dan tetap memakai fitur lain.",
+                            jenis: .info
+                        )
                     } else if kamera == .denied || kamera == .restricted {
                         TombolKedua(teks: "Buka Pengaturan") {
                             bukaPengaturan()
@@ -184,11 +184,19 @@ struct PermissionWizardView: View {
                         .font(Tipografi.badan)
                         .foregroundStyle(Warna.tintaLembut)
 
-                    if notifikasi == .notDetermined || notifikasi == .denied {
-                        TombolKedua(teks: memintaNotifikasi ? "Meminta izin…" : "Aktifkan Notifikasi") {
-                            mintaNotifikasi()
+                    if notifikasi == .notDetermined {
+                        KotakPesan(
+                            "Tekan Lanjut, lalu iOS akan menampilkan pilihan izin notifikasi. Notifikasi bersifat opsional.",
+                            jenis: .info
+                        )
+                    } else if notifikasi == .denied {
+                        TombolKedua(teks: "Buka Pengaturan") {
+                            bukaPengaturan()
                         }
-                        .disabled(memintaNotifikasi)
+                        KotakPesan(
+                            "Notifikasi ditolak. Aktifkan di Pengaturan iOS bila ingin menerima pengingat jadwal strong point.",
+                            jenis: .galat
+                        )
                     } else if notifikasi == .authorized || notifikasi == .provisional {
                         KotakPesan("Notifikasi diizinkan.", jenis: .sukses)
                     }
@@ -314,22 +322,20 @@ struct PermissionWizardView: View {
         }
     }
 
-    private func mintaLokasi() {
-        Task {
-            lokasi = await permintaanLokasi.mintaWhenInUse()
+    private func mintaKamera() async -> Bool {
+        await withCheckedContinuation { continuation in
+            AVCaptureDevice.requestAccess(for: .video) { diberikan in
+                continuation.resume(returning: diberikan)
+            }
         }
     }
 
-    private func mintaKamera() {
-        memintaKamera = true
-        Task {
-            _ = await withCheckedContinuation { continuation in
-                AVCaptureDevice.requestAccess(for: .video) { diberikan in
-                    continuation.resume(returning: diberikan)
-                }
-            }
-            kamera = AVCaptureDevice.authorizationStatus(for: .video)
-            memintaKamera = false
+    private func mintaNotifikasi() async {
+        _ = try? await UNUserNotificationCenter.current()
+            .requestAuthorization(options: [.alert, .badge, .sound])
+        await segarkanStatus()
+        if notifikasi == .authorized || notifikasi == .provisional {
+            UIApplication.shared.registerForRemoteNotifications()
         }
     }
 
@@ -341,21 +347,6 @@ struct PermissionWizardView: View {
             .authorizationStatus
     }
 
-    private func mintaNotifikasi() {
-        memintaNotifikasi = true
-        Task {
-            _ = try? await UNUserNotificationCenter.current()
-                .requestAuthorization(options: [.alert, .badge, .sound])
-            notifikasi = await UNUserNotificationCenter.current()
-                .notificationSettings()
-                .authorizationStatus
-            if notifikasi == .authorized || notifikasi == .provisional {
-                UIApplication.shared.registerForRemoteNotifications()
-            }
-            memintaNotifikasi = false
-        }
-    }
-
     private func bukaPengaturan() {
         guard let url = URL(string: UIApplication.openSettingsURLString) else {
             return
@@ -363,16 +354,42 @@ struct PermissionWizardView: View {
         UIApplication.shared.open(url)
     }
 
+    /// Tombol bawah berlabel netral "Lanjut" (bukan "Izinkan") agar sesuai App Store
+    /// Guideline 5.1.1(iv). Dialog izin sistem baru diminta setelah tombol ini ditekan.
     private func lanjut() {
-        if halaman == jumlahHalaman - 1 {
-            if let onSelesai {
-                onSelesai()
-            } else {
-                session.selesaiWizard()
+        guard !memproses else { return }
+        Task {
+            memproses = true
+            defer { memproses = false }
+
+            switch halaman {
+            case 1:
+                if lokasi == .notDetermined {
+                    lokasi = await permintaanLokasi.mintaWhenInUse()
+                }
+            case 2:
+                if kamera == .notDetermined {
+                    _ = await mintaKamera()
+                    kamera = AVCaptureDevice.authorizationStatus(for: .video)
+                }
+            case 3:
+                if notifikasi == .notDetermined {
+                    await mintaNotifikasi()
+                }
+            default:
+                break
             }
-        } else {
-            withAnimation {
-                halaman += 1
+
+            if halaman == jumlahHalaman - 1 {
+                if let onSelesai {
+                    onSelesai()
+                } else {
+                    session.selesaiWizard()
+                }
+            } else {
+                withAnimation {
+                    halaman += 1
+                }
             }
         }
     }
