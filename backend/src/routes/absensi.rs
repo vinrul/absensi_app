@@ -1232,6 +1232,7 @@ pub async fn list_harian(
         &ListHarianFilter {
             satker_ids: scope,
             personel_id,
+            personel_ids: Vec::new(),
             dari: query.dari,
             sampai: query.sampai,
             perlu_verifikasi: query.perlu_verifikasi,
@@ -1251,6 +1252,9 @@ pub struct MatriksQuery {
     pub sampai: Option<NaiveDate>,
     pub satker_id: Option<Uuid>,
     pub personel_id: Option<Uuid>,
+    pub pangkat: Option<String>,
+    pub page: Option<i64>,
+    pub per_page: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -1383,9 +1387,18 @@ pub struct MatriksPersonelDto {
 }
 
 #[derive(Debug, Serialize)]
+pub struct MatriksMetaDto {
+    pub page: i64,
+    pub per_page: i64,
+    pub total: i64,
+    pub total_pages: i64,
+}
+
+#[derive(Debug, Serialize)]
 pub struct MatriksResponse {
     pub rentang: MatriksRentangDto,
     pub tanggal: Vec<NaiveDate>,
+    pub meta: MatriksMetaDto,
     pub data: Vec<MatriksPersonelDto>,
 }
 
@@ -1418,15 +1431,60 @@ pub async fn matriks_absensi(
     )
     .await?;
 
-    let data = muat_data_matriks(&state, scope, dari, sampai, query.personel_id).await?;
+    let halaman = opsi_halaman_matriks(query.page, query.per_page)?;
+    let (data, total) = muat_data_matriks(
+        &state,
+        scope,
+        dari,
+        sampai,
+        query.personel_id,
+        query.pangkat.as_deref(),
+        halaman,
+    )
+    .await?;
     let jumlah_hari = (sampai - dari).num_days() + 1;
     let tanggal = dari.iter_days().take(jumlah_hari as usize).collect();
+    let meta = match halaman {
+        Some((page, per_page)) => MatriksMetaDto {
+            page,
+            per_page,
+            total,
+            total_pages: ((total + per_page - 1) / per_page).max(1),
+        },
+        None => MatriksMetaDto {
+            page: 1,
+            per_page: total.max(1),
+            total,
+            total_pages: 1,
+        },
+    };
 
     Ok(Json(MatriksResponse {
         rentang: MatriksRentangDto { dari, sampai },
         tanggal,
+        meta,
         data,
     }))
+}
+
+/// `None` berarti mode lama (seluruh personel dalam satu respons). Bila `page`
+/// atau `per_page` dikirim, respons dibatasi satu halaman agar aman untuk
+/// ribuan personel.
+fn opsi_halaman_matriks(page: Option<i64>, per_page: Option<i64>) -> AppResult<Option<(i64, i64)>> {
+    if page.is_none() && per_page.is_none() {
+        return Ok(None);
+    }
+    let page = page.unwrap_or(1);
+    let per_page = per_page.unwrap_or(25);
+    if page < 1 {
+        return Err(AppError::Unprocessable("Halaman harus minimal 1".into()));
+    }
+    if !(1..=100).contains(&per_page) {
+        return Err(AppError::Unprocessable(
+            "Jumlah per halaman harus antara 1 dan 100".into(),
+        ));
+    }
+    Ok(Some((page, per_page)))
 }
 
 fn validasi_rentang_matriks(dari: NaiveDate, sampai: NaiveDate) -> AppResult<()> {
@@ -1444,35 +1502,66 @@ async fn muat_data_matriks(
     dari: NaiveDate,
     sampai: NaiveDate,
     personel_id: Option<Uuid>,
-) -> AppResult<Vec<MatriksPersonelDto>> {
-    let (personel_rows, _) = personel::list(
+    pangkat: Option<&str>,
+    halaman: Option<(i64, i64)>,
+) -> AppResult<(Vec<MatriksPersonelDto>, i64)> {
+    let (limit, offset) = match halaman {
+        Some((page, per_page)) => (per_page, (page - 1) * per_page),
+        None => (100_000, 0),
+    };
+    let (personel_rows, total_personel) = personel::list(
         &state.pool,
         &personel::ListFilter {
             satker_ids: &scope,
             unit: None,
             q: None,
             personel_id,
-            pangkat: None,
-            urut_pangkat: false,
+            pangkat,
+            urut_pangkat: true,
             urut_foto: false,
             urut_siap_face: false,
             face_model: &state.settings.face_model,
             hanya_aktif: true,
-            limit: 10_000,
-            offset: 0,
+            limit,
+            offset,
         },
     )
     .await?;
+    let personel_halaman: Vec<Uuid> = if halaman.is_some() {
+        personel_rows.iter().map(|p| p.id).collect()
+    } else {
+        Vec::new()
+    };
+    if halaman.is_some() && personel_rows.is_empty() {
+        return Ok((Vec::new(), total_personel));
+    }
+    let filter_personel: &[Uuid] = &personel_halaman;
     let satker_rows = satker::list_by_ids(&state.pool, &scope).await?;
     let libur_rows = libur::list(&state.pool, dari, sampai, &scope).await?;
-    let jadwal_rows = ph::jadwal_matriks(&state.pool, &scope, dari, sampai, personel_id).await?;
-    let lepas_dinas_rows =
-        absensi::lepas_dinas_matriks(&state.pool, &scope, dari, sampai, personel_id).await?;
+    let jadwal_rows = ph::jadwal_matriks(
+        &state.pool,
+        &scope,
+        dari,
+        sampai,
+        personel_id,
+        filter_personel,
+    )
+    .await?;
+    let lepas_dinas_rows = absensi::lepas_dinas_matriks(
+        &state.pool,
+        &scope,
+        dari,
+        sampai,
+        personel_id,
+        filter_personel,
+    )
+    .await?;
     let (absensi_rows, _) = absensi::list_harian(
         &state.pool,
         &ListHarianFilter {
             satker_ids: scope,
             personel_id,
+            personel_ids: filter_personel.to_vec(),
             dari: Some(dari),
             sampai: Some(sampai),
             perlu_verifikasi: None,
@@ -1723,7 +1812,7 @@ async fn muat_data_matriks(
         }
     }
 
-    Ok(data)
+    Ok((data, total_personel))
 }
 
 fn status_matriks_pdf(hari: &MatriksHariDto) -> Option<(&'static str, &'static str)> {
@@ -2049,7 +2138,8 @@ pub async fn ekspor_matriks_pdf(
     .await?;
     validasi_rentang_matriks(dari, sampai)?;
 
-    let data = muat_data_matriks(&state, scope, dari, sampai, query.personel_id).await?;
+    let (data, _) =
+        muat_data_matriks(&state, scope, dari, sampai, query.personel_id, None, None).await?;
     let jumlah_hari = (sampai - dari).num_days() + 1;
     let tanggal: Vec<NaiveDate> = dari.iter_days().take(jumlah_hari as usize).collect();
     let nama_satker = nama_satker_terpilih(&state, query.satker_id).await?;
@@ -2174,7 +2264,7 @@ async fn tambahkan_lepas_dinas(
     sampai: NaiveDate,
     rows: &mut [absensi::RekapRow],
 ) -> AppResult<()> {
-    let lepas = absensi::lepas_dinas_matriks(&state.pool, scope, dari, sampai, None).await?;
+    let lepas = absensi::lepas_dinas_matriks(&state.pool, scope, dari, sampai, None, &[]).await?;
     if lepas.is_empty() {
         return Ok(());
     }
@@ -2615,6 +2705,7 @@ pub async fn ekspor_verifikasi_pdf(
         &ListHarianFilter {
             satker_ids: scope,
             personel_id: query.personel_id,
+            personel_ids: Vec::new(),
             dari: Some(dari),
             sampai: Some(sampai),
             perlu_verifikasi: Some(true),
@@ -2766,6 +2857,7 @@ pub async fn ekspor_detail_pdf(
         &ListHarianFilter {
             satker_ids: scope,
             personel_id: Some(personel_id),
+            personel_ids: Vec::new(),
             dari: Some(dari),
             sampai: Some(sampai),
             perlu_verifikasi: None,
@@ -3029,6 +3121,29 @@ mod tests {
         hari.masuk_jam = masuk.map(str::to_string);
         hari.pulang_jam = pulang.map(str::to_string);
         hari
+    }
+
+    #[test]
+    fn halaman_matriks_divalidasi_dan_default() {
+        assert!(
+            opsi_halaman_matriks(None, None)
+                .expect("mode penuh")
+                .is_none()
+        );
+        assert_eq!(
+            opsi_halaman_matriks(Some(2), Some(50)).expect("valid"),
+            Some((2, 50))
+        );
+        assert_eq!(
+            opsi_halaman_matriks(None, Some(10)).expect("halaman default"),
+            Some((1, 10))
+        );
+        assert_eq!(
+            opsi_halaman_matriks(Some(3), None).expect("ukuran default"),
+            Some((3, 25))
+        );
+        assert!(opsi_halaman_matriks(Some(0), Some(25)).is_err());
+        assert!(opsi_halaman_matriks(Some(1), Some(101)).is_err());
     }
 
     #[test]

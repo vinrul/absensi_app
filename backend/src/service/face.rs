@@ -367,6 +367,8 @@ mod tests {
             face_min_face_px: 80,
             web_personel_allowlist_enabled: false,
             version_gate_enabled: false,
+            robot_enabled: true,
+            robot_interval_detik: 30,
         }
     }
 

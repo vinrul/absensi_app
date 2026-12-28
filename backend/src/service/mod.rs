@@ -6,6 +6,7 @@ pub mod mutasi;
 pub mod pdf;
 pub mod penilaian;
 pub mod push;
+pub mod robot;
 pub mod scoring;
 pub mod storage;
 pub mod versi_aplikasi;

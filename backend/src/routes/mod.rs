@@ -25,6 +25,7 @@ pub mod personel;
 pub mod ph;
 pub mod push;
 pub mod rencana;
+pub mod robot;
 pub mod satker;
 pub mod titik_apel;
 pub mod titik_dinas;

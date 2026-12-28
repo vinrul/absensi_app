@@ -433,6 +433,15 @@
             }
           },
           "tanggal": { "type": "array", "items": { "type": "string", "format": "date" } },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "page": { "type": "integer" },
+              "per_page": { "type": "integer" },
+              "total": { "type": "integer" },
+              "total_pages": { "type": "integer" }
+            }
+          },
           "data": {
             "type": "array",
             "items": { "$ref": "#/components/schemas/AbsensiMatriksPersonel" }
@@ -1698,12 +1707,15 @@
       "get": {
         "tags": ["absensi"],
         "summary": "Matriks kehadiran per personel dan tanggal (maksimal 31 hari)",
-        "description": "Setiap sel memuat status, jam masuk/pulang, menit telat, menit pulang cepat, koordinat lokasi absensi untuk modal peta, serta `masuk_kanal`/`pulang_kanal` (web/android/personel_web/ios) untuk audit klien. `tugas_luar=true` menandai check-out Dinas Kantor di luar kantor dalam satu siklus; `lanjut_status` terisi `dinas_kantor`/`dinas_luar` bila setelah check-out strong point pagi personel memilih melanjutkan dinas (ditampilkan PH→DK/PH→DL); `alih_dari` berisi `dinas_kantor` hanya untuk data lama yang beralih ke Dinas Luar di tengah hari (DK → DL).",
+        "description": "Setiap sel memuat status, jam masuk/pulang, menit telat, menit pulang cepat, koordinat lokasi absensi untuk modal peta, serta `masuk_kanal`/`pulang_kanal` (web/android/personel_web/ios) untuk audit klien. `tugas_luar=true` menandai check-out Dinas Kantor di luar kantor dalam satu siklus; `lanjut_status` terisi `dinas_kantor`/`dinas_luar` bila setelah check-out strong point pagi personel memilih melanjutkan dinas (ditampilkan PH→DK/PH→DL); `alih_dari` berisi `dinas_kantor` hanya untuk data lama yang beralih ke Dinas Luar di tengah hari (DK → DL). Bila `page` atau `per_page` dikirim, respons dibatasi satu halaman personel (urut pangkat tertinggi lalu nama) dengan `meta` berisi page/per_page/total/total_pages; tanpa keduanya respons tetap penuh seperti sebelumnya. Dashboard selalu memakai paginasi (default 25) agar aman untuk ribuan personel.",
         "parameters": [
           { "name": "dari", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Tanggal mulai (default 30 hari terakhir)" },
           { "name": "sampai", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "Tanggal selesai (default hari ini)" },
           { "name": "satker_id", "in": "query", "schema": { "type": "string", "format": "uuid" }, "description": "Filter satker; memilih satker induk (Polda/Polres) mencakup seluruh turunannya dalam cakupan akses" },
-          { "name": "personel_id", "in": "query", "schema": { "type": "string", "format": "uuid" } }
+          { "name": "personel_id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "pangkat", "in": "query", "schema": { "type": "string" }, "description": "Filter pangkat (dicocokkan persis, mis. `AKP`)" },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1 }, "description": "Halaman personel (bila page/per_page dikirim, respons dipaginasi; default halaman 1)" },
+          { "name": "per_page", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100 }, "description": "Jumlah personel per halaman (1–100, default 25 bila paginasi aktif)" }
         ],
         "responses": {
           "200": {
@@ -2776,6 +2788,295 @@
         "summary": "Riwayat mutasi seorang personel",
         "parameters": [{ "name": "personel_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
         "responses": { "200": { "description": "Daftar riwayat mutasi personel" }, "403": { "description": "Hanya superuser dan admin Polda" } }
+      }
+    },
+    "/robot/ringkasan": {
+      "get": {
+        "tags": ["robot"],
+        "summary": "Ringkasan jumlah anggota, jadwal, dan hasil aksi robot hari ini",
+        "responses": { "200": { "description": "Ringkasan robot hari ini" }, "403": { "description": "Hanya superuser (admin sistem)" } }
+      }
+    },
+    "/robot/jalankan": {
+      "post": {
+        "tags": ["robot"],
+        "summary": "Jalankan satu putaran penjadwal Robot Absensi sekarang",
+        "responses": { "200": { "description": "Ringkasan rencana dibuat dan aksi dieksekusi" }, "403": { "description": "Hanya superuser (admin sistem)" } }
+      }
+    },
+    "/robot/personel": {
+      "get": {
+        "tags": ["robot"],
+        "summary": "Daftar anggota robot beserta pengaturan rentang jam dan kanal absensi",
+        "parameters": [
+          { "name": "q", "in": "query", "schema": { "type": "string" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer" } },
+          { "name": "per_page", "in": "query", "schema": { "type": "integer" } }
+        ],
+        "responses": { "200": { "description": "Daftar anggota robot" }, "403": { "description": "Hanya superuser (admin sistem)" } }
+      },
+      "post": {
+        "tags": ["robot"],
+        "summary": "Tambahkan personel dari tabel personel ke daftar anggota robot",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["personel_id"], "properties": { "personel_id": { "type": "string", "format": "uuid" } } } } } },
+        "responses": { "200": { "description": "Anggota robot ditambahkan dan detail dikembalikan" }, "403": { "description": "Hanya superuser (admin sistem)" }, "409": { "description": "Personel sudah terdaftar" } }
+      }
+    },
+    "/robot/personel/tersedia": {
+      "get": {
+        "tags": ["robot"],
+        "summary": "Personel aktif yang belum masuk daftar anggota robot",
+        "parameters": [
+          { "name": "q", "in": "query", "schema": { "type": "string" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer" } },
+          { "name": "per_page", "in": "query", "schema": { "type": "integer" } }
+        ],
+        "responses": { "200": { "description": "Daftar kandidat personel" }, "403": { "description": "Hanya superuser (admin sistem)" } }
+      }
+    },
+    "/robot/personel/{personel_id}": {
+      "get": {
+        "tags": ["robot"],
+        "summary": "Detail anggota robot: pengaturan, foto wajah, titik dinas, penempatan strong point",
+        "parameters": [{ "name": "personel_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": { "200": { "description": "Detail anggota robot" }, "403": { "description": "Hanya superuser (admin sistem)" }, "404": { "description": "Anggota robot tidak ditemukan" } }
+      },
+      "patch": {
+        "tags": ["robot"],
+        "summary": "Ubah status aktif, rentang jam masuk/pulang dinas kantor, dan kanal absensi (android/ios)",
+        "parameters": [{ "name": "personel_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "aktif": { "type": "boolean" },
+                  "jam_masuk_mulai": { "type": "string", "example": "07:00" },
+                  "jam_masuk_selesai": { "type": "string", "example": "07:30" },
+                  "jam_pulang_mulai": { "type": "string", "example": "16:00" },
+                  "jam_pulang_selesai": { "type": "string", "example": "16:30" },
+                  "kanal_absensi": { "type": "string", "enum": ["android", "ios"], "description": "Kanal yang dicatat pada absensi robot (default android)" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Detail anggota robot terbaru" }, "403": { "description": "Hanya superuser (admin sistem)" }, "422": { "description": "Rentang jam atau kanal absensi tidak valid" } }
+      },
+      "delete": {
+        "tags": ["robot"],
+        "summary": "Hapus anggota dari daftar robot (data personel dan absensi lama tidak dihapus)",
+        "parameters": [{ "name": "personel_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": { "200": { "description": "Anggota robot dihapus" }, "403": { "description": "Hanya superuser (admin sistem)" }, "404": { "description": "Anggota robot tidak ditemukan" } }
+      }
+    },
+    "/robot/personel/{personel_id}/foto-wajah": {
+      "get": {
+        "tags": ["robot"],
+        "summary": "Daftar foto wajah referensi robot milik anggota",
+        "parameters": [{ "name": "personel_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": { "200": { "description": "Daftar foto wajah robot" }, "403": { "description": "Hanya superuser (admin sistem)" } }
+      },
+      "post": {
+        "tags": ["robot"],
+        "summary": "Unggah banyak foto wajah referensi robot (multipart field foto/file)",
+        "parameters": [{ "name": "personel_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": { "200": { "description": "Daftar foto wajah setelah unggah" }, "403": { "description": "Hanya superuser (admin sistem)" }, "422": { "description": "Format/ukuran foto tidak valid atau melebihi batas" } }
+      }
+    },
+    "/robot/foto-wajah/{foto_id}": {
+      "get": {
+        "tags": ["robot"],
+        "summary": "Sajikan berkas foto wajah referensi robot",
+        "parameters": [{ "name": "foto_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": { "200": { "description": "Berkas gambar JPEG" }, "403": { "description": "Hanya superuser (admin sistem)" }, "404": { "description": "Foto tidak ditemukan" } }
+      },
+      "delete": {
+        "tags": ["robot"],
+        "summary": "Hapus foto wajah referensi robot",
+        "parameters": [{ "name": "foto_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": { "200": { "description": "Foto dihapus" }, "403": { "description": "Hanya superuser (admin sistem)" }, "404": { "description": "Foto tidak ditemukan" } }
+      }
+    },
+    "/robot/jadwal": {
+      "get": {
+        "tags": ["robot"],
+        "summary": "Daftar jadwal status robot (PH, operasi, dinas luar, izin, cuti, sakit)",
+        "parameters": [
+          { "name": "dari", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "sampai", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "personel_id", "in": "query", "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": { "200": { "description": "Daftar jadwal robot" }, "403": { "description": "Hanya superuser (admin sistem)" } }
+      },
+      "post": {
+        "tags": ["robot"],
+        "summary": "Susun jadwal status robot pada suatu tanggal (PH, Operasi, Dinas Luar, Izin, Cuti, Sakit)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["personel_id", "tanggal", "status"],
+                "properties": {
+                  "personel_id": { "type": "string", "format": "uuid" },
+                  "tanggal": { "type": "string", "format": "date" },
+                  "status": { "type": "string", "enum": ["ph", "operasi", "dinas_luar", "izin", "cuti", "sakit"], "description": "PH: strong_point_id + jam mulai/selesai; Operasi: jam check-in/out + koordinat (opsional titik_operasi_id); Dinas Luar: jam check-in/out + koordinat lokasi (tidak dibatasi radius); Izin/Cuti/Sakit: satu baris masuk dengan jam opsional" },
+                  "jam_mulai": { "type": "string", "example": "09:00" },
+                  "jam_selesai": { "type": "string", "example": "14:30" },
+                  "strong_point_id": { "type": "string", "format": "uuid" },
+                  "titik_operasi_id": { "type": "string", "format": "uuid" },
+                  "latitude": { "type": "number" },
+                  "longitude": { "type": "number" },
+                  "catatan": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Jadwal robot dibuat" }, "403": { "description": "Hanya superuser (admin sistem)" }, "409": { "description": "Bentrok jadwal" }, "422": { "description": "Input jadwal tidak valid" } }
+      }
+    },
+    "/robot/jadwal/{id}": {
+      "patch": {
+        "tags": ["robot"],
+        "summary": "Ubah jadwal status robot (termasuk Dinas Luar: jam check-in/out dan koordinat lokasi)",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["personel_id", "tanggal", "status"],
+                "properties": {
+                  "personel_id": { "type": "string", "format": "uuid", "description": "Harus sama dengan personel jadwal yang diubah" },
+                  "tanggal": { "type": "string", "format": "date" },
+                  "status": { "type": "string", "enum": ["ph", "operasi", "dinas_luar", "izin", "cuti", "sakit"] },
+                  "jam_mulai": { "type": "string", "example": "09:00" },
+                  "jam_selesai": { "type": "string", "example": "14:30" },
+                  "strong_point_id": { "type": "string", "format": "uuid" },
+                  "titik_operasi_id": { "type": "string", "format": "uuid" },
+                  "latitude": { "type": "number" },
+                  "longitude": { "type": "number" },
+                  "catatan": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Jadwal robot diperbarui" }, "403": { "description": "Hanya superuser (admin sistem)" }, "404": { "description": "Jadwal tidak ditemukan" }, "422": { "description": "Jadwal PH sudah memiliki absensi atau input tidak valid" } }
+      },
+      "delete": {
+        "tags": ["robot"],
+        "summary": "Hapus jadwal status robot",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": { "200": { "description": "Jadwal robot dihapus" }, "403": { "description": "Hanya superuser (admin sistem)" }, "404": { "description": "Jadwal tidak ditemukan" } }
+      }
+    },
+    "/robot/absensi": {
+      "get": {
+        "tags": ["robot"],
+        "summary": "Daftar kelompok absensi anggota robot (untuk edit/hapus); absensi PH memuat strong_point_id dan strong_point_nama",
+        "parameters": [
+          { "name": "personel_id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "status", "in": "query", "schema": { "type": "string" } },
+          { "name": "dari", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "sampai", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "q", "in": "query", "schema": { "type": "string" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer" } },
+          { "name": "per_page", "in": "query", "schema": { "type": "integer" } }
+        ],
+        "responses": { "200": { "description": "Daftar kelompok absensi robot" }, "403": { "description": "Hanya superuser (admin sistem)" } }
+      },
+      "post": {
+        "tags": ["robot"],
+        "summary": "Tambah absensi manual untuk anggota robot (termasuk status PH / Strong Point dengan titik strong point penempatan anggota)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["personel_id", "tanggal", "status_kehadiran", "jam_masuk"],
+                "properties": {
+                  "personel_id": { "type": "string", "format": "uuid" },
+                  "tanggal": { "type": "string", "format": "date" },
+                  "status_kehadiran": { "type": "string", "enum": ["dinas_kantor", "dinas_luar", "piket", "operasi", "izin", "cuti", "sakit", "pendidikan", "ph"], "description": "Status PH / Strong Point wajib memilih strong_point_id penempatan anggota (atau otomatis bila hanya satu) dan jam_pulang" },
+                  "piket_jenis": { "type": "string", "enum": ["delapan_jam", "dua_belas_jam", "dua_puluh_empat_jam", "bebas"] },
+                  "jam_masuk": { "type": "string", "example": "07:15" },
+                  "jam_pulang": { "type": "string", "example": "16:10", "description": "Wajib untuk status PH / Strong Point" },
+                  "latitude_masuk": { "type": "number" },
+                  "longitude_masuk": { "type": "number" },
+                  "latitude_pulang": { "type": "number" },
+                  "longitude_pulang": { "type": "number" },
+                  "strong_point_id": { "type": "string", "format": "uuid", "description": "Titik strong point penempatan anggota (untuk status PH; bila kosong dipilih otomatis bila hanya satu penempatan)" },
+                  "catatan_verifikator": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Absensi ditambahkan" }, "403": { "description": "Hanya superuser (admin sistem)" }, "409": { "description": "Absensi PH masuk pada jadwal strong point yang sama sudah tercatat" }, "422": { "description": "Input/status tidak valid atau titik strong point bukan penempatan anggota" } }
+      }
+    },
+    "/robot/absensi/{personel_id}/{grup_id}": {
+      "patch": {
+        "tags": ["robot"],
+        "summary": "Edit kelompok absensi anggota robot (jam, tanggal, status, lokasi, titik strong point PH, foto acak)",
+        "parameters": [
+          { "name": "personel_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "grup_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "tanggal": { "type": "string", "format": "date", "description": "Tidak dapat diubah untuk absensi PH" },
+                  "status_kehadiran": { "type": "string", "enum": ["dinas_kantor", "dinas_luar", "piket", "operasi", "izin", "cuti", "sakit", "pendidikan"], "description": "Status PH / Strong Point tidak dapat dipilih lewat edit; tambahkan lewat Tambah Absensi" },
+                  "piket_jenis": { "type": "string", "enum": ["delapan_jam", "dua_belas_jam", "dua_puluh_empat_jam", "bebas"] },
+                  "jam_masuk": { "type": "string", "example": "07:15" },
+                  "jam_pulang": { "type": "string", "example": "16:10" },
+                  "latitude_masuk": { "type": "number" },
+                  "longitude_masuk": { "type": "number" },
+                  "latitude_pulang": { "type": "number" },
+                  "longitude_pulang": { "type": "number" },
+                  "strong_point_id": { "type": "string", "format": "uuid", "description": "Titik strong point penempatan anggota untuk absensi PH; bila berubah, jadwal_ph dan koordinat mengikuti titik baru" },
+                  "ganti_foto": { "type": "boolean" },
+                  "catatan_verifikator": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Absensi diperbarui" }, "403": { "description": "Hanya superuser (admin sistem)" }, "404": { "description": "Absensi tidak ditemukan" }, "422": { "description": "Input tidak valid atau titik strong point tidak dapat diubah" } }
+      },
+      "delete": {
+        "tags": ["robot"],
+        "summary": "Hapus kelompok absensi anggota robot (termasuk absensi PH terkait)",
+        "parameters": [
+          { "name": "personel_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "grup_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": { "200": { "description": "Absensi dihapus" }, "403": { "description": "Hanya superuser (admin sistem)" }, "404": { "description": "Absensi tidak ditemukan" } }
+      }
+    },
+    "/robot/aktivitas": {
+      "get": {
+        "tags": ["robot"],
+        "summary": "Log rencana dan eksekusi Robot Absensi",
+        "parameters": [
+          { "name": "tanggal", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "personel_id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer" } }
+        ],
+        "responses": { "200": { "description": "Daftar aktivitas robot" }, "403": { "description": "Hanya superuser (admin sistem)" } }
       }
     }
   }

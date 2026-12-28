@@ -729,8 +729,23 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
 - Setiap sel memuat status, jam check-in/check-out, menit telat, dan menit pulang cepat.
 - Filter **satker** dan **personel** memakai **combobox ber-pencarian** (ketik nama/NRP tanpa
   scroll), baik di Rekap Kehadiran, Rekap Harian, Verifikasi, maupun Detail per Orang.
+- Daftar personel pada filter **tidak dimuat sekaligus** ke browser: pilihan diambil dari
+  `GET /api/v1/personel?q=&satker_id=&page=&per_page=` (pencarian nama/NRP di server, cakupan
+  mengikuti `scope_filter` yang sama dengan matriks) saat panel dibuka atau kata kunci berubah,
+  sehingga seluruh personel pada cakupan ribuan orang tetap dapat dipilih — bukan hanya 200
+  personel pertama yang dulu dimuat lewat `/personel?per_page=200`. Saat **belum ada filter
+  satker/polda/polres**, daftar dimuat bertahap 100 per halaman dan halaman berikutnya
+  (`page=2, 3, …`) diambil otomatis ketika daftar digulir sampai bawah lalu ditambahkan ke
+  combobox. Saat filter satker/polda/polres sudah dipilih, daftar dimuat sekali (maks. 200)
+  tanpa muat bertahap; pencarian nama/NRP tetap diteruskan ke server.
 - Rekap Kehadiran menambahkan filter **pangkat** (berlaku untuk mode Matriks Harian dan
   Ringkasan) serta pagination yang mengikuti hasil filter.
+- Matriks Harian diambil **per halaman personel dari server** (`page`, `per_page` maks. 100,
+  default dashboard 25) dan filter `pangkat` diterapkan di server; respons memuat `meta`
+  (`page`, `per_page`, `total`, `total_pages`). Tanpa parameter paginasi endpoint tetap
+  mengembalikan seluruh personel untuk kompatibilitas ekspor/klien lama. Hanya personel pada
+  halaman aktif yang dirender di DOM sehingga rentang 31 hari untuk ribuan personel tetap
+  ringan dan tidak menghabiskan memori browser.
 - Badge status dan penanda ketidaklengkapan ditampilkan terpisah, misalnya **DK TC** atau
   **PH TC**. **TC** hanya muncul setelah tanggal berganti (check-out masih dapat dilakukan
   sampai 23.59); shift Piket/Operasi memakai toleransi 25 jam. Pada hari berjalan, check-in
@@ -923,6 +938,54 @@ dashboard/Android/web personel. Jangan menambah fitur baru tanpa keputusan produ
   diperbarui. **iOS** menampilkan layar blocking dengan tombol **Buka App Store**; pembaruan
   dipasang lewat App Store. Android memastikan `PembaruanAplikasi` hanya berjalan di kanal
   `play`.
+
+### FR-09 Robot Absensi (aplikasi terpisah `robot/`)
+
+- **Akses:** aplikasi web terpisah dengan login kanal `robot`; hanya akun ber-role
+  `admin_sistem` (superuser, memakai akun yang sudah ada) yang boleh login dan memanggil
+  `/api/v1/robot/*`.
+- **Anggota robot:** superuser memilih personel dari tabel `personel` (tambah/hapus dari
+  daftar; bukan menghapus data master). Setiap anggota memiliki pengaturan rentang jam masuk
+  kantor, jam pulang kantor, **kanal absensi** (`android`/`ios`, default `android`), serta foto
+  wajah referensi (multi-unggah, dipotong pas wajah di browser lalu dinormalkan server).
+- **Dinas Kantor otomatis:** pada hari kerja satker yang bukan hari libur, robot membuat
+  absensi masuk/pulang pada jam acak dalam rentang, memilih ulang bila menitnya sama dengan
+  absensi sebelumnya, memilih lokasi acak di dalam radius titik dinas kantor satker (ulang
+  bila sama dengan sebelumnya), memilih foto referensi acak (menghindari foto kemarin; bila
+  hanya satu foto, server membuat variasi crop/kecerahan/kontras/warna) dan mengisi metadata
+  liveness/face match acak yang lulus. Absensi dicatat dengan `kanal` sesuai pengaturan anggota
+  (`android`/`ios`) sehingga laporan dashboard menampilkan kanal perangkat biasa tanpa badge
+  robot.
+- **Jadwal prioritas:** superuser dapat menyusun jadwal per tanggal untuk status **PH**
+  (check-in 10–15 menit sebelum jam PH, check-out 10–15 menit sesudah jam selesai, lokasi
+  acak dalam radius titik strong point penempatan anggota; tercatat di `absensi_ph` +
+  cermin `absensi`), **Operasi / Pam** (jam check-in/out dan lokasi diisi saat menjadwalkan;
+  lokasi dapat dipilih lewat peta interaktif Leaflet dan pencarian alamat Nominatim),
+  **Dinas Luar** (jam check-in/out dan koordinat lokasi tugas luar diisi saat menjadwalkan
+  lewat peta/geocode; dicatat dua baris `absensi` status `dinas_luar` dalam satu grup, tidak
+  dibatasi radius titik dinas), dan **Izin/Cuti/Sakit** (satu baris absensi masuk). Bila ada
+  jadwal pada tanggal tersebut, Dinas Kantor tidak dijalankan.
+- **Kelola absensi:** halaman daftar kelompok absensi anggota robot (rentang tanggal,
+  personel, status) dengan tambah, edit (tanggal/status/jam/lokasi/ganti foto/catatan), dan
+  hapus; hanya untuk personel yang sudah masuk daftar anggota robot. Mendukung status
+  **PH / Strong Point** dengan titik dari penempatan strong point anggota (sinkron
+  `jadwal_ph` + `absensi_ph`, nama titik tampil di daftar), dropdown **Titik Dinas Personel**
+  (status Dinas Kantor) dan **Titik Strong Point** (status PH) untuk mengisi koordinat
+  otomatis, serta peta Leaflet interaktif (klik/geser marker) + geocode/reverse geocode
+  Nominatim untuk lat/lng masuk dan pulang. Daftar absensi PH memuat `strong_point_id` dan
+  `strong_point_nama`.
+- **Anti-double absensi:** sebelum membuat rencana dan sebelum mengeksekusi rencana,
+  penjadwal memeriksa apakah sudah ada absensi manual atau absensi dari halaman Kelola
+  Absensi Robot pada tanggal tersebut untuk personel tersebut; bila ada, robot tidak
+  membuat rencana/mencatat absensi lagi (rencana ditandai `dilewati` dengan pesan jelas).
+  Check-in Dinas Kantor manual juga membuat robot melewati check-out.
+- **Penjadwal backend:** service `service/robot.rs` berjalan berkala (`APP__ROBOT_ENABLED`,
+  `APP__ROBOT_INTERVAL_DETIK`), berjalan otomatis saat backend start/restart (tanpa perlu
+  memanggil `/robot/jalankan`), menyimpan rencana di `robot_aksi` agar stabil antar-tick, dan
+  mencatat hasil (berhasil/dilewati/gagal + pesan) yang tampil di halaman Aktivitas. Absensi
+  memakai `kanal` pengaturan anggota (`android`/`ios`); penanda internal `device_id` tidak
+  diekspos di laporan dashboard.
+- **Catatan:** lihat [`docs/robot-absensi.md`](robot-absensi.md).
 
 ## 6. Kebutuhan non-fungsional
 

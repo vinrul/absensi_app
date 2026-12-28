@@ -5,18 +5,28 @@ pub mod password;
 use axum::http::HeaderMap;
 
 pub const REFRESH_COOKIE: &str = "kinerja_refresh";
+/// Cookie terpisah untuk aplikasi Robot Absensi agar tidak menimpa sesi dashboard.
+pub const ROBOT_REFRESH_COOKIE: &str = "kinerja_robot_refresh";
 
-pub fn refresh_cookie(token: &str, max_age_secs: i64, secure: bool) -> String {
+pub fn refresh_cookie_bernama(nama: &str, token: &str, max_age_secs: i64, secure: bool) -> String {
     let mut cookie =
-        format!("{REFRESH_COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={max_age_secs}");
+        format!("{nama}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={max_age_secs}");
     if secure {
         cookie.push_str("; Secure");
     }
     cookie
 }
 
+pub fn refresh_cookie(token: &str, max_age_secs: i64, secure: bool) -> String {
+    refresh_cookie_bernama(REFRESH_COOKIE, token, max_age_secs, secure)
+}
+
+pub fn clear_refresh_cookie_bernama(nama: &str) -> String {
+    format!("{nama}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0")
+}
+
 pub fn clear_refresh_cookie() -> String {
-    format!("{REFRESH_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0")
+    clear_refresh_cookie_bernama(REFRESH_COOKIE)
 }
 
 pub fn read_cookie(headers: &HeaderMap, name: &str) -> Option<String> {

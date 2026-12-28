@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { onDestroy, tick } from 'svelte';
 	import Icon from './Icon.svelte';
 
 	type Opsi = {
@@ -9,22 +9,36 @@
 		grup?: string;
 	};
 
+	/** Hasil pencarian server-side; `ada_lagi` menandakan masih ada halaman berikutnya. */
+	type HasilQuery = Opsi[] | { opsi: Opsi[]; ada_lagi?: boolean };
+
 	let {
 		id,
 		value = $bindable(''),
-		options,
+		options = [],
 		placeholder = 'Pilih',
 		labelKosong = null,
 		disabled = false,
-		onchange
+		pilihan = null,
+		petunjuk = null,
+		onchange,
+		onquery,
+		onpilih
 	}: {
 		id?: string;
 		value?: string;
-		options: Opsi[];
+		options?: Opsi[];
 		placeholder?: string;
 		labelKosong?: string | null;
 		disabled?: boolean;
+		/** Opsi terpilih untuk menampilkan label saat opsi tidak ada di daftar (mode `onquery`). */
+		pilihan?: Opsi | null;
+		/** Catatan kecil di bawah daftar pilihan (mode `onquery`). */
+		petunjuk?: string | null;
 		onchange?: (nilai: string) => void;
+		/** Mode pencarian server-side: dipanggil saat panel dibuka, kata kunci berubah, atau halaman berikutnya diminta. */
+		onquery?: (kataKunci: string, halaman: number) => Promise<HasilQuery>;
+		onpilih?: (opsi: Opsi) => void;
 	} = $props();
 
 	const idUnik = $props.id();
@@ -38,18 +52,41 @@
 	let panel = $state<HTMLDivElement | null>(null);
 	let inputCari = $state<HTMLInputElement | null>(null);
 	let posisi = $state({ kiri: 0, atas: 0, lebar: 0 });
+	let hasilCari = $state<Opsi[] | null>(null);
+	let memuatCari = $state(false);
+	let memuatLagi = $state(false);
+	let gagalCari = $state(false);
+	let gagalLagi = $state(false);
+	let halamanCari = 0;
+	let adaLagiCari = $state(false);
+	let kataKunciCari = '';
+	let daftarEl = $state<HTMLUListElement | null>(null);
+	let timerCari: ReturnType<typeof setTimeout> | null = null;
+	let nomorCari = 0;
+
+	const opsiSumber = $derived(onquery ? (hasilCari ?? []) : options);
 
 	const labelTerpilih = $derived.by(() => {
 		if (!value && labelKosong !== null) return labelKosong;
-		return options.find((o) => o.value === value)?.label ?? (value || null);
+		const dariOpsi = opsiSumber.find((o) => o.value === value);
+		if (dariOpsi) return dariOpsi.label;
+		if (pilihan && pilihan.value === value) return pilihan.label;
+		return value || null;
 	});
 
-	const keteranganTerpilih = $derived(
-		options.find((o) => o.value === value)?.keterangan ?? ''
-	);
+	const keteranganTerpilih = $derived.by(() => {
+		const dariOpsi = opsiSumber.find((o) => o.value === value);
+		if (dariOpsi?.keterangan) return dariOpsi.keterangan;
+		if (pilihan && pilihan.value === value) return pilihan.keterangan ?? '';
+		return '';
+	});
 
 	const opsiTampil = $derived.by(() => {
 		const daftar: Opsi[] = labelKosong !== null ? [{ value: '', label: labelKosong }] : [];
+		if (onquery) {
+			daftar.push(...(hasilCari ?? []));
+			return daftar;
+		}
 		daftar.push(...options);
 		const dicari = kataKunci.trim().toLowerCase();
 		if (!dicari) return daftar;
@@ -85,12 +122,91 @@
 		});
 	}
 
+	async function jalankanCari(q: string, halaman = 1, tambah = false) {
+		if (!onquery) return;
+		const nomor = ++nomorCari;
+		if (tambah) {
+			memuatLagi = true;
+			gagalLagi = false;
+		} else {
+			memuatCari = true;
+			memuatLagi = false;
+			gagalCari = false;
+			gagalLagi = false;
+			kataKunciCari = q;
+		}
+		try {
+			const hasil = await onquery(q, halaman);
+			if (nomor !== nomorCari || !terbuka) return;
+			const daftar = Array.isArray(hasil) ? hasil : hasil.opsi;
+			const ada = Array.isArray(hasil) ? false : Boolean(hasil.ada_lagi);
+			if (tambah) {
+				const lama = hasilCari ?? [];
+				const dikenal = new Set(lama.map((o) => o.value));
+				hasilCari = [...lama, ...daftar.filter((o) => !dikenal.has(o.value))];
+			} else {
+				hasilCari = daftar;
+				void tick().then(() => {
+					if (daftarEl) daftarEl.scrollTop = 0;
+				});
+			}
+			halamanCari = halaman;
+			adaLagiCari = ada;
+		} catch {
+			if (nomor !== nomorCari || !terbuka) return;
+			if (tambah) {
+				gagalLagi = true;
+			} else {
+				hasilCari = [];
+				halamanCari = 0;
+				adaLagiCari = false;
+				gagalCari = true;
+			}
+		} finally {
+			if (nomor === nomorCari) {
+				if (tambah) memuatLagi = false;
+				else memuatCari = false;
+			}
+		}
+	}
+
+	function muatLagi() {
+		if (!onquery || !terbuka || memuatCari || memuatLagi || gagalCari || !adaLagiCari) return;
+		void jalankanCari(kataKunciCari, halamanCari + 1, true);
+	}
+
+	function jadwalkanCari(q: string, langsung = false) {
+		if (!onquery) return;
+		if (timerCari) {
+			clearTimeout(timerCari);
+			timerCari = null;
+		}
+		if (langsung) {
+			void jalankanCari(q);
+			return;
+		}
+		timerCari = setTimeout(() => {
+			timerCari = null;
+			void jalankanCari(q);
+		}, 250);
+	}
+
 	function buka() {
 		if (disabled || terbuka) return;
 		ukur(true);
 		kataKunci = '';
 		aktif = Math.max(0, opsiTampil.findIndex((o) => o.value === value));
 		terbuka = true;
+		gagalCari = false;
+		gagalLagi = false;
+		memuatLagi = false;
+		halamanCari = 0;
+		adaLagiCari = false;
+		kataKunciCari = '';
+		if (onquery) {
+			hasilCari = null;
+			void jalankanCari('', 1, false);
+		}
 		void tick().then(() => {
 			ukur();
 			gulirKeAktif();
@@ -102,15 +218,34 @@
 		if (!terbuka) return;
 		terbuka = false;
 		kataKunci = '';
+		if (timerCari) {
+			clearTimeout(timerCari);
+			timerCari = null;
+		}
+		nomorCari += 1;
+		memuatCari = false;
+		memuatLagi = false;
+		gagalCari = false;
+		gagalLagi = false;
+		hasilCari = null;
+		halamanCari = 0;
+		adaLagiCari = false;
+		kataKunciCari = '';
 		if (kembalikanFokus) void tick().then(() => tombol?.focus());
 	}
 
 	function pilih(opsi: Opsi) {
 		const berubah = opsi.value !== value;
 		value = opsi.value;
+		onpilih?.(opsi);
 		tutup(true);
 		if (berubah) onchange?.(value);
 	}
+
+	onDestroy(() => {
+		if (timerCari) clearTimeout(timerCari);
+		nomorCari += 1;
+	});
 
 	function padaTombolCari(e: KeyboardEvent) {
 		if (e.key === 'ArrowDown') {
@@ -127,6 +262,7 @@
 			}
 		} else if (e.key === 'Enter') {
 			e.preventDefault();
+			if (onquery && memuatCari) return;
 			const opsi = opsiTampil[aktifAman];
 			if (opsi) pilih(opsi);
 		} else if (e.key === 'Escape') {
@@ -220,16 +356,44 @@
 						aria-autocomplete="list"
 						aria-activedescendant={aktifAman >= 0 ? `${idDaftar}-${aktifAman}` : undefined}
 						bind:value={kataKunci}
-						oninput={() => (aktif = 0)}
+						oninput={(e) => {
+							aktif = 0;
+							jadwalkanCari(e.currentTarget.value);
+						}}
 						onkeydown={padaTombolCari}
 					/>
 				</div>
 			</div>
-			<ul id={idDaftar} class="min-h-0 flex-1 overflow-y-auto py-1 text-sm" role="listbox">
-				{#if opsiTampil.length === 0}
-					<li class="px-3 py-2 text-xs text-slate-500">
-						Tidak ada pilihan yang cocok dengan “{kataKunci.trim()}”.
+			<ul
+				bind:this={daftarEl}
+				id={idDaftar}
+				class="min-h-0 flex-1 overflow-y-auto py-1 text-sm"
+				role="listbox"
+				onscroll={(e) => {
+					const el = e.currentTarget;
+					if (el.scrollHeight - el.scrollTop - el.clientHeight <= 48) muatLagi();
+				}}
+			>
+				{#if onquery && memuatCari}
+					<li class="px-3 py-2 text-xs text-slate-500">Mencari…</li>
+				{/if}
+				{#if onquery && gagalCari}
+					<li class="px-3 py-2 text-xs text-rose-600">
+						Gagal memuat pilihan. Coba ketik ulang.
 					</li>
+				{/if}
+				{#if opsiTampil.length === 0}
+					{#if !gagalCari && !memuatCari}
+						<li class="px-3 py-2 text-xs text-slate-500">
+							{#if kataKunci.trim()}
+								Tidak ada pilihan yang cocok dengan “{kataKunci.trim()}”.
+							{:else if onquery}
+								Ketik untuk mencari.
+							{:else}
+								Tidak ada pilihan.
+							{/if}
+						</li>
+					{/if}
 				{:else}
 					{#each opsiTampil as opsi, i (opsi.value)}
 						{#if opsi.grup && (i === 0 || opsiTampil[i - 1].grup !== opsi.grup)}
@@ -266,6 +430,38 @@
 							</button>
 						</li>
 					{/each}
+					{#if onquery && !memuatCari && !gagalCari && hasilCari !== null && hasilCari.length === 0 && kataKunci.trim()}
+						<li class="px-3 py-2 text-xs text-slate-500">
+							Tidak ada pilihan lain yang cocok dengan “{kataKunci.trim()}”.
+						</li>
+					{/if}
+				{/if}
+				{#if onquery && !memuatCari && !gagalCari}
+					{#if memuatLagi}
+						<li
+							class="border-t border-slate-100 px-3 py-1.5 text-[11px] text-slate-500"
+						>
+							Memuat lainnya…
+						</li>
+					{:else if gagalLagi}
+						<li
+							class="border-t border-slate-100 px-3 py-1.5 text-[11px] text-rose-600"
+						>
+							Gagal memuat lanjutan. Gulir lagi untuk mencoba.
+						</li>
+					{:else if adaLagiCari}
+						<li
+							class="border-t border-slate-100 px-3 py-1.5 text-[11px] text-slate-400"
+						>
+							Gulir ke bawah untuk memuat lainnya…
+						</li>
+					{:else if petunjuk}
+						<li
+							class="border-t border-slate-100 px-3 py-1.5 text-[11px] text-slate-400"
+						>
+							{petunjuk}
+						</li>
+					{/if}
 				{/if}
 			</ul>
 		</div>

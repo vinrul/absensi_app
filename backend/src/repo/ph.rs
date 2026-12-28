@@ -866,6 +866,7 @@ pub async fn jadwal_matriks(
     dari: NaiveDate,
     sampai: NaiveDate,
     personel_id: Option<Uuid>,
+    personel_ids: &[Uuid],
 ) -> AppResult<Vec<JadwalMatriksRow>> {
     const SQL: &str = r#"
         SELECT jp.personel_id,
@@ -898,6 +899,7 @@ pub async fn jadwal_matriks(
            AND NOT j.is_arsip
            AND j.satker_id = ANY($3::uuid[])
            AND ($4::uuid IS NULL OR jp.personel_id = $4)
+           AND (cardinality($5::uuid[]) = 0 OR jp.personel_id = ANY($5::uuid[]))
          GROUP BY jp.personel_id, j.id, j.tanggal, j.sesi, j.jam_mulai, j.jam_selesai, sp.nama,
                   j.sesuai_penempatan
          ORDER BY j.tanggal, j.jam_mulai
@@ -907,6 +909,7 @@ pub async fn jadwal_matriks(
         .bind(sampai)
         .bind(satker_ids)
         .bind(personel_id)
+        .bind(personel_ids)
         .fetch_all(pool)
         .await?)
 }

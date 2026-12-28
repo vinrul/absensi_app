@@ -3,7 +3,8 @@
 Dokumen ini merangkum kondisi proyek, keputusan teknis, konvensi, dan pekerjaan yang tersisa.
 Baca ini dulu sebelum mengubah kode.
 
-Terakhir diverifikasi: 24 Desember 2026 (allowlist akses web personel + pembaruan wajib versi aplikasi: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` **91 lulus**, `bun run check` + `bun run build` dashboard, `openapi-check` **136 path / 27 schema**, `gradlew :app:compileProduksiDebugKotlin` lulus; iOS belum dapat dikompilasi di Windows).
+Terakhir diverifikasi: 28 Desember 2026 (Aplikasi Robot Absensi + Kelola Absensi PH/Strong Point, peta Leaflet/geocode, guard anti-double absensi, jadwal **Dinas Luar** dengan migrasi `0047_robot_jadwal_dinas_luar.sql`; perbaikan OOM Rekap Kehadiran dashboard lewat **paginasi server-side matriks** `GET /absensi/matriks?page&per_page` + filter `pangkat` + pagination UI, serta **pencarian personel server-side** pada filter Rekap Kehadiran/Verifikasi/Detail (`Combobox` mode `onquery` ke `GET /personel?q&satker_id&page&per_page` agar seluruh personel dapat dipilih, bukan hanya 200 pertama; **muat bertahap** 100/halaman saat tanpa filter wilayah dan sekali muat 200 saat filter satker/polda aktif; smoke UI Chrome headless **27 cek lulus**): `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` **101 lulus** (termasuk `halaman_matriks_divalidasi_dan_default`), `bun run check` + `bun run build` dashboard & robot (robot dengan `leaflet`), `openapi-check` **148 path / 27 schema**, uji API paginasi matriks **12 cek lulus** (mode penuh tetap + meta, halaman 25 personel 343 KB vs penuh 2.166 KB untuk 149 personel × 28 hari, urutan konsisten, halaman terakhir/lewat batas, `per_page>100` dan `page<1` ditolak 422, filter `pangkat`/`personel` di server, `/absensi/rekap` tetap penuh), smoke UI Chrome headless Rekap Kehadiran 1–28 Des **9 cek lulus** (filter bawaan 1–28 Des 2026, header 149 personel · 28 hari, DOM hanya 25 baris nomor 1–25, request `page=1&per_page=25` payload 343 KB, halaman 2 nomor 26–50, ubah per halaman 50 → 50 baris, semua payload < 1 MB, tanpa error JS), uji API integrasi jadwal Dinas Luar **17 cek lulus** (validasi 422 koordinat/jam, tambah/edit/daftar, konflik 409, scheduler membuat rencana masuk & pulang, check-in 09:30 & check-out 14:30 dalam grup sama, lokasi luar radius `dalam_radius=false`, kanal android, `robot_aksi` berhasil), smoke UI Chrome headless jadwal Dinas Luar **8 cek lulus** (opsi Dinas Luar, label jam, tanpa field titik operasi, peta + geocode, klik peta mengisi lat/lng, simpan lewat UI dan tampil di daftar, tanpa error JS), smoke test UI Chrome headless fitur baru **20 cek lulus** (login superuser, Kelola Absensi: peta Leaflet, dropdown titik dinas mengisi koordinat, status PH menampilkan titik strong point anggota + koordinat mengikuti, klik peta masuk/pulang, geocode Nominatim, simpan PH manual + nama strong point di daftar; Jadwal Operasi: peta + geocode + klik peta mengisi lat/lng, tanpa error JavaScript), uji API integrasi PH manual + guard anti-double absensi **23 cek lulus** (tambah PH koordinat kosong → acak radius strong point, daftar memuat strong point + masuk/pulang, kanal ios, laporan harian, duplikat PH 409, scheduler melewati tanggal dengan PH manual, edit PH ganti titik + jam, tambah DK manual dengan titik dinas → `dalam_radius=true`, guard manual sebelum/sesudah rencana), uji API jam palsu **60 cek lulus** untuk login robot superuser, anggota robot, foto wajah, rencana/eksekusi Dinas Kantor 2 hari, PH, operasi, CRUD absensi, dan jadwal; smoke test UI Chrome headless robot lulus (login superuser, dashboard, anggota, jadwal, absensi, aktivitas, logout); uji alur Dinas Kantor dengan jam nyata tanpa fake time **14 cek lulus**; pemulihan rencana robot (tanpa foto tidak membuat rencana; rencana gagal prasyarat diulang otomatis setelah foto diunggah) **13 cek lulus**; kanal absensi per anggota android/ios (migrasi `0046_robot_kanal_absensi.sql`) diuji **23 cek lulus** (DK ios berpasangan, PH android di `absensi_ph` + cermin, tambah manual ios, laporan harian menampilkan kanal android/ios, label kanal Robot dihapus dari dashboard); panduan deploy/uji staging robot ditambahkan di `docs/deploy-vps.md` dan `docs/robot-absensi.md`; build/uji Android dan iOS tidak dijalankan pada perubahan ini).
+Verifikasi sebelumnya: 24 Desember 2026 (allowlist akses web personel + pembaruan wajib versi aplikasi: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` **91 lulus**, `bun run check` + `bun run build` dashboard, `openapi-check` **136 path / 27 schema**, `gradlew :app:compileProduksiDebugKotlin` lulus; iOS belum dapat dikompilasi di Windows).
 Verifikasi sebelumnya: 23 Desember 2026 (modul Mutasi Personel + halaman Foto Wajah Ditolak & status face: 76 test lulus, openapi-check 128 path / 22 schema).
 Verifikasi sebelumnya: 22 Desember 2026 (68 unit test backend + clippy; `bun run check`/`build`
 dashboard & web personel; `gradlew :app:assembleDebug`, `assembleProduksiRelease`,
@@ -87,7 +88,7 @@ Rencana dan status aplikasi iOS (SwiftUI, unlisted App Store): [`ios/README.md`]
 | Mesin penilaian 20/20/30/30 + kategori | unit test `scoring.rs`; hari strong point tetap dinilai, telat kantor diabaikan bila check-in |
 | Dashboard pimpinan + cetak + CSV | Dashboard baru fokus kehadiran & strong point hari ini (filter tanggal + satker); laporan kinerja tetap ada di kode tetapi tidak dijangkau UI |
 | **Peta absensi di dashboard** | `PetaDashboard.svelte` menggambar marker absensi berwarna status, marker check-in strong point (lengkap/TC), titik dinas + radius, dan titik strong point + radius; lapisan dapat dimatikan per kategori, basemap Jalan/Satelit, popup detail, tombol **Layar Penuh** (Fullscreen API; Esc untuk keluar), indikator **Memuat tile peta…**, dan pesan kegagalan bila tile OpenStreetMap tidak dapat dimuat. Memakai endpoint yang ada (`/absensi/harian`, `/ph/rekap/harian`, `/titik-dinas`, `/ph/strong-point`) tanpa endpoint baru |
-| Rekap Absensi bertab + Export PDF | `/absensi/rekap` memiliki tab **Rekap Kehadiran**, **Rekap Harian**, **Verifikasi**, dan **Detail per Orang** dengan filter terpisah; rekap kehadiran memakai **matriks harian** (satu baris per personel, satu kolom per tanggal, maks. 31 hari) berisi status, jam masuk/pulang, telat, pulang cepat; badge status dan **TA/TC/TM** terpisah (mis. DK TC); sesi strong point pagi/sore beserta realisasinya; jadwal PH tanpa absensi tampil PH + TA; sel dapat diklik untuk modal alamat (Nominatim) + peta Leaflet dan rincian sesi. Kartu ringkasan total periode tampil di atas mode Matriks maupun Ringkasan (klik kartu membuka rincian per personel). Tersedia **Export PDF Ringkasan** dan **Export PDF Matriks Harian** (PDF matriks dibagi per minggu); PDF verifikasi/detail tetap ada |
+| Rekap Absensi bertab + Export PDF | `/absensi/rekap` memiliki tab **Rekap Kehadiran**, **Rekap Harian**, **Verifikasi**, dan **Detail per Orang** dengan filter terpisah; rekap kehadiran memakai **matriks harian** (satu baris per personel, satu kolom per tanggal, maks. 31 hari) berisi status, jam masuk/pulang, telat, pulang cepat; **matriks dipaginasi di server** (`page`/`per_page` maks. 100, default dashboard 25, filter `pangkat` di server) agar rentang 31 hari untuk ribuan personel tidak OOM di browser (hanya satu halaman personel yang dikirim & dirender); badge status dan **TA/TC/TM** terpisah (mis. DK TC); sesi strong point pagi/sore beserta realisasinya; jadwal PH tanpa absensi tampil PH + TA; sel dapat diklik untuk modal alamat (Nominatim) + peta Leaflet dan rincian sesi. Kartu ringkasan total periode tampil di atas mode Matriks maupun Ringkasan (klik kartu membuka rincian per personel). Tersedia **Export PDF Ringkasan** dan **Export PDF Matriks Harian** (PDF matriks dibagi per minggu); PDF verifikasi/detail tetap ada |
 | **Rekap Harian ringkas** | Tab **Rekap Harian** dengan filter tanggal (default hari ini) + satker; sub-tab **Ringkasan** berisi kartu **Tidak Absen**, **Jadwal PH** (rincian **Sudah PH**/**Belum PH**), DK, DL, Piket, Operasi, Cuti, Izin, dan Sakit; sub-tab **Peta** menampilkan marker check-in berwarna status, titik dinas + radius, strong point + radius, basemap Jalan/Satelit, dan legenda. Klik kartu membuka daftar personel + tombol Detail; memakai matriks satu hari dan endpoint titik yang ada, tanpa endpoint baru |
 | Profil Saya di dashboard | `/profil` (admin & pimpinan): avatar bersama `Avatar.svelte` di sidebar + header mengikuti foto wajah pertama yang diunggah, ganti password (`POST /auth/change-password`) dengan tombol mata; unggah foto profil manual dihapus; sukses memicu logout dan redirect `/login` |
 | **Avatar dari foto wajah pertama (semua platform)** | Dashboard, web personel, Android, dan iOS memakai foto wajah (face match) pertama yang diunggah (`created_at ASC, id ASC`) sebagai foto profil/avatar; `GET /auth/foto/{id}` fallback ke `personel.foto_path` lama bila belum ada foto wajah; `POST /auth/foto` dipertahankan legacy untuk aplikasi lama; UI unggah foto profil dihapus dari dashboard, web personel, Android, dan iOS; avatar dimuat ulang setelah unggah/hapus foto wajah; `PersonelDto.foto_wajah_url` dan kolom **Foto Wajah** dashboard memakai foto pertama; verifikasi build/web/Android/API (iOS belum dikompilasi di Windows) |
@@ -108,7 +109,8 @@ Rencana dan status aplikasi iOS (SwiftUI, unlisted App Store): [`ios/README.md`]
 | **Modul Mutasi Personel** | Migrasi `0041_mutasi.sql` (`mutasi` + `mutasi_personel`, enum `mutasi_status`/`mutasi_jenis`); halaman **Master Data → Mutasi Personel** (`/mutasi`) dengan tab **Riwayat Mutasi** dan **Mutasi Keluar**, modal buat mutasi multi-select dengan tujuan per baris + tombol bulk **Set Jenis & Tujuan untuk Semua**, modal detail, dan tombol batalkan untuk status terjadwal. Hanya superuser dan admin Polda; tanpa persetujuan dan tanpa lampiran SK. Tanggal hari ini langsung diterapkan; tanggal mendatang disimpan `terjadwal` dan diterapkan otomatis oleh penjadwal (`service/mutasi.rs`, interval 60 detik, tick awal 5 detik, `FOR UPDATE SKIP LOCKED`); gagal validasi → batch `gagal` + `alasan_gagal`. Mutasi keluar Polda menonaktifkan personel (`is_active=false`), mencabut refresh token, melepas atasan/bawahan, menghapus penempatan/jadwal PH mulai tanggal mutasi dan seluruh peran; personel nonaktif dieksklusi dari daftar Data Personel (`ListFilter.hanya_aktif`), matriks, `REKAP_SQL`, `rekap_ph`, dan `rekap_ph_harian`; `PATCH /personel/{id}` menolak pindah satker (diarahkan ke Mutasi Personel) |
 | **Allowlist akses web personel** | Migrasi `0043_akses_web_personel.sql` (tabel `akses_web_personel` + index parsial `aktif`); allowlist default-deny kanal `personel_web` saat `APP__WEB_PERSONEL_ALLOWLIST_ENABLED=true` (default `false`). Hanya `admin_sistem` (superuser) yang dapat mengelola lewat halaman **Pengaturan → Akses Web Personel** (`/akses-web-personel`) dan endpoint `GET/POST /pengaturan/akses-web-personel`, `POST /pengaturan/akses-web-personel/impor`, `PATCH/DELETE /pengaturan/akses-web-personel/{personel_id}`. Penegakan di login, refresh (cabut token bila ditolak), dan `AuthUser` extractor; nonaktif/hapus entri mencabut refresh token `kanal='personel_web'`; `berlaku_sampai` tidak boleh lampau; hanya akun personel aktif yang dapat didaftarkan. Android/iOS tidak terpengaruh. Halaman login web personel menampilkan pesan 403 dari API. Verifikasi: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` 79 lulus, `bun run check` + `bun run build` dashboard, `openapi-check` 131 path / 24 schema |
 | **Pembaruan wajib aplikasi & versi minimum** | Migrasi `0044_versi_aplikasi.sql`: tabel `versi_aplikasi` (unik `platform+channel`, seed android/play, android/apk, ios/appstore) + kolom `refresh_token.app_platform/app_channel/app_version_code`. Backend: `repo/versi_aplikasi.rs`, `service/versi_aplikasi.rs`, `routes/versi_aplikasi.rs` (`GET /aplikasi/versi` & `GET /aplikasi/apk/{nama}` publik; `GET /pengaturan/versi-aplikasi`, `PUT /pengaturan/versi-aplikasi/{platform}/{channel}`, dan `POST /pengaturan/versi-aplikasi/upload-apk` khusus `admin_sistem`), unggah APK multipart maks. 128 MB disimpan di `<APP__UPLOAD_DIR>/apk/` dengan SHA-256 & ukuran dihitung server (`apk_url` relatif `/api/v1/aplikasi/apk/{nama}`), batas body unggah 129 MB (route lain 64 MB), nginx `client_max_body_size 130m`, middleware `middleware/versi.rs` (HTTP 426 `app_update_required` berisi platform/channel/min_version_*/store_url/apk_url/apk_sha256), error `AppError::UpgradeRequired`, klaim JWT `app_platform/app_channel/app_version_code`, env `APP__VERSION_GATE_ENABLED` (default `false`). Dashboard: halaman `/versi-aplikasi` (menu Pengaturan → Versi Aplikasi, khusus superuser; validasi & konfirmasi kenaikan minimum; tombol unggah APK langsung yang mengisi URL/SHA-256/ukuran otomatis). Android `Api.urlAbsolut` me-resolve `apk_url` relatif. Android 1.6.0 (versionCode 8): `InfoAplikasi.kt` deteksi kanal play/apk, header `X-App-*` di semua request, `PerluPembaruanException` + `PembaruanWajib` global, `LayarPembaruan` blocking (Play In-App Updates/tautan toko untuk play; unduh APK + verifikasi SHA-256 + FileProvider installer + `REQUEST_INSTALL_PACKAGES` untuk apk), antrean offline berhenti sementara saat 426; `PembaruanAplikasi` hanya aktif di kanal play. iOS 1.0.3 (build 4): `ApiHeader` dinamis (`X-App-Platform: ios`, `X-App-Channel: appstore`, versi dari Bundle), `ApiError.perluPembaruan`, `StatusPembaruan` + `LayarPembaruanView` blocking dengan tombol Buka App Store, `TokenRefresher` mengirim header & meneruskan 426; belum dikompilasi di Windows. Verifikasi: `cargo fmt --check`, clippy, 91 test lulus (unit enum, validasi kebijakan, evaluasi wajib_update/penegakan, parsing header login, validasi `apk_url` unggahan & sanitasi nama APK, allowlist middleware, route), dashboard check/build, OpenAPI 136 path / 27 schema, Android compile debug produksi lulus |
-| Dokumentasi API | `/docs` (136 path), `/api-docs/openapi.json` |
+| **Aplikasi Robot Absensi** | Folder baru `robot/` (SvelteKit SPA, **Bun**, port dev 5175, deploy `web-robot` 8090) khusus superuser (`admin_sistem`) dengan login kanal `robot` + cookie refresh terpisah `kinerja_robot_refresh`. Migrasi `0045_robot_absensi.sql` + `0046_robot_kanal_absensi.sql` + `0047_robot_jadwal_dinas_luar.sql`: `robot_personel` (rentang jam masuk/pulang + `kanal_absensi` android/ios), `robot_foto_wajah`, `robot_jadwal` (PH/operasi/dinas_luar/izin/cuti/sakit), `robot_aksi` (rencana & log); check constraint `kanal` di `refresh_token`/`absensi`/`absensi_ph` ditambah `robot`. Backend: `repo/robot.rs`, `service/robot.rs` (penjadwal latar belakang, `APP__ROBOT_ENABLED` default true, `APP__ROBOT_INTERVAL_DETIK` default 30), `routes/robot.rs` (`/api/v1/robot/*`: ringkasan, jalankan, personel + tersedia + foto-wajah, jadwal, absensi, aktivitas) — semuanya khusus `admin_sistem`. Perilaku: hari kerja bukan libur → Dinas Kantor dengan jam acak dalam rentang (hindari menit sama dengan absensi sebelumnya), lokasi acak dalam radius titik dinas kantor (hindari lokasi sama), foto referensi acak + variasi gambar server (`image` crate) crop/terang/kontras/warna, metadata liveness & face match acak lulus, `kanal` absensi mengikuti pengaturan anggota (`android`/`ios`); jadwal PH membuat/menautkan `jadwal_ph` + `absensi_ph` & cermin `absensi`, check-in 10–15 menit sebelum & check-out 10–15 menit sesudah, lokasi di radius strong point; Operasi memakai jam & lokasi dari jadwal; Dinas Luar memakai jam check-in/out & koordinat lokasi jadwal ditulis dua baris `absensi` status `dinas_luar` (tidak dibatasi radius, `jarak_m`/`dalam_radius` tetap dihitung terhadap titik dinas); Izin/Cuti/Sakit satu baris. Halaman robot: Dashboard, Anggota Robot (tambah dari data personel, atur rentang jam, unggah foto wajah dipotong pas wajah via MediaPipe 1,22×, hapus dari daftar), Jadwal Robot (Operasi/Pam & Dinas Luar dengan peta Leaflet + geocode Nominatim), Kelola Absensi (tambah/edit/hapus kelompok absensi anggota robot, termasuk status PH / Strong Point dengan titik dari penempatan anggota; dropdown Titik Dinas Personel untuk Dinas Kantor dan Titik Strong Point untuk PH; peta Leaflet klik/geser marker + geocode/reverse geocode untuk lat/lng masuk & pulang), Aktivitas. Guard anti-double absensi: penjadwal tidak membuat/mengeksekusi rencana pada tanggal yang sudah memiliki absensi manual atau dari Kelola Absensi (`ada_absensi_manual_tanggal`), sehingga absensi tidak tercatat ganda. Absensi robot memakai kanal Android/iOS sesuai pengaturan anggota sehingga laporan dashboard tidak menampilkan badge robot (label kanal Robot dihapus; `device_id='robot'` hanya penanda internal). Rencana tidak dibuat sebelum minimal satu foto wajah tersedia; rencana gagal karena prasyarat (foto/titik dinas) dihapus dan dibuat ulang otomatis setelah prasyarat tersedia (tidak ada lagi gagal permanen). UI robot didesain ulang (tema indigo–cyan, header dua baris dengan navigasi atas, kartu rounded, login baru) dan header menampilkan **jam server WITA realtime** dari `GET /api/v1/waktu` (badge PALSU saat jam palsu). Dokumentasi `docs/robot-absensi.md`; deploy `deploy/nginx-robot.conf` + service `web-robot`. Verifikasi: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` **100 lulus** (8 test robot, termasuk validasi status jadwal Dinas Luar dan kanal android/ios), `bun run check`/`build` robot, `bun run check`/`build` dashboard, `openapi-check` **148 path / 27 schema**, uji API integrasi jadwal Dinas Luar 17 cek lulus, smoke UI jadwal Dinas Luar 8 cek lulus, uji API jam palsu 60 cek lulus (login superuser vs admin_polda 403, tambah anggota, unggah foto, rencana & eksekusi DK 2 hari dengan jam/lokasi/foto berbeda, PH check-in/out + cermin, operasi, CRUD absensi manual, edit/hapus jadwal) |
+| Dokumentasi API | `/docs` (148 path), `/api-docs/openapi.json` |
 | Backup script | `deploy/backup.sh` (belum dijadwalkan di server) |
 
 **Belum / pekerjaan lanjutan** — lihat §9 backlog.
@@ -121,9 +123,10 @@ Rencana dan status aplikasi iOS (SwiftUI, unlisted App Store): [`ios/README.md`]
 backend/    Rust 1.99, axum 0.8.9, sqlx 0.9, PostgreSQL 18
 dashboard/  Svelte 5.57, SvelteKit 3.2, Tailwind 4.3, Vite 8.3, Leaflet 1.9 (peta OSM) — kelola dengan **bun**
 personel/   Aplikasi web personel & atasan (SPA mobile-first) — Svelte 5, SvelteKit 3, Tailwind 4, Leaflet, **bun**
+robot/      Aplikasi web Robot Absensi khusus superuser — Svelte 5, SvelteKit 3, Tailwind 4, MediaPipe, Leaflet 1.9, **bun**
 android/    Kotlin 2.4.21, AGP 9.0.1, Gradle 9.3, Compose BOM 2025.06, OkHttp 4.12
-deploy/     docker compose (db :5433, dashboard :8088, personel :8089), nginx, backup.sh
-docs/       PRD.md, penilaian.md, UAT.md, CHECKLIST.md, HANDOFF.md (dokumen ini), deploy-vps.md
+deploy/     docker compose (db :5433, dashboard :8088, personel :8089, robot :8090), nginx, backup.sh
+docs/       PRD.md, penilaian.md, UAT.md, CHECKLIST.md, HANDOFF.md (dokumen ini), deploy-vps.md, robot-absensi.md
 tools/uji/  api-smoke.js (e2e DB uji), openapi-check.js
 ```
 
@@ -151,6 +154,10 @@ bun run check; bun run build                # type-check + build statis ke build
 # Aplikasi web personel (Bun)
 cd personel; bun install; bun run dev       # http://localhost:5174 (proxy /api → :8080)
 bun run check; bun run build                # build statis ke personel/build
+
+# Aplikasi Robot Absensi (Bun) — khusus superuser
+cd robot; bun install; bun run dev          # http://localhost:5175 (proxy /api → :8080)
+bun run check; bun run build                # build statis ke robot/build
 
 # Android
 cd android; .\gradlew.bat :app:assembleProduksiDebug
@@ -389,7 +396,26 @@ mengirim `client=personel_web` dan menyegarkan sesi lewat cookie httpOnly; iOS m
 32. **Rekap kehadiran berbentuk matriks per tanggal.** `GET /api/v1/absensi/matriks`
     mengembalikan satu baris per personel dengan peta tanggal → detail (status, jam, menit telat,
     menit pulang cepat, koordinat, foto). Rentang **maksimal 31 hari** divalidasi di server dan
-    klien. Hari strong point memakai jam/koordinat PH (bukan absensi kantor) bila keduanya ada.
+    klien. **Paginasi server-side:** bila `page` atau `per_page` dikirim (maks. 100; dashboard
+    selalu mengirim `page` + `per_page=25`), respons hanya memuat satu halaman personel urut
+    pangkat tertinggi lalu nama dengan `meta` `{page, per_page, total, total_pages}` dan filter
+    `pangkat` diterapkan di SQL `personel::list`; query absensi/jadwal PH/lepas dinas dibatasi
+    `personel_ids` halaman sehingga server tidak memuat seluruh grid. Tanpa `page`/`per_page`
+    endpoint tetap mengembalikan seluruh personel (kompatibilitas `tools/uji/api-smoke.js`,
+    ekspor PDF, dan klien lama). Jangan mengembalikan matriks penuh ke dashboard untuk cakupan
+    ribuan personel: 149 personel × 28 hari saja ±2,1 MB / 4.172 sel dan membuat browser OOM
+    saat dirender semua; dengan paginasi 25 baris hanya ±343 KB. Hari strong point memakai jam/koordinat PH (bukan absensi kantor) bila keduanya ada.
+    **Filter personel Rekap Kehadiran/Verifikasi/Detail memakai pencarian server-side** via
+    `Combobox` mode `onquery` ke `GET /api/v1/personel?q&satker_id&page&per_page` (cakupan
+    `scope_filter` sama dengan matriks). Jangan pra-muat daftar personel memakai
+    `/personel?per_page=200`: endpoint itu dibatasi 200 per halaman sehingga untuk 11.000+
+    personel hanya 200 pertama yang masuk dan dropdown per satker bisa berisi 1 orang.
+    **Muat bertahap (infinite scroll):** saat belum ada filter satker/polda/polres, halaman
+    100 personel pertama dimuat lalu gulir sampai bawah daftar memanggil halaman berikutnya
+    (`page=2, 3, …`) dan menambahkannya ke combobox (`ada_lagi` dihitung dari
+    `meta.page * meta.per_page < meta.total`); saat filter satker/polda/polres sudah aktif,
+    daftar dimuat sekali (`per_page=200`) tanpa muat bertahap (pencarian `q` tetap ke server).
+    Detail per Orang mengambil `GET /personel/{id}` untuk kartu header (pangkat/NRP/satker).
     Alamat pada modal diambil lewat reverse geocode Nominatim di browser (antrean 1 req/detik,
     cache), bukan disimpan di database. Matriks memuat semua personel aktif dalam cakupan,
     ditambah personel nonaktif yang masih punya data. PDF `/absensi/matriks/ekspor` membagi
@@ -779,6 +805,35 @@ memakai `DefaultBodyLimit` 129 MB dan batas luar `RequestBodyLimitLayer` 129 MB;
 tetap 64 MB. `apk_url` manual tetap boleh `https://`; klien Android me-resolve path relatif lewat
 `Api.urlAbsolut`. Nginx VPS wajib `client_max_body_size 130m`.
 
+73. **Robot Absensi adalah aplikasi web terpisah (`robot/`) dengan backend sendiri di dalam API.**
+Login hanya untuk `admin_sistem` memakai kanal `robot`; cookie refresh-nya terpisah
+(`kinerja_robot_refresh`) agar tidak menimpa sesi dashboard, dan refresh robot mengirim
+`{ client: "robot" }`. Penjadwal (`service/robot.rs`) membuat rencana di `robot_aksi` untuk
+hari ini (WITA), mengecek hari kerja + `hari_libur`, lalu mengeksekusi saat `rencana_at`
+terlewati. Dinas Kantor memilih jam acak dalam rentang anggota dan menghindari menit yang
+sama dengan absensi sebelumnya; lokasi diacak di dalam radius `titik_dinas` kantor satker
+(menghindari lokasi sama); foto referensi acak + variasi gambar (`image` crate) sehingga
+foto tiap hari berbeda; metadata liveness/face match diisi acak yang lulus. Bila ada
+`robot_jadwal` pada tanggal tersebut, Dinas Kantor tidak dibuat: PH membuat/menautkan
+`jadwal_ph` + `absensi_ph` + cermin `absensi` (check-in 10–15 menit sebelum, check-out
+10–15 menit sesudah, lokasi acak di radius strong point), Operasi memakai jam & lokasi
+jadwal, Dinas Luar memakai jam check-in/out & koordinat lokasi jadwal (dua baris `absensi`
+status `dinas_luar`, tidak dibatasi radius), Izin/Cuti/Sakit satu baris masuk. Semua absensi robot memakai `kanal` pengaturan
+anggota (`android`/`ios`, migrasi `0046_robot_kanal_absensi.sql`) agar tidak tampak sebagai
+robot di laporan dashboard; `device_id='robot'` dipertahankan sebagai penanda internal
+pasangan check-in/out dan tidak diekspos di DTO/laporan. Absensi bisa diedit/dihapus lewat
+`/robot/absensi` hanya untuk anggota daftar robot; edit/hapus absensi PH disinkronkan ke
+`absensi_ph`. Status PH / Strong Point dapat ditambahkan manual di Kelola Absensi dengan titik
+strong point dari `penempatan_ph` anggota (membuat/menautkan `jadwal_ph` + `jadwal_ph_personel`,
+menulis `absensi_ph` + cermin `absensi`); daftar absensi PH memuat `strong_point_id`/
+`strong_point_nama`. Penjadwal tidak double absen: sebelum membuat dan sebelum mengeksekusi
+rencana, `ada_absensi_manual_tanggal` memeriksa absensi manual/Kelola Absensi yang tidak tertaut
+`robot_aksi` pada tanggal tersebut; bila ada, rencana tidak dibuat atau dilewati (`dilewati`).
+Web robot memakai `leaflet` + `@types/leaflet` (`PetaPicker.svelte`, `geocode.ts`) untuk peta
+interaktif dan pencarian/reverse alamat Nominatim di form jadwal Operasi dan Kelola Absensi. Penjadwal berjalan otomatis saat backend start/restart (tidak perlu memanggil
+`POST /robot/jalankan` di produksi; endpoint hanya pemicu manual). Detail lengkap:
+`docs/robot-absensi.md`.
+
 ---
 
 ## 4. Konvensi kode
@@ -829,11 +884,18 @@ tetap 64 MB. `apk_url` manual tetap boleh `https://`; klien Android me-resolve p
   (periode + satker), **Rekap Harian** (satu tanggal + satker, kartu ringkasan), **Verifikasi**
   (periode + satker + personel, aksi Setujui + foto), dan **Detail per Orang** (periode + satker
   + personel wajib). Tiap tab punya filter sendiri dan memuat data saat dibuka. Filter satker dan
-  personel memakai `Combobox.svelte` (cari nama/NRP) — jangan diganti `<select>` biasa. Tab
+  personel memakai `Combobox.svelte` (cari nama/NRP) — jangan diganti `<select>` biasa. Filter
+  personel Rekap/Verifikasi/Detail memakai pencarian server-side `onquery` ke `/personel`
+  (debounce 250 ms, label terpilih dipertahankan lewat prop `pilihan`; tanpa filter
+  satker/polda/polres memuat 100 per halaman dan menambah halaman berikutnya saat daftar
+digulir sampai bawah; dengan filter satker/polda/polres sekali muat maks. 200) — jangan
+  memuat seluruh personel ke browser. Tab
   Verifikasi/Detail memakai `GET /absensi/harian` (satu baris per personel per tanggal: masuk &
   pulang digabung, `menit_telat` hanya untuk Dinas Kantor), rekap memakai `GET /absensi/rekap`
-  yang juga mengembalikan total `menit_telat` per personel, sedangkan Rekap Harian memakai
-  `GET /absensi/matriks` satu hari dan menghitung kartu di klien.
+  yang juga mengembalikan total `menit_telat` per personel, sedangkan **Rekap Kehadiran mode
+  Matriks Harian** memakai `GET /absensi/matriks?page&per_page&pangkat` (paginasi server-side,
+  halaman hanya dirender untuk personel di halaman itu) dan Rekap Harian memakai
+  `GET /absensi/matriks` satu hari lalu menghitung kartu di klien.
   Penyetujuan dari tab Verifikasi mengulang `POST /absensi/{id}/verifikasi` untuk setiap
   `perlu_verifikasi_ids` pada baris tanggal tersebut.
 - **Halaman detail** dashboard: `/rencana-kerja/{id}`, `/hasil-kerja/{id}`, dan `/output/{id}`
@@ -1009,6 +1071,14 @@ GET    /dashboard/kehadiran?tanggal=&satker_id=    # dipakai UI baru
 GET    /laporan/penilaian[?format=csv]
 GET    /notifikasi        POST /notifikasi/{id}/baca
 GET    /audit             # admin global & admin Polda
+GET    /robot/ringkasan   POST /robot/jalankan         # khusus superuser (admin_sistem)
+GET|POST /robot/personel  GET /robot/personel/tersedia?q&page&per_page=
+GET|PATCH|DELETE /robot/personel/{personel_id}      # atur rentang jam / hapus dari daftar
+GET|POST /robot/personel/{personel_id}/foto-wajah    GET|DELETE /robot/foto-wajah/{foto_id}
+GET|POST /robot/jadwal?dari&sampai&personel_id       PATCH|DELETE /robot/jadwal/{id}
+GET|POST /robot/absensi?personel_id&status&dari&sampai&q&page&per_page=
+PATCH|DELETE /robot/absensi/{personel_id}/{grup_id}  # tambah/edit/hapus kelompok absensi robot
+GET    /robot/aktivitas?tanggal=&personel_id=&limit=  # log rencana & eksekusi robot
 GET    /health            # di luar /api/v1
 GET    /docs              # di luar /api/v1
 ```
@@ -1034,7 +1104,11 @@ Polda/Polres) · `penempatan_ph` (unik pasangan `personel_id`+`strong_point_id`)
 `mutasi` (batch/SK: nomor_sk, tanggal_sk, tanggal_mutasi, status terjadwal/diterapkan/dibatalkan/gagal, dibuat_oleh, diterapkan_at, alasan_gagal) ·
 `mutasi_personel` (snapshot asal + tujuan per baris: jenis dalam_polda/keluar_polda, satker/unit/jabatan/atasan asal & tujuan, instansi_tujuan) ·
 `akses_web_personel` (allowlist login web personel: PK `personel_id`, `aktif`, `keterangan`, `berlaku_sampai`, `ditambahkan_oleh`, `ditambahkan_at`, `diubah_at`) ·
-`versi_aplikasi` (kebijakan versi per `platform` android/ios + `channel` play/apk/appstore: min/latest code & name, `store_url`, `apk_url`, `apk_sha256`, `apk_size_bytes`, `catatan_rilis`, `aktif`, `diubah_oleh`, `updated_at` AS `diubah_at`; kolom `refresh_token.app_platform/app_channel/app_version_code`).
+`versi_aplikasi` (kebijakan versi per `platform` android/ios + `channel` play/apk/appstore: min/latest code & name, `store_url`, `apk_url`, `apk_sha256`, `apk_size_bytes`, `catatan_rilis`, `aktif`, `diubah_oleh`, `updated_at` AS `diubah_at`; kolom `refresh_token.app_platform/app_channel/app_version_code`) ·
+`robot_personel` (PK `personel_id`, `aktif`, rentang `jam_masuk_*`/`jam_pulang_*`, `kanal_absensi` android/ios, `dibuat_oleh`) ·
+`robot_foto_wajah` (foto referensi robot, path `robot-wajah/…`) ·
+`robot_jadwal` (jadwal `ph/operasi/dinas_luar/izin/cuti/sakit` per tanggal, koordinat, `strong_point_id`, `titik_operasi_id`, `jadwal_ph_id`; constraint status diperbarui migrasi `0047_robot_jadwal_dinas_luar.sql`) ·
+`robot_aksi` (rencana & log eksekusi unik `personel_id+tanggal+sesi_key`, `rencana_at`, `hasil`, `pesan`, `absensi_id`, `absensi_ph_id`, `data jsonb`; check `kanal` menyertakan `robot`).
 
 `personel.nrp` hanya wajib untuk `jenis_akun='personel'`; `personel.username` hanya wajib
 untuk `jenis_akun='admin'` (constraint `personel_identitas_check`).
@@ -1044,7 +1118,7 @@ fallback bulanan, hapus pola mingguan, pengaturan jam buka `0029`, enum status &
 `personel.sedang_pendidikan` `0032`, kolom liveness `0033`, `absensi.tugas_luar` `0034`, kolom lanjutan strong point `0035`, kolom `kanal` audit `0036`,
 tabel modul Operasi `0037`, kolom liveness `absensi_ph` `0038`, tabel token push `personel_push_token`
 dan log `push_terkirim` `0039`, tabel `personel_wajah_embedding` + kolom `face_match_*` `0040`,
-tabel `mutasi` + `mutasi_personel` + enum status/jenis mutasi `0041`, tabel `akses_web_personel` `0043`, tabel `versi_aplikasi` + kolom `refresh_token.app_*` `0044`). Status absensi `libur_nasional` menggantikan nama lama
+tabel `mutasi` + `mutasi_personel` + enum status/jenis mutasi `0041`, tabel `akses_web_personel` `0043`, tabel `versi_aplikasi` + kolom `refresh_token.app_*` `0044`, tabel Robot Absensi + kanal `robot` `0045`, kanal `robot_personel.kanal_absensi` `0046`, status `dinas_luar` pada jadwal robot `0047`). Status absensi `libur_nasional` menggantikan nama lama
 `ph` (nama `ph` sekarang khusus modul PH).
 Tambah migrasi baru = file `000N_nama.sql` lalu `sqlx migrate run` + `cargo sqlx prepare` bila
 memakai `query!` (saat ini semua runtime query, jadi `.sqlx` belum diperlukan).
@@ -1075,6 +1149,7 @@ memakai `query!` (saat ini semua runtime query, jadi `.sqlx` belum diperlukan).
 | Push FCM | `cargo test`; uji API dry-run + jam palsu (`POST /dev/waktu`, `POST /dev/push/jalankan`); `bun run check`/`build` personel; `gradlew :app:compileProduksiDebugKotlin` + `:app:compileStagingDebugKotlin` | 68 test backend; endpoint token, checkin, ph_h1, ph_60, checkout, piket_8, idempotensi, hapus token lulus via API + DB uji; web personel check/build lulus; Android kedua flavor debug kompilasi lulus. iOS belum dikompilasi di Windows; uji FCM iOS di iPhone fisik (APNs) dan web di HTTPS + VAPID key |
 | Android | `.\gradlew.bat :app:assembleProduksiDebug` / `:app:assembleStagingDebug` | APK debug flavor produksi & staging; release diuji dengan `build-release.bat`/`build-staging.bat` |
 | Seed VPS | `cargo run --bin seed -- --reset --vps` (DB uji) | 40 personel, penempatan titik tetap, jadwal PH bulan berjalan, absensi & rekap PH sampai hari ini (maks. 19), status rencana/hasil/output lengkap |
+| **Robot Absensi** | `cargo fmt --check`; `cargo clippy --all-targets -- -D warnings`; `cargo test`; `cd robot; bun run check; bun run build`; `bun tools/uji/openapi-check.js`; uji API jam palsu | 100 unit test backend (8 test robot: radius lokasi, jam acak/anti-sama, offset PH 10–15 menit, metadata face/liveness, normalisasi/variasi JPEG, konversi WITA, validasi status jadwal termasuk Dinas Luar, validasi kanal android/ios); robot 0 error + build; OpenAPI 148 path / 27 schema; uji API integrasi jadwal Dinas Luar 17 cek lulus (validasi 422 koordinat/jam, tambah/edit/daftar, konflik 409, scheduler membuat rencana masuk & pulang, check-in 09:30 & check-out 14:30 dalam grup sama, lokasi luar radius `dalam_radius=false`, `robot_aksi` berhasil, kanal android; migrasi `0047` diterapkan ke DB uji & demo); smoke UI jadwal Dinas Luar 8 cek lulus (opsi Dinas Luar, label jam, tanpa field titik operasi, peta + geocode, klik peta mengisi lat/lng, simpan lewat UI, tampil di daftar, tanpa error JS); uji API integrasi PH manual + guard anti-double absensi 23 cek lulus (tambah PH koordinat kosong → acak radius strong point, daftar memuat strong point + masuk/pulang, kanal ios, laporan harian, duplikat PH 409, scheduler melewati tanggal dengan PH manual, edit PH ganti titik + jam, tambah DK manual dengan titik dinas → `dalam_radius=true`, guard manual sebelum/sesudah rencana); uji API jam palsu 60 cek lulus (DK 2 hari jam/lokasi/foto berbeda, PH, operasi, CRUD absensi, jadwal); smoke test UI Chrome headless lulus (login superuser, dashboard, anggota, jadwal, absensi, aktivitas, logout); smoke UI fitur Kelola Absensi PH/peta/geocode/guard 20 cek lulus (peta Leaflet tampil, dropdown titik dinas + titik strong point mengisi koordinat, koordinat PH mengikuti penempatan, klik peta masuk/pulang, geocode Nominatim, simpan PH manual lewat UI dan nama strong point tampil di daftar, peta + geocode jadwal Operasi, tanpa error JS); pengujian interaktif CRUD manual lewat UI belum dijalankan (CRUD sudah diuji via API); uji alur Dinas Kantor dengan jam nyata tanpa fake time 14 cek lulus (jam acak dalam rentang 08:00–08:10/08:15–08:20 WITA, lokasi dalam radius 20 m, foto JPEG, metadata liveness/face match); uji kanal absensi android/ios 23 cek lulus (DK dengan kanal ios + check-out berpasangan lewat penanda internal, PH dengan kanal android di `absensi_ph` + cermin `absensi`, tambah absensi manual kanal ios, `/absensi/harian` menampilkan `masuk_kanal`/`pulang_kanal` android/ios, kanal selain android/ios ditolak 422; migrasi `0046` diterapkan ke DB uji & demo); uji pemulihan rencana 13 cek lulus (tanpa foto → tidak ada rencana/gagal; unggah foto → rencana dibuat & check-in dieksekusi; foto dihapus sebelum check-out → gagal; unggah ulang → rencana gagal dihapus & check-out berhasil); smoke test UI Chrome headless + tangkapan layar lulus (login baru, header dua baris dengan jam server WITA 10:52:01, 5 halaman tanpa error/overflow) |
 
 Jangan menjalankan skrip e2e pada `kinerja_db` (data demo untuk uji manual). Skrip men-spawn
 API sendiri di port 8091; pastikan tidak ada `kinerja-api.exe` lain yang mengunci `target/debug`.
@@ -1326,3 +1401,7 @@ lalu sesuaikan `docs/penilaian.md`. Jangan mengubah `nilai_akhir` tanpa memperba
 `penilaian_detail`.
 
 Bila menambah endpoint: perbarui `openapi.json` dan (bila perlu) dokumentasi di `docs/PRD.md`.
+
+Aplikasi Robot Absensi: lihat `docs/robot-absensi.md`. Verifikasi cepat robot:
+`cd robot; bun run check; bun run build` lalu login superuser di http://localhost:5175;
+scheduler backend dapat diuji dengan `POST /api/v1/dev/waktu` (development) + `POST /api/v1/robot/jalankan`.

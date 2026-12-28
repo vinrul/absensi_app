@@ -21,6 +21,7 @@ use crate::repo::satker::{self, SatkerRow};
 pub fn kanal_login_diizinkan(jenis_akun: JenisAkun, kanal: KanalLogin) -> bool {
     match kanal {
         KanalLogin::Web => true,
+        KanalLogin::Robot => jenis_akun == JenisAkun::Admin,
         KanalLogin::Android | KanalLogin::PersonelWeb | KanalLogin::Ios => {
             jenis_akun == JenisAkun::Personel
         }
@@ -487,6 +488,15 @@ mod tests {
         assert!(!kanal_login_diizinkan(
             JenisAkun::Admin,
             KanalLogin::PersonelWeb
+        ));
+    }
+
+    #[test]
+    fn robot_hanya_untuk_akun_admin() {
+        assert!(kanal_login_diizinkan(JenisAkun::Admin, KanalLogin::Robot));
+        assert!(!kanal_login_diizinkan(
+            JenisAkun::Personel,
+            KanalLogin::Robot
         ));
     }
 

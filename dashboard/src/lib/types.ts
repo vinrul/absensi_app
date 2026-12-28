@@ -283,6 +283,12 @@ export interface AbsensiMatriksPersonel {
 export interface AbsensiMatriksResponse {
 	rentang: { dari: string; sampai: string };
 	tanggal: string[];
+	meta?: {
+		page: number;
+		per_page: number;
+		total: number;
+		total_pages: number;
+	};
 	data: AbsensiMatriksPersonel[];
 }
 

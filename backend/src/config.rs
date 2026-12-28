@@ -109,6 +109,10 @@ pub struct Settings {
     /// Default `false` (mode rilis jembatan); set `true` setelah semua kanal
     /// memiliki rilis yang mengenali header versi dan menangani 426.
     pub version_gate_enabled: bool,
+    /// Aktifkan penjadwal Robot Absensi (membuat rencana & absensi otomatis).
+    pub robot_enabled: bool,
+    /// Selang penjadwal Robot Absensi (detik). Default 30 detik, minimal 5 detik.
+    pub robot_interval_detik: u64,
 }
 
 fn var(key: &str) -> Option<String> {
@@ -212,6 +216,13 @@ impl Settings {
                 .unwrap_or(80),
             web_personel_allowlist_enabled: flag_var("WEB_PERSONEL_ALLOWLIST_ENABLED", false),
             version_gate_enabled: flag_var("VERSION_GATE_ENABLED", false),
+            robot_enabled: flag_var("ROBOT_ENABLED", true),
+            robot_interval_detik: var("ROBOT_INTERVAL_DETIK")
+                .map(|v| v.parse::<u64>())
+                .transpose()
+                .map_err(|_| "APP__ROBOT_INTERVAL_DETIK harus berupa angka".to_string())?
+                .unwrap_or(30)
+                .max(5),
         })
     }
 }

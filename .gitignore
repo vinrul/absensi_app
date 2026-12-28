@@ -26,6 +26,11 @@
 /personel/uji-*.png
 /personel/static/uji-masuk.html
 
+# Aplikasi Robot Absensi
+/robot/node_modules/
+/robot/build/
+/robot/.svelte-kit/
+
 # Android
 /android/.gradle/
 /android/build/

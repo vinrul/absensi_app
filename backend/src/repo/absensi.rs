@@ -512,6 +512,8 @@ pub struct LepasDinasRow {
 pub struct ListHarianFilter {
     pub satker_ids: Vec<Uuid>,
     pub personel_id: Option<Uuid>,
+    /// Daftar personel yang dibatasi (mis. satu halaman matriks). Kosong = semua.
+    pub personel_ids: Vec<Uuid>,
     pub dari: Option<NaiveDate>,
     pub sampai: Option<NaiveDate>,
     /// `true` = hanya tanggal yang masih memiliki absensi menunggu verifikasi.
@@ -737,6 +739,7 @@ const HARIAN_SELECT: &str = r#"
       ) phd ON phd.personel_id = a.personel_id AND phd.tanggal = a.tanggal
      WHERE a.satker_id = ANY($1::uuid[])
        AND ($2::uuid IS NULL OR a.personel_id = $2)
+       AND (cardinality($8::uuid[]) = 0 OR a.personel_id = ANY($8::uuid[]))
        AND ($3::date IS NULL OR a.tanggal >= $3)
        AND ($4::date IS NULL OR a.tanggal <= $4)
      GROUP BY a.personel_id, a.tanggal, a.satker_id,
@@ -754,6 +757,7 @@ const HARIAN_COUNT: &str = r#"
             FROM absensi a
            WHERE a.satker_id = ANY($1::uuid[])
              AND ($2::uuid IS NULL OR a.personel_id = $2)
+             AND (cardinality($6::uuid[]) = 0 OR a.personel_id = ANY($6::uuid[]))
              AND ($3::date IS NULL OR a.tanggal >= $3)
              AND ($4::date IS NULL OR a.tanggal <= $4)
            GROUP BY a.personel_id, a.tanggal
@@ -773,6 +777,7 @@ pub async fn list_harian(
         .bind(filter.perlu_verifikasi)
         .bind(filter.limit)
         .bind(filter.offset)
+        .bind(&filter.personel_ids)
         .fetch_all(pool)
         .await?;
 
@@ -782,6 +787,7 @@ pub async fn list_harian(
         .bind(filter.dari)
         .bind(filter.sampai)
         .bind(filter.perlu_verifikasi)
+        .bind(&filter.personel_ids)
         .fetch_one(pool)
         .await?;
 
@@ -796,6 +802,7 @@ pub async fn lepas_dinas_matriks(
     dari: NaiveDate,
     sampai: NaiveDate,
     personel_id: Option<Uuid>,
+    personel_ids: &[Uuid],
 ) -> AppResult<Vec<LepasDinasRow>> {
     const SQL: &str = r#"
         SELECT p.personel_id,
@@ -807,6 +814,7 @@ pub async fn lepas_dinas_matriks(
            AND p.status_kehadiran IN ('piket', 'operasi')
            AND p.satker_id = ANY($1::uuid[])
            AND ($2::uuid IS NULL OR p.personel_id = $2)
+           AND (cardinality($5::uuid[]) = 0 OR p.personel_id = ANY($5::uuid[]))
            AND (p.captured_at AT TIME ZONE 'Asia/Makassar')::date
                BETWEEN greatest($3::date, m.tanggal + 1) AND $4
            AND NOT EXISTS (
@@ -824,6 +832,7 @@ pub async fn lepas_dinas_matriks(
         .bind(personel_id)
         .bind(dari)
         .bind(sampai)
+        .bind(personel_ids)
         .fetch_all(pool)
         .await?)
 }

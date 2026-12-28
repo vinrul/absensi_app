@@ -65,6 +65,8 @@ pub enum KanalLogin {
     Android,
     PersonelWeb,
     Ios,
+    /// Aplikasi Robot Absensi (khusus superuser/admin sistem).
+    Robot,
 }
 
 impl KanalLogin {
@@ -74,6 +76,7 @@ impl KanalLogin {
             Self::Android => "android",
             Self::PersonelWeb => "personel_web",
             Self::Ios => "ios",
+            Self::Robot => "robot",
         }
     }
 
@@ -83,6 +86,7 @@ impl KanalLogin {
             "android" => Some(Self::Android),
             "personel_web" => Some(Self::PersonelWeb),
             "ios" => Some(Self::Ios),
+            "robot" => Some(Self::Robot),
             _ => None,
         }
     }
@@ -557,6 +561,7 @@ mod tests {
             KanalLogin::Android,
             KanalLogin::PersonelWeb,
             KanalLogin::Ios,
+            KanalLogin::Robot,
         ] {
             assert_eq!(KanalLogin::dari_str(kanal.as_str()), Some(kanal));
         }

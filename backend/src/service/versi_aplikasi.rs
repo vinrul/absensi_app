@@ -104,7 +104,7 @@ pub fn info_dari_login(
     let platform = match client {
         KanalLogin::Android => Some(PlatformAplikasi::Android),
         KanalLogin::Ios => Some(PlatformAplikasi::Ios),
-        KanalLogin::Web | KanalLogin::PersonelWeb => None,
+        KanalLogin::Web | KanalLogin::PersonelWeb | KanalLogin::Robot => None,
     };
     let Some(platform) = platform else {
         return Ok(None);

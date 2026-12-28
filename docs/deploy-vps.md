@@ -5,13 +5,16 @@ Panduan ini memasang aplikasi **tanpa Docker** di satu VPS:
 - **API Rust** berjalan sebagai layanan systemd di `127.0.0.1:7085` (tidak terbuka ke internet).
 - **Dashboard** (SPA) disajikan nginx dari `/var/www/absensi` pada `https://absensi.jagradewata.id`.
 - **Web personel** (SPA) disajikan nginx dari `/var/www/personel` pada `https://personel.jagradewata.id`.
+- **Web robot** (SPA khusus superuser) disajikan nginx dari `/var/www/robot` pada
+  `https://robot.jagradewata.id` (staging: `https://robot-staging.vinrul.my.id`; sesuaikan
+  dengan domain yang dipakai).
 - Kedua domain memakai **mTLS Cloudflare** (`ssl_verify_client on`), sehingga origin hanya menerima
   koneksi yang membawa sertifikat klien Cloudflare.
 - **PostgreSQL** berjalan lokal di VPS dan hanya mendengarkan `127.0.0.1`.
 
 ```
 pengguna ──HTTPS──▶ Cloudflare ──mTLS──▶ nginx :443 ──/api,/files──▶ 127.0.0.1:7085 (API)
-                                        └──/_app, halaman──▶ /var/www/{absensi,personel}
+                                        └──/_app, halaman──▶ /var/www/{absensi,personel,robot}
                                                                  │
                                                           PostgreSQL 127.0.0.1:5432
 ```
@@ -67,7 +70,8 @@ sudo mkdir -p /opt/absensi \
               /etc/absensi \
               /var/lib/absensi/uploads \
               /var/www/absensi \
-              /var/www/personel
+              /var/www/personel \
+              /var/www/robot
 
 sudo chown -R absensi:absensi /opt/absensi /var/lib/absensi
 sudo chmod 750 /var/lib/absensi /var/lib/absensi/uploads
@@ -82,6 +86,7 @@ sudo chmod 750 /var/lib/absensi /var/lib/absensi/uploads
 | `/var/lib/absensi/uploads` | Foto absensi/strong point, lampiran, bukti output |
 | `/var/www/absensi` | Hasil `dashboard/build` |
 | `/var/www/personel` | Hasil `personel/build` |
+| `/var/www/robot` | Hasil `robot/build` (aplikasi Robot Absensi) |
 
 ---
 
@@ -139,6 +144,34 @@ sudo find /var/www/absensi /var/www/personel -type d -exec chmod 755 {} +
 sudo find /var/www/absensi /var/www/personel -type f -exec chmod 644 {} +
 ```
 
+### 3.4 Robot Absensi
+
+Aplikasi web terpisah untuk superuser (`/var/www/robot`). Build harus memuat `siap_bali_rev.png`
+(sudah ada di `robot/static/`) dan folder `mediapipe/` untuk crop wajah di browser:
+
+```bash
+cd robot
+bun install --frozen-lockfile
+bun run check
+bun run build
+```
+
+Salin hasil build ke VPS:
+
+```bash
+rsync -az --delete robot/build/ user@vps:/tmp/robot-build/
+
+# di VPS
+sudo rsync -a --delete /tmp/robot-build/ /var/www/robot/
+sudo chown -R www-data:www-data /var/www/robot
+sudo find /var/www/robot -type d -exec chmod 755 {} +
+sudo find /var/www/robot -type f -exec chmod 644 {} +
+```
+
+Aplikasi robot memerlukan biner API yang sudah memuat modul robot (migrasi
+`0045_robot_absensi.sql` dan `0046_robot_kanal_absensi.sql` serta endpoint `/api/v1/robot/*`).
+Tanpa itu halaman robot akan mendapat 404 dari API.
+
 ---
 
 ## 4. Database PostgreSQL
@@ -180,11 +213,13 @@ APP__UPLOAD_DIR=/var/lib/absensi/uploads
 APP__RUN_MIGRATIONS=true
 APP__COOKIE_SECURE=true
 APP__ALLOW_FAKE_TIME=false
+APP__ROBOT_ENABLED=true
+APP__ROBOT_INTERVAL_DETIK=30
 APP__MOCK_LOCATION_POLICY=reject
 APP__ABSENSI_REQUIRE_LIVENESS=false
 APP__STRONG_POINT_REQUIRE_LIVENESS=false
 APP__RATE_LIMIT_ENABLED=false
-APP__CORS_ORIGINS=https://absensi.jagradewata.id,https://personel.jagradewata.id
+APP__CORS_ORIGINS=https://absensi.jagradewata.id,https://personel.jagradewata.id,https://robot.jagradewata.id
 APP__CHROME_PATH=/usr/bin/google-chrome
 APP__PUSH_ENABLED=false
 APP__PUSH_DRY_RUN=false
@@ -488,11 +523,24 @@ Buat `/etc/nginx/sites-available/personel` dengan isi yang sama, ganti:
 - `server_name` menjadi `personel.jagradewata.id`
 - `root` menjadi `/var/www/personel`
 
-### 8.4 Aktifkan
+### 8.4 Robot Absensi — `robot.jagradewata.id` (staging: `robot-staging.vinrul.my.id`)
+
+Buat `/etc/nginx/sites-available/robot` dengan isi yang sama seperti §8.2, ganti:
+
+- `server_name` menjadi `robot.jagradewata.id` (staging: `robot-staging.vinrul.my.id`)
+- `root` menjadi `/var/www/robot`
+- `client_max_body_size 70m;` (cukup untuk unggah hingga 10 foto wajah × 5 MB per permintaan)
+
+Blok `/files/` tidak wajib untuk robot; foto absensi diakses lewat URL `/api/v1/files/...`
+yang sudah dicakup `location /api/`. Pastikan DNS domain robot diproksikan Cloudflare ke origin
+yang sama agar mTLS tetap bekerja.
+
+### 8.5 Aktifkan
 
 ```bash
 sudo ln -s /etc/nginx/sites-available/absensi  /etc/nginx/sites-enabled/absensi
 sudo ln -s /etc/nginx/sites-available/personel /etc/nginx/sites-enabled/personel
+sudo ln -s /etc/nginx/sites-available/robot    /etc/nginx/sites-enabled/robot
 sudo rm -f /etc/nginx/sites-enabled/default
 sudo nginx -t
 sudo systemctl reload nginx
@@ -501,9 +549,10 @@ sudo systemctl reload nginx
 > `http2` sengaja tidak diaktifkan agar kompatibel dengan nginx 1.24 (Ubuntu 24.04).
 > Bila memakai nginx ≥ 1.25.1, tambahkan `http2 on;` di dalam kedua `server` 443.
 
-### 8.5 Uji
+### 8.6 Uji
 
-Lewat browser: `https://absensi.jagradewata.id` dan `https://personel.jagradewata.id`.
+Lewat browser: `https://absensi.jagradewata.id`, `https://personel.jagradewata.id`, dan
+`https://robot.jagradewata.id` (atau domain staging masing-masing).
 
 Uji bahwa origin menolak koneksi tanpa sertifikat klien Cloudflare:
 
@@ -598,17 +647,20 @@ sudo systemctl start absensi-api
 # frontend (dari mesin pengembang)
 rsync -az --delete dashboard/build/ user@vps:/tmp/dashboard-build/
 rsync -az --delete personel/build/  user@vps:/tmp/personel-build/
+rsync -az --delete robot/build/     user@vps:/tmp/robot-build/
 ```
 
 ```bash
 # di VPS
 sudo rsync -a --delete /tmp/dashboard-build/ /var/www/absensi/
 sudo rsync -a --delete /tmp/personel-build/  /var/www/personel/
-sudo chown -R www-data:www-data /var/www/absensi /var/www/personel
+sudo rsync -a --delete /tmp/robot-build/     /var/www/robot/
+sudo chown -R www-data:www-data /var/www/absensi /var/www/personel /var/www/robot
 ```
 
-Migrasi baru dijalankan otomatis saat API start (`APP__RUN_MIGRATIONS=true`). Jangan jalankan
-seed `--reset` pada database produksi.
+Migrasi baru dijalankan otomatis saat API start (`APP__RUN_MIGRATIONS=true`), termasuk
+`0045_robot_absensi.sql` dan `0046_robot_kanal_absensi.sql` untuk Robot Absensi. Jangan
+jalankan seed `--reset` pada database produksi.
 
 Setelah biner API baru (migrasi `0040_face_match.sql`) terpasang dan sidecar face match
 berjalan, jalankan backfill embedding foto wajah yang sudah ada (panduan lengkap di
@@ -670,6 +722,8 @@ ditolak 422.
 | Foto tidak muncul | Pastikan `ReadWritePaths` mencakup `/var/lib/absensi` dan file dapat dibaca user `absensi`. |
 | `APP__JWT_SECRET minimal 32 karakter` | Isi dengan `openssl rand -hex 32`. |
 | Seed gagal FK | Jangan mencampur profil: `--vps` membutuhkan database kosong/`--reset`. |
+| `/api/v1/robot/*` → 404 | Biner API belum memuat modul robot atau belum di-restart; pasang biner terbaru dan pastikan migrasi `0045`–`0046` berjalan. |
+| Halaman robot 404 saat refresh | Pastikan `server_name`/`root /var/www/robot` dan `try_files $uri $uri/ /index.html;` terpasang. |
 
 ---
 
@@ -678,7 +732,8 @@ ditolak 422.
 - [ ] `systemctl is-active absensi-api` → `active`
 - [ ] `curl -fsS http://127.0.0.1:7085/health` → `{"status":"ok"}`
 - [ ] `sudo nginx -t` → `syntax is ok`
-- [ ] Login dashboard `superuser` dan web personel `85000001`
+- [ ] Login dashboard `superuser`, web personel `85000001`, dan Robot Absensi (domain robot) dengan akun `admin_sistem`
+- [ ] `GET /api/v1/robot/ringkasan` tanpa token menjawab 401 (bukan 404)
 - [ ] Rekap absensi menampilkan data 1–19 (sesuai tanggal deploy)
 - [ ] Jadwal strong point menampilkan Regu 1 (1–15) dan Regu 2 (16–akhir bulan)
 - [ ] Export PDF rekap absensi, jadwal strong point, dan rekap strong point berhasil

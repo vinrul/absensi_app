@@ -18,7 +18,8 @@ Dokumen pendamping:
 | [`docs/penilaian.md`](docs/penilaian.md) | Rumus perhitungan nilai per indikator |
 | [`docs/UAT.md`](docs/UAT.md) | Checklist uji terima per peran |
 | [`docs/fake-gps.md`](docs/fake-gps.md) | Deteksi lokasi tiruan, kebijakan `flag`/`reject`, dan cara menguji di development |
-| [`docs/deploy-vps.md`](docs/deploy-vps.md) | Deploy VPS: systemd, nginx mTLS, dashboard/personel, seed demo Ditreskrimsus |
+| `docs/deploy-vps.md` | Deploy VPS: systemd, nginx mTLS, dashboard/personel, seed demo Ditreskrimsus |
+| [`docs/robot-absensi.md`](docs/robot-absensi.md) | Aplikasi Robot Absensi (login superuser, pengaturan dinas kantor, jadwal PH/operasi/dinas luar/izin, kelola absensi) |
 | `AGENTS.md` | Aturan singkat untuk agent AI |
 
 ## Isi repositori
@@ -27,7 +28,8 @@ Dokumen pendamping:
 |---|---|---|
 | `backend/` | REST API, autentikasi, geofencing, mesin penilaian | Rust (axum 0.8, sqlx 0.9, PostgreSQL 18) |
 | `dashboard/` | Dashboard pimpinan & admin (SPA) | Svelte 5, SvelteKit 3, Tailwind CSS 4 — **Bun** |
-| `personel/` | Aplikasi web personel & atasan langsung (SPA mobile-first) | Svelte 5, SvelteKit 3, Tailwind CSS 4, Leaflet — **Bun** |
+| `personel/` | Aplikasi web personel & atasan langsung (SPA mobile-first) | Svelte 5, SvelteKit 3, Tailwind CSS 4, Leaflet â€” **Bun** |
+| `robot/` | Aplikasi web Robot Absensi khusus superuser (absensi otomatis + jadwal PH/operasi/dinas luar/izin + kelola absensi) | Svelte 5, SvelteKit 3, Tailwind CSS 4, MediaPipe â€” **Bun** |
 | `android/` | Aplikasi personel (absensi GPS, offline queue) | Kotlin, Jetpack Compose, OkHttp |
 | `deploy/` | Docker Compose, nginx, backup, contoh env | Docker |
 
@@ -151,7 +153,24 @@ host/port terpisah. Contoh: salin ke `deploy/data/web-personel/` lalu jalankan
 > Web personel **wajib memakai HTTPS** di produksi (kecuali `localhost`) agar browser
 > mengizinkan geolocation dan kamera.
 
-### 4. Aplikasi Android
+### 4. Aplikasi Robot Absensi (Bun)
+
+```powershell
+cd F:\absensi_polda_bali\robot
+bun install                    # lockfile resmi: bun.lock
+bun run dev                    # http://localhost:5175 (proxy /api → :8080)
+bun run check
+bun run build                  # hasil statis di robot/build
+```
+
+Aplikasi terpisah khusus **superuser** (`admin_sistem`) untuk mengelola absensi otomatis
+anggota tertentu: rentang jam masuk/pulang kantor, foto wajah referensi yang dipotong pas
+wajah, jadwal PH/Operasi/Dinas Luar/Izin/Cuti/Sakit, serta halaman tambah/edit/hapus absensi. Detail
+lengkap: [`docs/robot-absensi.md`](docs/robot-absensi.md). Untuk produksi, salin isi
+`robot/build` ke `deploy/data/web-robot/` lalu jalankan `docker compose up -d web-robot`
+(port default `8090`).
+
+### 5. Aplikasi Android
 
 ```powershell
 cd F:\absensi_polda_bali\android
@@ -283,7 +302,7 @@ Catatan:
 - Emulator berjalan lebih cepat dengan `-gpu host -cores 4 -memory 4096`; bila emulator crash,
   ganti ke `-gpu swiftshader_indirect`.
 
-### 4. Fake server / jam server palsu (development)
+### 6. Fake server / jam server palsu (development)
 
 Backend dapat memakai tanggal dan jam palsu untuk menguji absensi tanpa mengubah jam
 komputer. Fitur ini **hanya untuk development** dan hanya aktif bila

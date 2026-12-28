@@ -5,8 +5,9 @@ di sana ada status, keputusan teknis, jebakan, dan backlog berprioritas.
 
 ## Aturan wajib
 
-1. **Dashboard dan web personel memakai Bun.** `cd dashboard && bun install && bun run dev|check|build`;
-   `cd personel && bun install && bun run dev|check|build`. Jangan membuat `package-lock.json`;
+1. **Dashboard, web personel, dan web robot memakai Bun.** `cd dashboard && bun install && bun run dev|check|build`;
+   `cd personel && bun install && bun run dev|check|build`;
+   `cd robot && bun install && bun run dev|check|build`. Jangan membuat `package-lock.json`;
    lockfile resmi adalah `bun.lock`.
 2. **Jangan mengubah versi inti tanpa memeriksa kompatibilitas tiga arah**:
    AGP ↔ Gradle ↔ compileSdk (lihat HANDOFF §3.7), dan SvelteKit 3 ↔ Vite 8 ↔ Tailwind 4.
@@ -33,6 +34,7 @@ di sana ada status, keputusan teknis, jebakan, dan backlog berprioritas.
 cd backend;  cargo fmt --check; cargo clippy --all-targets -- -D warnings; cargo test
 cd dashboard; bun run check; bun run build
 cd personel;  bun run check; bun run build
+cd robot;     bun run check; bun run build
 cd android;  .\gradlew.bat :app:assembleDebug
 # release bertanda tangan (butuh android\keystore.properties):
 cd android;  .\build-release.bat

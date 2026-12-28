@@ -33,7 +33,6 @@
 	import {
 		labelSemuaSatker,
 		opsiSatkerWilayah,
-		personelDalamWilayah,
 		satkerEfektif
 	} from '#lib/satker';
 	import { alamatDariKoordinat } from '#lib/geocode';
@@ -74,8 +73,14 @@
 		TAB.filter((item) => !(item.id === 'verifikasi' && verifikasiDibatasi))
 	);
 	let satkerList = $state<Satker[]>([]);
-	let personelList = $state<Personel[]>([]);
 	let siapMuat = $state(false);
+
+	type OpsiPersonel = { value: string; label: string; keterangan?: string };
+	let rekapPersonelPilihan = $state<OpsiPersonel | null>(null);
+	let verifPersonelPilihan = $state<OpsiPersonel | null>(null);
+	let detailPersonelPilihan = $state<OpsiPersonel | null>(null);
+	let detailPersonel = $state<Personel | null>(null);
+	let tokenDetailPersonel = 0;
 
 	function tanggalHariIni() {
 		const bagian = new Intl.DateTimeFormat('en-CA', {
@@ -129,13 +134,11 @@
 
 	    let modeRekap = $state<'matriks' | 'ringkasan'>('matriks');
 	    let matriks = $state<AbsensiMatriksResponse | null>(null);
-	    const matriksTampil = $derived(
-	        urutPangkat(
-	            filter.rekap.pangkat
-	                ? (matriks?.data ?? []).filter((row) => row.pangkat === filter.rekap.pangkat)
-	                : (matriks?.data ?? [])
-	        )
-	    );
+	    let halamanMatriks = $state(1);
+	    let perPageMatriks = $state(25);
+	    let totalMatriks = $state(0);
+	    let tokenRekap = 0;
+	    const matriksTampil = $derived(urutPangkat(matriks?.data ?? []));
 	    const opsiPangkatRekap = $derived.by(() => {
 	        const daftar = new Set<string>();
 	        for (const row of rekap) if (row.pangkat) daftar.add(row.pangkat);
@@ -212,13 +215,25 @@
 
 	const tabAktif = $derived(tabTampil.find((item) => item.id === tab) ?? TAB[0]);
 	const satkerMap = $derived(new Map(satkerList.map((s) => [s.id, s.nama])));
-	const detailPersonel = $derived(
-		personelList.find((p) => p.id === filter.detail.personel_id) ?? null
-	);
-
-	function personelUntuk(rootId: string) {
-		return personelDalamWilayah(personelList, satkerList, rootId);
-	}
+	const detailPersonelTampil = $derived.by(() => {
+		if (detailPersonel) {
+			return {
+				inisial: detailPersonel.nama.charAt(0),
+				nama: detailPersonel.nama,
+				keterangan: [detailPersonel.pangkat, detailPersonel.nrp, detailPersonel.satker_nama]
+					.filter(Boolean)
+					.join(' · ')
+			};
+		}
+		if (detailPersonelPilihan) {
+			return {
+				inisial: detailPersonelPilihan.label.charAt(0),
+				nama: detailPersonelPilihan.label,
+				keterangan: detailPersonelPilihan.keterangan ?? ''
+			};
+		}
+		return null;
+	});
 
 	const satkerRekap = $derived(
 		satkerEfektif(filter.rekap.satker_id, filter.rekap.polres_id, filter.rekap.polda_id)
@@ -237,7 +252,9 @@
 		satkerEfektif(filter.detail.satker_id, filter.detail.polres_id, filter.detail.polda_id)
 	);
 
-	const opsiSatker = (daftar: Satker[]) => daftar.map((s) => ({ value: s.id, label: s.nama }));
+	function opsiSatker(daftar: Satker[]) {
+		return daftar.map((s) => ({ value: s.id, label: s.nama }));
+	}
 	const opsiSatkerRekap = $derived(
 		opsiSatker(opsiSatkerWilayah(satkerList, filter.rekap.polda_id, filter.rekap.polres_id))
 	);
@@ -265,12 +282,31 @@
 		labelSemuaSatker(satkerList, filter.detail.polda_id, filter.detail.polres_id)
 	);
 
-	function opsiPersonel(satkerId: string) {
-		return personelUntuk(satkerId).map((orang) => ({
-			value: orang.id,
-			label: orang.nama,
-			keterangan: orang.nrp
-		}));
+	type HasilCariPersonel = { opsi: OpsiPersonel[]; ada_lagi: boolean };
+
+	async function cariPersonel(
+		satkerId: string,
+		kataKunci: string,
+		halaman = 1
+	): Promise<HasilCariPersonel> {
+		// Saat filter satker/polda aktif, muat sekali (maks. 200) tanpa muat bertahap.
+		const perHalaman = satkerId ? 200 : 100;
+		const params = new URLSearchParams({
+			page: String(halaman),
+			per_page: String(perHalaman)
+		});
+		const q = kataKunci.trim();
+		if (q) params.set('q', q);
+		if (satkerId) params.set('satker_id', satkerId);
+		const hasil = await api<ListResponse<Personel>>(`/personel?${params}`);
+		return {
+			opsi: hasil.data.map((orang) => ({
+				value: orang.id,
+				label: orang.nama,
+				keterangan: orang.nrp || undefined
+			})),
+			ada_lagi: !satkerId && hasil.meta.page * hasil.meta.per_page < hasil.meta.total
+		};
 	}
 
 	function tanggalSingkat(tanggal: string) {
@@ -750,6 +786,19 @@
 	    function ubahModeRekap(mode: 'matriks' | 'ringkasan') {
 	        if (mode === modeRekap) return;
 	        modeRekap = mode;
+	        halamanRekap = 1;
+	        halamanMatriks = 1;
+	        void muatRekap();
+	    }
+
+	    function terapkanFilterRekap() {
+	        halamanRekap = 1;
+	        halamanMatriks = 1;
+	        void muatRekap();
+	    }
+
+	    function gantiHalamanMatriks(halaman: number) {
+	        halamanMatriks = halaman;
 	        void muatRekap();
 	    }
 
@@ -844,6 +893,7 @@
 	            return;
 	        }
 
+	        const token = ++tokenRekap;
 	        memuat = true;
 	        error = null;
 	        try {
@@ -855,8 +905,13 @@
 
 	            if (modeRekap === 'matriks') {
 	                const paramsMatriks = new URLSearchParams(paramsRekap);
+	                paramsMatriks.set('page', String(halamanMatriks));
+	                paramsMatriks.set('per_page', String(perPageMatriks));
 	                if (filter.rekap.personel_id) {
 	                    paramsMatriks.set('personel_id', filter.rekap.personel_id);
+	                }
+	                if (filter.rekap.pangkat) {
+	                    paramsMatriks.set('pangkat', filter.rekap.pangkat);
 	                }
 	                const [hasilMatriks, hasilRekap] = await Promise.all([
 	                    api<AbsensiMatriksResponse>(`/absensi/matriks?${paramsMatriks}`),
@@ -864,7 +919,10 @@
 	                        `/absensi/rekap?${paramsRekap}`
 	                    )
 	                ]);
+	                if (token !== tokenRekap) return;
 	                matriks = hasilMatriks;
+	                totalMatriks = hasilMatriks.meta?.total ?? hasilMatriks.data.length;
+	                halamanMatriks = hasilMatriks.meta?.page ?? halamanMatriks;
 	                rekap = hasilRekap.data;
 	                rekapRentang = rentangTeks(hasilMatriks.rentang.dari, hasilMatriks.rentang.sampai);
 	            } else {
@@ -872,17 +930,19 @@
 	                    rentang: { dari: string; sampai: string };
 	                    data: RekapAbsensi[];
 	                }>(`/absensi/rekap?${paramsRekap}`);
+	                if (token !== tokenRekap) return;
 	                rekap = hasil.data;
 	                rekapRentang = rentangTeks(hasil.rentang.dari, hasil.rentang.sampai);
 	                halamanRekap = 1;
 	            }
 	        } catch (err) {
+	            if (token !== tokenRekap) return;
 	            error =
 	                err instanceof ApiError
 	                    ? err.message
 	                    : `Gagal memuat ${modeRekap === 'matriks' ? 'matriks kehadiran' : 'rekap kehadiran'}`;
 	        } finally {
-	            memuat = false;
+	            if (token === tokenRekap) memuat = false;
 	        }
 	    }
 
@@ -941,6 +1001,32 @@
 			error = err instanceof ApiError ? err.message : 'Gagal memuat daftar verifikasi';
 		} finally {
 			memuat = false;
+		}
+	}
+
+	async function pilihDetail(opsi: OpsiPersonel | null) {
+		const token = ++tokenDetailPersonel;
+		detailPersonelPilihan = opsi?.value ? opsi : null;
+		detailPersonel = null;
+		if (!opsi?.value) return;
+		try {
+			const hasil = await api<Personel>(`/personel/${opsi.value}`);
+			if (token !== tokenDetailPersonel) return;
+			detailPersonel = hasil;
+		} catch {
+			// Header memakai label dari opsi terpilih bila detail gagal dimuat.
+		}
+	}
+
+	function kosongkanPersonel(id: TabId) {
+		if (id === 'harian') return;
+		filter[id].personel_id = '';
+		if (id === 'rekap') rekapPersonelPilihan = null;
+		else if (id === 'verifikasi') verifPersonelPilihan = null;
+		else {
+			detailPersonelPilihan = null;
+			detailPersonel = null;
+			tokenDetailPersonel += 1;
 		}
 	}
 
@@ -1011,13 +1097,12 @@
 
 	function ubahSatker(id: TabId) {
 		if (id === 'harian') return muatRekapHarian();
-		const aktif = filter[id];
-		const efektif = satkerEfektif(aktif.satker_id, aktif.polres_id, aktif.polda_id);
-		const daftar = personelUntuk(efektif);
-		if (aktif.personel_id && !daftar.some((p) => p.id === aktif.personel_id)) {
-			aktif.personel_id = '';
+		kosongkanPersonel(id);
+		if (id === 'rekap') {
+			filter.rekap.pangkat = '';
+			halamanMatriks = 1;
+			halamanRekap = 1;
 		}
-		if (id === 'rekap') filter.rekap.pangkat = '';
 		muatTab(id);
 	}
 
@@ -1027,10 +1112,13 @@
 			void muatRekapHarian();
 			return;
 		}
-		const aktif = filter[id];
-		aktif.satker_id = '';
-		if ('personel_id' in aktif) aktif.personel_id = '';
-		if (id === 'rekap') filter.rekap.pangkat = '';
+		filter[id].satker_id = '';
+		kosongkanPersonel(id);
+		if (id === 'rekap') {
+			filter.rekap.pangkat = '';
+			halamanMatriks = 1;
+			halamanRekap = 1;
+		}
 		muatTab(id);
 	}
 
@@ -1178,12 +1266,7 @@
 	}
 
 	onMount(async () => {
-		const [s, orang] = await Promise.all([
-			api<Satker[]>('/satker'),
-			api<ListResponse<Personel>>('/personel?per_page=200')
-		]);
-		satkerList = s;
-		personelList = orang.data;
+		satkerList = await api<Satker[]>('/satker');
 
 		const tabAwal = page.url.searchParams.get('tab');
 		if (tabAwal === 'harian') tab = 'harian';
@@ -1311,7 +1394,7 @@
 							type="date"
 							class="input"
 							bind:value={filter.rekap.dari}
-							onchange={() => muatRekap()}
+							onchange={terapkanFilterRekap}
 						/>
 					</div>
 					<div>
@@ -1321,7 +1404,7 @@
 							type="date"
 							class="input"
 							bind:value={filter.rekap.sampai}
-							onchange={() => muatRekap()}
+							onchange={terapkanFilterRekap}
 						/>
 					</div>
 					<FilterWilayah
@@ -1351,9 +1434,9 @@
 							placeholder="Semua Pangkat"
 							labelKosong="Semua Pangkat"
 							onchange={() => {
-								halamanRekap = 1;
 								filter.rekap.personel_id = '';
-								void muatRekap();
+								rekapPersonelPilihan = null;
+								terapkanFilterRekap();
 							}}
 						/>
 					</div>
@@ -1363,10 +1446,13 @@
 							<Combobox
 								id="rekap-personel"
 								bind:value={filter.rekap.personel_id}
-								options={opsiPersonel(satkerRekap)}
+								pilihan={rekapPersonelPilihan}
+								onquery={(q, halaman) => cariPersonel(satkerRekap, q, halaman)}
+								onpilih={(opsi) => (rekapPersonelPilihan = opsi.value ? opsi : null)}
+								petunjuk="Ketik nama atau NRP untuk mencari personel lain."
 								placeholder="Semua Personel"
 								labelKosong="Semua Personel"
-								onchange={() => muatRekap()}
+								onchange={terapkanFilterRekap}
 							/>
 						</div>
 					{/if}
@@ -1460,7 +1546,10 @@
 					<Combobox
 						id="verif-personel"
 						bind:value={filter.verifikasi.personel_id}
-						options={opsiPersonel(satkerVerifikasi)}
+						pilihan={verifPersonelPilihan}
+						onquery={(q, halaman) => cariPersonel(satkerVerifikasi, q, halaman)}
+						onpilih={(opsi) => (verifPersonelPilihan = opsi.value ? opsi : null)}
+						petunjuk="Ketik nama atau NRP untuk mencari personel lain."
 						placeholder="Semua Personel"
 						labelKosong="Semua Personel"
 						onchange={() => muatVerifikasi()}
@@ -1512,7 +1601,10 @@
 					<Combobox
 						id="detail-personel"
 						bind:value={filter.detail.personel_id}
-						options={opsiPersonel(satkerDetail)}
+						pilihan={detailPersonelPilihan}
+						onquery={(q, halaman) => cariPersonel(satkerDetail, q, halaman)}
+						onpilih={(opsi) => void pilihDetail(opsi.value ? opsi : null)}
+						petunjuk="Ketik nama atau NRP untuk mencari."
 						placeholder="Pilih personel…"
 						labelKosong="Pilih personel…"
 						onchange={() => muatDetail()}
@@ -1747,7 +1839,7 @@
 						Rekap Harian {rekapRentang}
 					</h2>
 					<p class="text-[11px] text-slate-500">
-						{matriksTampil.length} personel · {matriks?.tanggal.length ?? 0} hari ·
+						{totalMatriks} personel · {matriks?.tanggal.length ?? 0} hari ·
 						{bolehPeta ? 'klik sel untuk detail lokasi' : 'klik sel untuk rincian'}
 					</p>
 				</div>
@@ -1800,7 +1892,7 @@
 										<span
 											class="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-navy-800 text-[10px] font-semibold text-white"
 										>
-											{indeks + 1}
+											{(halamanMatriks - 1) * perPageMatriks + indeks + 1}
 										</span>
 										<div>
 											<p class="font-medium text-slate-800">{orang.nama}</p>
@@ -1977,6 +2069,13 @@
 					</tbody>
 				</table>
 			</div>
+			<Pagination
+				page={halamanMatriks}
+				bind:perPage={perPageMatriks}
+				total={totalMatriks}
+				label="personel"
+				onchange={gantiHalamanMatriks}
+			/>
 			</div>
 		</div>
 	{:else if tab === 'rekap'}
@@ -2221,19 +2320,19 @@
 				</p>
 			</div>
 		{:else}
-			{#if detailPersonel}
+			{#if detailPersonelTampil}
 				<div class="card flex flex-wrap items-center justify-between gap-3 px-4 py-3">
 					<div class="flex items-center gap-3">
 						<div
 							class="flex h-10 w-10 items-center justify-center rounded-full bg-navy-800 text-sm font-semibold text-white"
 						>
-							{detailPersonel.nama.charAt(0)}
+							{detailPersonelTampil.inisial}
 						</div>
 						<div>
-							<p class="text-sm font-semibold text-slate-800">{detailPersonel.nama}</p>
-							<p class="text-xs text-slate-500">
-								{detailPersonel.pangkat} · {detailPersonel.nrp} · {detailPersonel.satker_nama}
-							</p>
+							<p class="text-sm font-semibold text-slate-800">{detailPersonelTampil.nama}</p>
+							{#if detailPersonelTampil.keterangan}
+								<p class="text-xs text-slate-500">{detailPersonelTampil.keterangan}</p>
+							{/if}
 						</div>
 					</div>
 					<span class="text-xs text-slate-500">

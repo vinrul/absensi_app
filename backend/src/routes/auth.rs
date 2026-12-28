@@ -174,6 +174,22 @@ fn with_cookie(mut response: Response, cookie: String) -> AppResult<Response> {
     Ok(response)
 }
 
+fn with_cookies(mut response: Response, cookies: Vec<String>) -> AppResult<Response> {
+    for cookie in cookies {
+        let value = HeaderValue::from_str(&cookie)
+            .map_err(|_| AppError::Internal("cookie tidak valid".into()))?;
+        response.headers_mut().append(SET_COOKIE, value);
+    }
+    Ok(response)
+}
+
+fn nama_cookie_refresh(kanal: KanalLogin) -> &'static str {
+    match kanal {
+        KanalLogin::Robot => auth::ROBOT_REFRESH_COOKIE,
+        _ => auth::REFRESH_COOKIE,
+    }
+}
+
 async fn issue_session(
     state: &AppState,
     personel: &PersonelRow,
@@ -273,6 +289,11 @@ pub async fn login(
     if roles.is_empty() {
         return Err(AppError::Forbidden("Akun belum memiliki peran".into()));
     }
+    if matches!(kanal, KanalLogin::Robot) && !roles.contains(&AppRole::AdminSistem) {
+        return Err(AppError::Forbidden(
+            "Aplikasi Robot Absensi hanya dapat diakses superuser (admin sistem).".into(),
+        ));
+    }
     if matches!(kanal, KanalLogin::Web) && !akses::boleh_login_dashboard(&roles) {
         return Err(AppError::Forbidden(
             "Dashboard hanya untuk akun pimpinan dan admin. Personel dan atasan langsung menggunakan aplikasi Android atau iOS."
@@ -331,7 +352,8 @@ pub async fn login(
         "login berhasil"
     );
 
-    let cookie = auth::refresh_cookie(
+    let cookie = auth::refresh_cookie_bernama(
+        nama_cookie_refresh(kanal),
         &refresh_raw,
         state.settings.refresh_token_ttl_days * 86_400,
         state.settings.cookie_secure,
@@ -366,6 +388,8 @@ pub struct TokenResponse {
 pub struct RefreshRequest {
     /// Klien mobile mengirim refresh token lewat body; browser memakai cookie.
     pub refresh_token: Option<String>,
+    /// Pilih cookie robot. Robot memakai cookie terpisah agar tidak menimpa dashboard.
+    pub client: Option<KanalLogin>,
 }
 
 pub async fn refresh(
@@ -373,11 +397,26 @@ pub async fn refresh(
     headers: HeaderMap,
     payload: Option<Json<RefreshRequest>>,
 ) -> AppResult<Response> {
-    let lewat_body = payload.is_some();
-    let raw = payload
-        .and_then(|Json(body)| body.refresh_token)
-        .filter(|token| !token.is_empty())
-        .or_else(|| auth::read_cookie(&headers, auth::REFRESH_COOKIE))
+    let (token_body, pakai_robot) = payload
+        .map(|Json(body)| {
+            (
+                body.refresh_token.filter(|token| !token.is_empty()),
+                body.client == Some(KanalLogin::Robot),
+            )
+        })
+        .unwrap_or((None, false));
+    let lewat_body = token_body.is_some();
+    let raw = token_body
+        .or_else(|| {
+            auth::read_cookie(
+                &headers,
+                if pakai_robot {
+                    auth::ROBOT_REFRESH_COOKIE
+                } else {
+                    auth::REFRESH_COOKIE
+                },
+            )
+        })
         .ok_or_else(|| AppError::Unauthorized("Sesi tidak ditemukan".into()))?;
 
     let stored = personel::find_refresh_token(&state.pool, &auth::hash_token(&raw))
@@ -497,7 +536,12 @@ pub async fn refresh(
     )
     .await?;
 
-    let cookie = auth::refresh_cookie(
+    let cookie = auth::refresh_cookie_bernama(
+        nama_cookie_refresh(kanal.unwrap_or(if pakai_robot {
+            KanalLogin::Robot
+        } else {
+            KanalLogin::Web
+        })),
         &new_raw,
         state.settings.refresh_token_ttl_days * 86_400,
         state.settings.cookie_secure,
@@ -516,16 +560,21 @@ pub async fn refresh(
 }
 
 pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> AppResult<Response> {
-    if let Some(raw) = auth::read_cookie(&headers, auth::REFRESH_COOKIE)
-        && let Some(stored) =
-            personel::find_refresh_token(&state.pool, &auth::hash_token(&raw)).await?
-    {
-        personel::revoke_refresh_token(&state.pool, stored.id).await?;
+    for nama in [auth::REFRESH_COOKIE, auth::ROBOT_REFRESH_COOKIE] {
+        if let Some(raw) = auth::read_cookie(&headers, nama)
+            && let Some(stored) =
+                personel::find_refresh_token(&state.pool, &auth::hash_token(&raw)).await?
+        {
+            personel::revoke_refresh_token(&state.pool, stored.id).await?;
+        }
     }
 
-    with_cookie(
+    with_cookies(
         Json(serde_json::json!({ "message": "Berhasil keluar" })).into_response(),
-        auth::clear_refresh_cookie(),
+        vec![
+            auth::clear_refresh_cookie(),
+            auth::clear_refresh_cookie_bernama(auth::ROBOT_REFRESH_COOKIE),
+        ],
     )
 }
 
