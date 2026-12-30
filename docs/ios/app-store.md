@@ -1,6 +1,6 @@
 # App Store & TestFlight — SIAP Bali (iOS)
 
-Dokumen ini adalah runbook rilis iOS. Status terakhir: **29 Desember 2026, 07.04 WITA — build `1.0.2 (4)` diunggah ke App Store Connect (delivery `ed398ef4-efba-4906-94a9-7f5f9fd4751e`, status `PROCESSING`) untuk resubmission versi `1.0.2` yang ditolak. Di App Store Connect: tunggu processing, buka halaman **iOS App Version 1.0.2**, ganti build 3 dengan build 4, klik **Update Review**, lalu balas pesan 5.1.1(iv).**
+Dokumen ini adalah runbook rilis iOS. Status terakhir: **30 Desember 2026 — build `1.0.2 (4)` disetujui App Review (penolakan Guideline 5.1.1(iv) beres) dan dirilis di App Store.** Build ini sudah memuat gerbang versi minimum (klien); penegakan server (`APP__VERSION_GATE_ENABLED`) diatur terpisah — lihat `docs/versi-aplikasi.md`.
 
 ## 1. Identitas build
 
@@ -355,7 +355,7 @@ Alternatif untuk perangkat organisasi: **Apple Business Manager Custom Apps**.
 - [x] IPA tersigned Apple Distribution + profile TestFlight
 - [x] 102/102 unit test lulus di simulator iPhone 15 Pro iOS 17.2 (29 Des 2026)
 - [x] Upload build `1.0.2 (4)` ke App Store Connect (delivery `ed398ef4-efba-4906-94a9-7f5f9fd4751e`, 29 Des 2026 07.04 WITA, status `PROCESSING`)
-- [ ] Build `1.0.2 (4)` selesai processing, dipilih di versi `1.0.2` (ganti build 3), lalu **Update Review** dan balas pesan 5.1.1(iv)
+- [x] Build `1.0.2 (4)` selesai processing, dipilih di versi `1.0.2` (ganti build 3), lalu **Update Review** dan balas pesan 5.1.1(iv)
 - [x] Build Debug terbaru dipasang di iPhone 13 fisik
 - [x] Akun demo diverifikasi login
 - [x] Privacy policy, support, dan hapus data URL aktif
@@ -376,5 +376,6 @@ Alternatif untuk perangkat organisasi: **Apple Business Manager Custom Apps**.
 - [x] Screenshot Beranda/Absensi/QR ditambahkan (`iphone-6.1-beranda.png`, `iphone-6.1-absensi.png`, `iphone-6.1-qr.png`)
 - [x] App Privacy di App Store Connect diisi dan dipublish
 - [x] Submitted to App Review (13 Des 2026, 17.37 WITA)
-- [ ] Review approved
+- [x] Review approved (30 Des 2026)
+- [x] Dirilis di App Store (build `1.0.2 (4)`)
 - [ ] Unlisted distribution disetujui dan dirilis

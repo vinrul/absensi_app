@@ -84,10 +84,11 @@ Backend produksi: `https://absensi.jagradewata.id/api/v1/`.
   iOS 17.2 (29 Desember 2026). Build `1.0.3 (4)` sempat diunggah 29 Desember 2026 06.46 WITA
   (delivery `0a5ceab1-9a24-424b-8d8f-0152c0d55140`) tetapi tidak dipakai; **build
   `1.0.2 (4)` diunggah 29 Desember 2026 pukul 07.04 WITA** (delivery
-  `ed398ef4-efba-4906-94a9-7f5f9fd4751e`, status `PROCESSING`). Di App Store Connect buka
-  halaman **iOS App Version 1.0.2**, ganti build 3 dengan build 4, klik **Update Review**,
-  lalu balas pesan App Review; runbook, draft balasan, dan checklist ada di
-  [`app-store.md`](app-store.md); metadata siap salin:
+  `ed398ef4-efba-4906-94a9-7f5f9fd4751e`, status `PROCESSING`) dan disubmit ulang lewat
+  **Update Review** di halaman versi 1.0.2; **disetujui Apple dan dirilis di App Store
+  30 Desember 2026**. Build `1.0.2 (4)` sudah membawa gerbang versi minimum di klien;
+  penegakan server (`APP__VERSION_GATE_ENABLED`) diatur terpisah di `docs/versi-aplikasi.md`.
+  Runbook, draft balasan, dan checklist ada di [`app-store.md`](app-store.md); metadata siap salin:
   [`app-store-metadata.md`](app-store-metadata.md).
 - **Akun uji VPS `99999991`** memiliki `must_change_password=true`, sehingga login dari
   aplikasi berhenti di layar Ganti Password. Password diminta ke admin satker dan tidak

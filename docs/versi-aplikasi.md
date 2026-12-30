@@ -21,10 +21,11 @@ bukan Play Store. Pengelolaan versi dilakukan dari **dashboard web khusus superu
 > `gradlew :app:compileProduksiDebugKotlin` lulus. Dashboard juga menyediakan **unggah APK
 > langsung** (`POST /pengaturan/versi-aplikasi/upload-apk`) yang menghitung SHA-256/ukuran dan
 > mengisi URL otomatis; APK disajikan publik di `GET /api/v1/aplikasi/apk/{nama}` (Android
-> me-resolve path relatif terhadap origin server). iOS belum dapat dikompilasi di Windows
-> (perlu build/uji di macOS). Seed migrasi memakai versi yang sudah terpasang saat ini
-> (Android 7/1.5.0, iOS 3/1.0.2); setelah rilis jembatan terpasang, superuser menaikkan versi
-> lewat dashboard lalu menyalakan `APP__VERSION_GATE_ENABLED=true`.
+> me-resolve path relatif terhadap origin server). iOS rilis jembatan sudah dirilis sebagai
+> **`1.0.2 (4)`** di App Store (30 Desember 2026; sebelumnya direncanakan `1.0.3 (4)`). Seed
+> migrasi memakai versi yang sudah terpasang saat itu (Android 7/1.5.0, iOS 3/1.0.2);
+> setelah rilis jembatan terpasang, superuser menaikkan versi lewat dashboard lalu menyalakan
+> `APP__VERSION_GATE_ENABLED=true`.
 
 ## 1. Tujuan
 
@@ -77,10 +78,10 @@ bukan Play Store. Pengelolaan versi dilakukan dari **dashboard web khusus superu
 | Komponen | Status |
 |---|---|
 | Android | `InfoAplikasi.kt` mendeteksi kanal `play`/`apk` lewat `installSourceInfo`/`installerPackageName` dan mengirim header `X-App-*` di semua request (termasuk refresh & multipart). HTTP 426 memicu `PembaruanWajib` global + `LayarPembaruan` blocking: kanal `play` memakai Play In-App Updates/tautan Play Store; kanal `apk` mengunduh APK, verifikasi SHA-256, lalu membuka pemasang via FileProvider (`REQUEST_INSTALL_PACKAGES`). Versi kode kini **8 / 1.6.0** (rilis jembatan). |
-| iOS | `ApiHeader` dinamis dari `CFBundleVersion`/`CFBundleShortVersionString` + `X-App-Platform: ios`, `X-App-Channel: appstore`; dikirim di `ApiClient` dan `TokenRefresher`. `StatusPembaruan` + `LayarPembaruanView` blocking menampilkan tombol **Buka App Store** tanpa tombol lanjut. `PembaruanAplikasi.swift` (lookup App Store) tetap sebagai peringatan dini. Versi **1.0.3 (4)**; belum dikompilasi di Windows. |
+| iOS | `ApiHeader` dinamis dari `CFBundleVersion`/`CFBundleShortVersionString` + `X-App-Platform: ios`, `X-App-Channel: appstore`; dikirim di `ApiClient` dan `TokenRefresher`. `StatusPembaruan` + `LayarPembaruanView` blocking menampilkan tombol **Buka App Store** tanpa tombol lanjut. `PembaruanAplikasi.swift` (lookup App Store) tetap sebagai peringatan dini. Versi rilis jembatan **1.0.2 (4)** (disetujui & dirilis di App Store 30 Des 2026; build ini juga berisi perbaikan izin 5.1.1(iv)). |
 | Backend | Tabel `versi_aplikasi` (migrasi `0044`), endpoint publik `GET /aplikasi/versi`, endpoint superuser `GET/PUT /pengaturan/versi-aplikasi`, middleware 426 (allowlist `/waktu`, `/aplikasi/versi`, `/auth/login` ditangani handler, `/dev/*`), klaim JWT + kolom refresh token `app_*`, saklar `APP__VERSION_GATE_ENABLED` (default `false`). |
 | Play Store | AAB release `versionCode 7 / versionName 1.5.0` sudah tersedia secara lokal; rilis berikutnya (jembatan) **8 / 1.6.0**. Pastikan rollout Play Console sudah 100% sebelum menaikkan minimum version. |
-| App Store | Versi iOS terbaru `1.0.2 (3)`; rilis jembatan **1.0.3 (4)**; pembaruan butuh review App Store dan tidak bisa dipasang diam-diam oleh aplikasi. |
+| App Store | Versi iOS terbaru **`1.0.2 (4)`** (rilis jembatan, disetujui & dirilis 30 Des 2026); pembaruan butuh review App Store dan tidak bisa dipasang diam-diam oleh aplikasi. |
 
 ## 4. Identitas versi & kanal di klien
 
